@@ -38,8 +38,8 @@ public static class LevelGenerator
         int minX = doors.Keys.Min(c => c.X), minY = doors.Keys.Min(c => c.Y);
         int maxX = doors.Keys.Max(c => c.X), maxY = doors.Keys.Max(c => c.Y);
         // Neighbouring rooms overlap by one cell, so they share a single wall with the door in it.
-        const int stride = RoomDef.Size - 1;
-        var level = new Level((maxX - minX + 1) * stride + 1, (maxY - minY + 1) * stride + 1) { Seed = seed };
+        const int strideX = Level.RoomStrideX, strideY = Level.RoomStrideY;
+        var level = new Level((maxX - minX + 1) * strideX + 1, (maxY - minY + 1) * strideY + 1) { Seed = seed };
 
         var used = new HashSet<string>();
         var picked = new Dictionary<Cell, RoomDef>();
@@ -57,7 +57,7 @@ public static class LevelGenerator
             {
                 var other = slot.Step(side);
                 var shared = picked[slot].SlotsOn(side).Intersect(picked[other].SlotsOn(side.Opposite())).OrderBy(i => i).ToList();
-                int index = shared.Count > 0 ? shared[rng.Next(shared.Count)] : RoomDef.DoorIndex;
+                int index = shared.Count > 0 ? shared[rng.Next(shared.Count)] : RoomDef.MiddleOf(side);
                 doorAt[(slot, side)] = index;
                 doorAt[(other, side.Opposite())] = index;
             }
@@ -67,7 +67,7 @@ public static class LevelGenerator
         foreach (var slot in slots)
         {
             var room = picked[slot];
-            var origin = new Cell((slot.X - minX) * stride, (slot.Y - minY) * stride);
+            var origin = new Cell((slot.X - minX) * strideX, (slot.Y - minY) * strideY);
             origins[slot] = origin;
             Stamp(level, room, origin, doors[slot].Select(d => RoomDef.EdgeCell(d, doorAt[(slot, d)])).ToHashSet());
             pendingGuards.AddRange(room.Guards.Select(g => (g, origin)));
@@ -126,11 +126,7 @@ public static class LevelGenerator
 
         var fits = new List<RoomDef>();
         foreach (var room in pool.Rooms.Where(r => r.Type == type))
-            for (int turns = 0; turns < 4; turns++)
-            {
-                var rotated = room.Rotated(turns);
-                if (Fits(rotated)) fits.Add(rotated);
-            }
+            fits.AddRange(room.Variants().Where(Fits));
         if (fits.Count == 0) return RoomPool.Fallback(type);
         var fresh = fits.Where(r => !used.Contains(r.Id)).ToList();
         if (fresh.Count > 0) fits = fresh;
@@ -139,13 +135,12 @@ public static class LevelGenerator
 
     private static void Stamp(Level level, RoomDef room, Cell origin, HashSet<Cell> doorCells)
     {
-        const int n = RoomDef.Size;
-        for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
+        for (int y = 0; y < RoomDef.Height; y++)
+            for (int x = 0; x < RoomDef.Width; x++)
             {
                 var local = new Cell(x, y);
                 var world = origin + local;
-                bool border = x == 0 || y == 0 || x == n - 1 || y == n - 1;
+                bool border = !RoomDef.IsInterior(local);
                 if (border)
                 {
                     level[world] = doorCells.Contains(local) ? Tile.Floor : Tile.Wall;

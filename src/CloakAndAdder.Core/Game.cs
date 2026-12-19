@@ -9,9 +9,11 @@ public sealed class GameConfig
     /// <summary>How many cells ahead a guard sees.</summary>
     public int VisionRange { get; set; } = 3;
     /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
-    public int SpinInterval { get; set; } = 2;
+    public int SpinInterval { get; set; } = 8;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
-    public int StunTurns { get; set; } = 5;
+    public int StunTurns { get; set; } = 20;
+    /// <summary>Ticks that pass for each snake move. Guard and grate times are in ticks.</summary>
+    public int TicksPerMove { get; set; } = 4;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
     /// <summary>When true, guards take a step after every snake move. When false, call <see cref="Game.TickGuards"/> on a timer.</summary>
@@ -146,7 +148,7 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
-        if (Head.X % Level.RoomStride != 0 && Head.Y % Level.RoomStride != 0 && Level.RoomOriginOf(Head) != ActiveRoom)
+        if (!Level.IsOnRoomBorder(Head) && Level.RoomOriginOf(Head) != ActiveRoom)
         {
             // The room left behind goes to sleep and this one wakes, sight included.
             ActiveRoom = Level.RoomOriginOf(Head);
@@ -173,7 +175,7 @@ public sealed class Game
         {
             // Burn on what the player could see when they moved, then let the world take its turn.
             ApplyGrates();
-            TickGuards();
+            for (int i = 0; i < Config.TicksPerMove; i++) TickGuards();
         }
         if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
         return true;
@@ -219,13 +221,14 @@ public sealed class Game
         }
         UpdateVision();
         CheckDetection();
-        if (!Config.TurnBased) ApplyGrates();
+        // On a timer, grates burn once per move's worth of ticks, as they do when the snake moves.
+        if (!Config.TurnBased && RoomTurn(ActiveRoom) % Config.TicksPerMove == 0) ApplyGrates();
     }
 
     /// <summary>Whether the grate is lit this turn.</summary>
     public bool IsLit(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)));
-    /// <summary>Whether the grate will be lit after one more turn in its room.</summary>
-    public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + 1);
+    /// <summary>Whether the grate will be lit one snake move from now.</summary>
+    public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + Config.TicksPerMove);
 
     /// <summary>
     /// Every lit grate with any part of the snake on it burns off tail segments.

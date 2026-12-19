@@ -14,7 +14,7 @@
     else
     {
         var game = _game;
-        <svg class="board" viewBox="-5.5 -5.5 12 12" preserveAspectRatio="xMidYMid meet">
+        <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet">
             <g class="camera" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
 
@@ -74,7 +74,7 @@
                             <circle cx=".5" cy=".5" r=".34" class="@(guard == game.Spotter ? "guard spotter" : guard.Stunned > 0 ? "guard stunned" : "guard")" />
                             <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
                         </g>
-                        @for (int pip = 0; pip < guard.Stunned; pip++)
+                        @for (int pip = 0; pip < (guard.Stunned + _config.TicksPerMove - 1) / _config.TicksPerMove; pip++)
                         {
                             <circle cx="@Pip(pip)" cy="-.05" r=".07" class="stun-pip" />
                         }
@@ -175,7 +175,7 @@
 
 @code {
     // The camera sits on the centre of the room the snake is in.
-    private Cell CameraCell => new(_game!.ActiveRoom.X + Level.RoomStride / 2, _game.ActiveRoom.Y + Level.RoomStride / 2);
+    private Cell CameraCell => new(_game!.ActiveRoom.X + Level.RoomStrideX / 2, _game.ActiveRoom.Y + Level.RoomStrideY / 2);
 
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const string PoolBaseStorageKey = "cloak-and-adder.pool-base";
@@ -326,7 +326,7 @@
 
     private async Task RunRealTimeGuards()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450.0 / _config.TicksPerMove));
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))

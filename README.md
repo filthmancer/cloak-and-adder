@@ -7,7 +7,7 @@ see your **head**, never your tail. Reach the exit of each level without being s
   key, or keep your finger down after the swipe, to keep moving every quarter second.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
-- A guard that walks into your tail is stunned for 5 turns and sees nothing meanwhile.
+- A guard that walks into your tail is stunned for 5 moves and sees nothing meanwhile.
 - Move your head into a guard from its side or back to eat it and grow a tail segment. Head-on,
   you are caught.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
@@ -19,7 +19,7 @@ see your **head**, never your tail. Reach the exit of each level without being s
   guards see nothing, until you enter.
 - The menu has two toggles: **Movement** (Step, or Real-time where one input sets the snake going
   until something blocks it) and **Guards** (Turn-based, or Real-time on a timer).
-- Levels are generated from a pool of 11x11 rooms, rotated and joined by doors. Neighbouring
+- Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
   rooms share one wall.
 
 ## Run it
@@ -55,7 +55,7 @@ run always uses the local file.
 
 ## Rooms
 
-A room is 11 rows of 11 characters. The outer ring is wall, and any cell of it except the corners
+A room is 17 rows of 11 characters. The outer ring is wall, and any cell of it except the corners
 can be a door slot.
 
 | Tile | Meaning |
@@ -75,6 +75,10 @@ can be a door slot.
 }
 ```
 
+- Times are in **ticks**. One snake move is 4 ticks (`GameConfig.TicksPerMove`), so a guard with
+  speed 8 walks one cell every two moves.
+- `v`: format version, 2. Rooms without it are from the older format (11 rows, times in moves);
+  the game and the editor convert them when read, adding three floor rows at the top and bottom.
 - `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
   middle of the side.
@@ -83,11 +87,11 @@ can be a door slot.
   generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
   same place, picked at random, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y]`, or `[x, y, wait]` to make the guard stand at that node
-  for `wait` turns. The guard walks the shortest route between nodes, then either retraces its
+  for `wait` ticks. The guard walks the shortest route between nodes, then either retraces its
   steps or, with `loop`, walks back to the first node. A single node is a standing guard that
   looks along `facing` and turns if `spin` is `1` or `-1`.
-- `guards[].speed`: turns the guard takes to walk one cell. Defaults to 2.
-- `grates[]`: fire grates on floor cells. Each is lit for `on` turns, then off for `off` turns,
+- `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 8.
+- `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
   starting on turn `delay`. Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
 

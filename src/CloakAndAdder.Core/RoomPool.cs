@@ -33,14 +33,14 @@ public sealed class RoomPool
     /// <summary>A plain open room, used when the pool has nothing that fits a slot.</summary>
     public static RoomDef Fallback(RoomType type)
     {
-        const int n = RoomDef.Size;
-        var rows = new string[n];
-        for (int y = 0; y < n; y++)
+        const int w = RoomDef.Width, h = RoomDef.Height;
+        var rows = new string[h];
+        for (int y = 0; y < h; y++)
         {
-            var row = new char[n];
-            for (int x = 0; x < n; x++)
-                row[x] = x == 0 || y == 0 || x == n - 1 || y == n - 1 ? '#' : '.';
-            if (y == n / 2 && type != RoomType.Normal) row[n / 2] = type == RoomType.Start ? 'S' : 'X';
+            var row = new char[w];
+            for (int x = 0; x < w; x++)
+                row[x] = x == 0 || y == 0 || x == w - 1 || y == h - 1 ? '#' : '.';
+            if (y == h / 2 && type != RoomType.Normal) row[w / 2] = type == RoomType.Start ? 'S' : 'X';
             rows[y] = new string(row);
         }
         return new RoomDef

@@ -71,7 +71,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .drop.bad { fill: rgba(229,72,77,.25); stroke: var(--guard); }
 
-#board { display: block; width: 100%; aspect-ratio: 1; touch-action: none; border-radius: 4px; background: var(--void); cursor: crosshair; }
+#board { display: block; width: 100%; aspect-ratio: 11 / 17; touch-action: none; border-radius: 4px; background: var(--void); cursor: crosshair; }
 .t-floor { fill: var(--floor); stroke: #2d363f; stroke-width: .03; }
 .t-wall { fill: var(--wall); }
 .t-border { fill: #56616c; }
@@ -117,7 +117,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 .check.ok { border-color: var(--snake); }
 .pool-item { display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
 .pool-item.current { border-color: var(--text); }
-.pool-item svg { width: 44px; height: 44px; flex: none; background: var(--floor); border-radius: 3px; }
+.pool-item svg { width: 33px; height: 51px; flex: none; background: var(--floor); border-radius: 3px; }
 .pool-item .meta { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .pool-item .name { font-weight: 600; }
 .badge { font: 11px var(--display); text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
@@ -139,14 +139,14 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
     <section>
       <div class="row pv">
         <span class="muted" id="pv-tick"></span>
-        <button class="sq" id="pv-step" type="button" aria-label="Step guards one turn">
+        <button class="sq" id="pv-step" type="button" aria-label="Step one snake move">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
         </button>
         <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
         </button>
       </div>
-      <svg id="board" viewBox="0 0 11 11" role="img" aria-label="Room grid"></svg>
+      <svg id="board" viewBox="0 0 11 17" role="img" aria-label="Room grid"></svg>
       <div class="row" id="tools" role="group" aria-label="Tool"></div>
       <div class="box" id="settings" aria-live="polite"></div>
     </section>
@@ -208,24 +208,28 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 
 <script>
 "use strict";
-const N = 11, MID = 5, RANGE = 3, SPIN_EVERY = 2;
+const W = 11, H = 17, RANGE = 3;
+// Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
+const TICKS_PER_MOVE = 4, SPIN_EVERY = 8, MAX_TICKS = 400, FORMAT = 2;
+const edgeLen = side => side === "N" || side === "S" ? W : H;
+const mid = side => Math.floor(edgeLen(side) / 2);
 const SIDES = "NESW";
 const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 // Door slots sit on the border, anywhere but the corners. A slot is a side and a position along it.
-const edgeCell = (side, i) => side === "N" ? [i, 0] : side === "E" ? [N - 1, i] : side === "S" ? [i, N - 1] : [0, i];
+const edgeCell = (side, i) => side === "N" ? [i, 0] : side === "E" ? [W - 1, i] : side === "S" ? [i, H - 1] : [0, i];
 function edgeOf(x, y) {
-  const along = v => v > 0 && v < N - 1;
-  if (y === 0 && along(x)) return ["N", x];
-  if (x === N - 1 && along(y)) return ["E", y];
-  if (y === N - 1 && along(x)) return ["S", x];
-  if (x === 0 && along(y)) return ["W", y];
+  const alongX = x > 0 && x < W - 1, alongY = y > 0 && y < H - 1;
+  if (y === 0 && alongX) return ["N", x];
+  if (x === W - 1 && alongY) return ["E", y];
+  if (y === H - 1 && alongX) return ["S", x];
+  if (x === 0 && alongY) return ["W", y];
   return null;
 }
 const isDoorCell = (room, x, y) => { const e = edgeOf(x, y); return !!e && room.doorCells[e[0]].includes(e[1]); };
 const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i => ({ side, i, cell: edgeCell(side, i) })));
 const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
-const DEFAULT_SPEED = 2;
+const DEFAULT_SPEED = 8;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
@@ -259,10 +263,10 @@ function sv(tag, attrs) {
 // ---------- Room model ----------
 function blankRoom() {
   const tiles = [];
-  for (let y = 0; y < N; y++) tiles.push(y === 0 || y === N - 1 ? "#".repeat(N) : "#" + ".".repeat(N - 2) + "#");
-  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", doorCells: { N: [MID], E: [MID], S: [MID], W: [MID] }, tiles, guards: [], grates: {} };
+  for (let y = 0; y < H; y++) tiles.push(y === 0 || y === H - 1 ? "#".repeat(W) : "#" + ".".repeat(W - 2) + "#");
+  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", doorCells: { N: [mid("N")], E: [mid("E")], S: [mid("S")], W: [mid("W")] }, tiles, guards: [], grates: {} };
 }
-const DEFAULT_GRATE = { on: 2, off: 2, delay: 0 };
+const DEFAULT_GRATE = { on: 8, off: 8, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
@@ -270,10 +274,34 @@ function grateAt(room, x, y) {
 }
 // Mirrors GrateDef.IsActive in the game.
 const grateLit = (g, tick) => tick >= g.delay && (tick - g.delay) % (g.on + g.off) < g.on;
+// Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
+// Before format 2, rooms were 11 rows tall and counted time in snake moves instead of ticks.
+const OLD_H = 11;
+function upgradeRoom(raw) {
+  const out = JSON.parse(JSON.stringify(raw));
+  const scale = (out.v | 0) >= FORMAT ? 1 : TICKS_PER_MOVE;
+  const shift = Array.isArray(out.tiles) && out.tiles.length === OLD_H ? (H - OLD_H) / 2 : 0;
+  if (shift) {
+    const open = "#" + ".".repeat(W - 2) + "#";
+    out.tiles = [out.tiles[0], ...Array(shift).fill(open), ...out.tiles.slice(1, -1), ...Array(shift).fill(open), out.tiles[OLD_H - 1]].map(String);
+    for (const side of ["E", "W"]) if (out.doorCells && Array.isArray(out.doorCells[side])) out.doorCells[side] = out.doorCells[side].map(i => (i | 0) + shift);
+  }
+  for (const g of Array.isArray(out.grates) ? out.grates : []) {
+    if (g && Array.isArray(g.at)) g.at = [g.at[0], (g.at[1] | 0) + shift];
+    for (const k of ["on", "off", "delay"]) if (g && g[k] != null) g[k] = (g[k] | 0) * scale;
+  }
+  for (const g of Array.isArray(out.guards) ? out.guards : []) {
+    if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 2 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale] : [p[0], (p[1] | 0) + shift]);
+    if (g && g.speed != null) g.speed = (g.speed | 0) * scale;
+  }
+  out.v = FORMAT;
+  return out;
+}
 function normalizeRoom(raw) {
   if (!raw || typeof raw !== "object") throw new Error("A room must be an object.");
+  raw = upgradeRoom(raw);
   const tiles = Array.isArray(raw.tiles) ? raw.tiles.map(String) : [];
-  if (tiles.length !== N || tiles.some(r => r.length !== N)) throw new Error(`Room "${raw.id || "?"}": tiles must be ${N} rows of ${N} characters.`);
+  if (tiles.length !== H || tiles.some(r => r.length !== W)) throw new Error(`Room "${raw.id || "?"}": tiles must be ${H} rows of ${W} characters.`);
   const room = {
     id: slug(String(raw.id || "")) || "room",
     name: String(raw.name || raw.id || "Room"),
@@ -286,25 +314,25 @@ function normalizeRoom(raw) {
   };
   // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
   if (raw.doorCells && typeof raw.doorCells === "object") {
-    for (const side of SIDES) room.doorCells[side] = [...new Set((Array.isArray(raw.doorCells[side]) ? raw.doorCells[side] : []).map(i => i | 0).filter(i => i > 0 && i < N - 1))].sort((a, b) => a - b);
-  } else for (const side of room.doors) room.doorCells[side] = [MID];
+    for (const side of SIDES) room.doorCells[side] = [...new Set((Array.isArray(raw.doorCells[side]) ? raw.doorCells[side] : []).map(i => i | 0).filter(i => i > 0 && i < edgeLen(side) - 1))].sort((a, b) => a - b);
+  } else for (const side of room.doors) room.doorCells[side] = [mid(side)];
   room.doors = sidesOf(room);
   for (const g of Array.isArray(raw.grates) ? raw.grates : []) {
     const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
     setTile(room, x, y, "f");
-    room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, 99), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, 99), delay: clamp(g.delay | 0, 0, 99) };
+    room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_TICKS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_TICKS), delay: clamp(g.delay | 0, 0, MAX_TICKS) };
   }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y] or [x, y, turns to wait there].
-    const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0, clamp(p[2] | 0, 0, 99)]).filter(p => inside(p[0], p[1]));
-    if (path.length) room.guards.push({ path, loop: !!g.loop, facing: SIDES.includes(g.facing) ? g.facing : "S", spin: Math.sign(g.spin | 0), speed: clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, 20) });
+    const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0, clamp(p[2] | 0, 0, MAX_TICKS)]).filter(p => inside(p[0], p[1]));
+    if (path.length) room.guards.push({ path, loop: !!g.loop, facing: SIDES.includes(g.facing) ? g.facing : "S", spin: Math.sign(g.spin | 0), speed: clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, MAX_TICKS) });
   }
   return room;
 }
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const slug = s => s.toLowerCase().trim().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-const inside = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1;
+const inside = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
 const tileAt = (room, x, y) => room.tiles[y][x];
 const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#";
 function setTile(room, x, y, ch) {
@@ -314,13 +342,13 @@ function setTile(room, x, y, ch) {
 function bfs(room, from, to, extra) {
   const ok = (x, y) => walkable(room, x, y) || (extra && extra(x, y));
   if (!ok(from[0], from[1]) || !ok(to[0], to[1])) return null;
-  const key = (x, y) => y * N + x, prev = new Map([[key(from[0], from[1]), null]]), queue = [from];
+  const key = (x, y) => y * W + x, prev = new Map([[key(from[0], from[1]), null]]), queue = [from];
   while (queue.length) {
     const c = queue.shift();
     if (c[0] === to[0] && c[1] === to[1]) break;
     for (const s of SIDES) {
       const n = [c[0] + DELTA[s][0], c[1] + DELTA[s][1]];
-      if (n[0] < 0 || n[1] < 0 || n[0] >= N || n[1] >= N || !ok(n[0], n[1]) || prev.has(key(n[0], n[1]))) continue;
+      if (n[0] < 0 || n[1] < 0 || n[0] >= W || n[1] >= H || !ok(n[0], n[1]) || prev.has(key(n[0], n[1]))) continue;
       prev.set(key(n[0], n[1]), c);
       queue.push(n);
     }
@@ -385,7 +413,7 @@ function lineOfSight(room, a, b) {
 }
 function findAll(room, ch) {
   const out = [];
-  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) if (tileAt(room, x, y) === ch) out.push([x, y]);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (tileAt(room, x, y) === ch) out.push([x, y]);
   return out;
 }
 function validate(room, pool) {
@@ -428,12 +456,12 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, name: room.name, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
+  return { id: room.id, v: FORMAT, name: room.name, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
-  return `${p}{\n${p}  "id": ${q(r.id)}, "name": ${q(r.name)}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n` +
-    ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side][0] || MID) === MID) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
+  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "name": ${q(r.name)}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n` +
+    ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side].length ? r.doorCells[side][0] : mid(side)) === mid(side)) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
@@ -489,7 +517,7 @@ function startToolDrag(e, t, button) {
   let ghost = null;
   const cellUnder = ev => {
     const [x, y] = cellFromEvent(ev);
-    return x >= 0 && y >= 0 && x < N && y < N ? [x, y] : null;
+    return x >= 0 && y >= 0 && x < W && y < H ? [x, y] : null;
   };
   const move = ev => {
     if (!ghost) {
@@ -545,9 +573,10 @@ function renderSettings() {
     if (tileAt(room, sel.x, sel.y) === "f") {
       const g = grateAt(room, sel.x, sel.y);
       box.append(el("div", { class: "row" },
-        number("f-on", "Lit for (turns)", g.on, 1, 99, v => g.on = v),
-        number("f-off", "Off for (turns)", g.off, 1, 99, v => g.off = v),
-        number("f-delay", "First lights on turn", g.delay, 0, 99, v => g.delay = v)));
+        number("f-on", "Lit for (ticks)", g.on, 1, MAX_TICKS, v => g.on = v),
+        number("f-off", "Off for (ticks)", g.off, 1, MAX_TICKS, v => g.off = v),
+        number("f-delay", "First lights after (ticks)", g.delay, 0, MAX_TICKS, v => g.delay = v)),
+        el("p", { class: "muted", text: `One snake move is ${TICKS_PER_MOVE} ticks.` }));
     }
     box.append(el("div", { class: "row" },
       el("span", { text: `${name} at ${sel.x},${sel.y}` }),
@@ -556,14 +585,14 @@ function renderSettings() {
   const g = selGuard();
   if (g && (!state.tool || state.tool === "P")) {
     const row = el("div", { class: "row" });
-    row.append(number("g-speed", "Walk speed (turns per cell)", g.speed, 1, 20, v => g.speed = v));
+    row.append(number("g-speed", `Walk speed (ticks per cell, a snake move is ${TICKS_PER_MOVE})`, g.speed, 1, MAX_TICKS, v => g.speed = v));
     if (g.path.length > 1) row.append(pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
     else {
       row.append(pick("g-facing", "Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v));
       row.append(pick("g-spin", "Spin", g.spin, [[0, "Stands still"], [1, "Turns clockwise"], [-1, "Turns anticlockwise"]], v => g.spin = +v));
     }
     const node = g.path[sel.node], nodeRow = el("div", { class: "row" });
-    if (node && g.path.length > 1) nodeRow.append(number("g-wait", `Wait at node ${sel.node + 1} (turns)`, node[2], 0, 99, v => node[2] = v));
+    if (node && g.path.length > 1) nodeRow.append(number("g-wait", `Wait at node ${sel.node + 1} (ticks)`, node[2], 0, MAX_TICKS, v => node[2] = v));
     if (node && g.path.length > 1) nodeRow.append(el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode }));
     nodeRow.append(el("button", { type: "button", class: "danger", text: "Delete guard", onclick: deleteSelection }));
     box.append(el("div", {}, el("strong", { text: `Guard ${sel.i + 1} · ${g.path.length} node${g.path.length === 1 ? "" : "s"}` })), row, nodeRow);
@@ -594,7 +623,7 @@ function renderDoors() {
 // The side buttons switch a whole side: off clears its doors, on puts one in the middle.
 function toggleDoor(s) {
   const r = state.room;
-  r.doorCells[s] = r.doorCells[s].length ? [] : [MID];
+  r.doorCells[s] = r.doorCells[s].length ? [] : [mid(s)];
   r.doors = sidesOf(r);
   touch();
 }
@@ -608,7 +637,7 @@ function setDoorCell(x, y, on) {
 function renderBoard() {
   const room = state.room, svg = $("board"), sel = state.sel;
   svg.replaceChildren();
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const edge = edgeOf(x, y), door = isDoorCell(room, x, y);
     const ch = tileAt(room, x, y);
     let cls = inside(x, y) ? (ch === "#" ? "t-wall" : ch === "X" ? "t-exit" : "t-floor") : "t-border";
@@ -651,7 +680,7 @@ function renderBoard() {
   });
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
-  $("pv-tick").textContent = preview.tick ? `Turn ${preview.tick}` : "";
+  $("pv-tick").textContent = preview.tick ? `Move ${preview.tick / TICKS_PER_MOVE}` : "";
 }
 function renderChecks() {
   $("room-summary").textContent = `${state.room.name || "Unnamed"} · ${state.room.type} · doors ${state.room.doors || "none"}`;
@@ -663,9 +692,9 @@ function renderChecks() {
   $("save").disabled = errs.length > 0;
 }
 function thumb(room) {
-  const svg = sv("svg", { viewBox: `0 0 ${N} ${N}`, "aria-hidden": "true" });
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
   let walls = "";
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const open = isDoorCell(room, x, y);
     if (!open && (!inside(x, y) || tileAt(room, x, y) === "#")) walls += `M${x} ${y}h1v1h-1z`;
   }
@@ -708,7 +737,7 @@ const fail = e => toast("That did not save: " + (e && e.message || e), true);
 
 // ---------- Editing ----------
 function loadRoom(r) {
-  state.room = normalizeRoom(JSON.parse(JSON.stringify(r)));
+  state.room = normalizeRoom(exportRoom(r));
   state.loadedId = r.id; state.sel = null; state.dirty = false; preview.tick = 0;
   syncFields(); render();
   toast(`Editing "${r.name}".`);
@@ -720,12 +749,12 @@ function syncFields() {
 }
 function cellFromEvent(e) {
   const box = $("board").getBoundingClientRect();
-  return [Math.floor((e.clientX - box.left) / box.width * N), Math.floor((e.clientY - box.top) / box.height * N)];
+  return [Math.floor((e.clientX - box.left) / box.width * W), Math.floor((e.clientY - box.top) / box.height * H)];
 }
 let painting = false, lastCell = "", doorBrush = null;
 function paint(e, first) {
   const [x, y] = cellFromEvent(e), room = state.room;
-  if (x < 0 || y < 0 || x >= N || y >= N || lastCell === x + "," + y) return;
+  if (x < 0 || y < 0 || x >= W || y >= H || lastCell === x + "," + y) return;
   lastCell = x + "," + y;
   if (!inside(x, y)) {
     // Tap an edge cell to toggle a door there; keep dragging to do the same to more of the edge.
@@ -861,7 +890,7 @@ $("import").addEventListener("click", async () => {
 });
 
 // Preview: step the guards one turn at a time.
-$("pv-step").addEventListener("click", () => { preview.tick++; renderBoard(); });
+$("pv-step").addEventListener("click", () => { preview.tick += TICKS_PER_MOVE; renderBoard(); });
 $("pv-reset").addEventListener("click", () => { preview.tick = 0; renderBoard(); });
 
 // ---------- Pool storage ----------

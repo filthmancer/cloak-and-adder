@@ -7,7 +7,7 @@
 </defs>
 @foreach (var room in Level.Rooms)
 {
-    <rect x="@room.Origin.X" y="@room.Origin.Y" width="@RoomDef.Size" height="@RoomDef.Size" fill="url(#floor-grid)" />
+    <rect x="@room.Origin.X" y="@room.Origin.Y" width="@RoomDef.Width" height="@RoomDef.Height" fill="url(#floor-grid)" />
 }
 @foreach (var run in Runs(Tile.Wall))
 {

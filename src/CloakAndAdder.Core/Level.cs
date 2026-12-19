@@ -20,9 +20,12 @@ public sealed class Level
     public int Seed { get; init; }
     public Cell Spawn { get; set; }
     /// <summary>Distance between room origins. Rooms overlap by one cell, so neighbours share a wall.</summary>
-    public const int RoomStride = RoomDef.Size - 1;
+    public const int RoomStrideX = RoomDef.Width - 1;
+    public const int RoomStrideY = RoomDef.Height - 1;
     /// <summary>Origin of the room an interior cell belongs to.</summary>
-    public static Cell RoomOriginOf(Cell c) => new(c.X / RoomStride * RoomStride, c.Y / RoomStride * RoomStride);
+    public static Cell RoomOriginOf(Cell c) => new(c.X / RoomStrideX * RoomStrideX, c.Y / RoomStrideY * RoomStrideY);
+    /// <summary>Whether a cell is on the wall line between rooms, where doorways are.</summary>
+    public static bool IsOnRoomBorder(Cell c) => c.X % RoomStrideX == 0 || c.Y % RoomStrideY == 0;
 
     public List<PlacedRoom> Rooms { get; } = new();
     public List<GuardSpawn> Guards { get; } = new();
