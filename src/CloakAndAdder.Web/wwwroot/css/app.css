@@ -92,6 +92,10 @@ button.icon svg { width: 16px; height: 16px; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 5; }
 .menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: 4px; padding: 6px; min-width: 190px; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
 .menu-list button { text-align: left; white-space: nowrap; }
+.menu-stepper { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }
+.menu-stepper span { flex: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.menu-stepper button.icon { width: 38px; text-align: center; font-size: 18px; }
+.menu-stepper button:disabled { opacity: .4; }
 
 button {
     font: inherit;

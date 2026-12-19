@@ -17,9 +17,12 @@ see your **head**, never your tail. Reach the exit of each level without being s
   segment and the run is over. A grate glows faintly the turn before it lights.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter.
-- By default everything runs on one clock: a tick every 130 ms, the snake stepping every 4 ticks.
+- By default everything runs on one clock: a tick every 130 ms (change it in 10 ms steps from the
+  menu), the snake stepping every 4 ticks.
   One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn into a wall you are sliding along is ignored.
+- The restart button rolls a new layout for the current level. Retrying after being caught keeps
+  the same layout.
 - The menu has two toggles: **Movement** (Real-time, or Step: one cell per input) and **Guards**
   (Real-time, or Turn-based: guards only move when you do).
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring

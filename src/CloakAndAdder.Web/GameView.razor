@@ -105,7 +105,7 @@
             </span>
             <span class="hud-buttons">
                 <button @onclick="OpenEditor">Editor</button>
-                <button class="icon" @onclick="Restart" aria-label="Restart level" title="Restart level">
+                <button class="icon" @onclick="Regenerate" aria-label="New layout for this level" title="New layout for this level">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                 </button>
                 <span class="menu">
@@ -119,6 +119,11 @@
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleAutoRun(); }">Movement: @(_autoRun ? "Real-time" : "Step")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Guards: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
+                            <div class="menu-stepper" role="group" aria-label="Game tick">
+                                <span>Tick: @_tickMs ms</span>
+                                <button class="icon" @onclick="() => ChangeTick(-TickStepMs)" disabled="@(_tickMs <= MinTickMs)" aria-label="Shorter tick, faster game">−</button>
+                                <button class="icon" @onclick="() => ChangeTick(TickStepMs)" disabled="@(_tickMs >= MaxTickMs)" aria-label="Longer tick, slower game">+</button>
+                            </div>
                         </div>
                     }
                 </span>
@@ -178,17 +183,22 @@
     private const double TurnThreshold = 28;
     /// <summary>How much longer than its sideways drift a drag must be to count as a direction. 1.5 allows about 34 degrees off-axis.</summary>
     private const double AxisRatio = 1.5;
-    /// <summary>Real time of one tick when guards run on a timer.</summary>
-    private static readonly TimeSpan TickTime = TimeSpan.FromMilliseconds(130);
+    /// <summary>Real time of one tick. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
+    private int _tickMs = DefaultTickMs;
+    private const int DefaultTickMs = 130, MinTickMs = 10, MaxTickMs = 1000, TickStepMs = 10;
+    private const string TickStorageKey = "cloak-and-adder.tick-ms";
+    private PeriodicTimer? _clock;
+    private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
     /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
-    private static readonly TimeSpan HoldInterval = TickTime * new GameConfig().TicksPerMove;
+    private TimeSpan HoldInterval => TickTime * _config.TicksPerMove;
     /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
     private static readonly TimeSpan MinMoveGap = TimeSpan.FromMilliseconds(140);
     /// <summary>Keycard and door colours, by colour number.</summary>
     private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
     private readonly GameConfig _config = new() { TurnBased = false };
-    private readonly int _runSeed = Random.Shared.Next();
+    /// <summary>Seed of the current layout. A retry after failing keeps it; the restart button rolls a new one.</summary>
+    private int _levelSeed = Random.Shared.Next();
     private readonly CancellationTokenSource _cts = new();
 
     private ElementReference _root;
@@ -268,6 +278,13 @@
         }
         catch { /* storage unavailable or stale data: keep the built-in pool */ }
 
+        try
+        {
+            if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", TickStorageKey), out int ms))
+                _tickMs = Math.Clamp(ms, MinTickMs, MaxTickMs);
+        }
+        catch { /* storage unavailable: keep the default */ }
+
         StartLevel();
         _ = RunClock();
     }
@@ -286,14 +303,29 @@
 
     private void StartLevel()
     {
-        // Same seed per level number, so a retry replays the same layout.
         int rooms = Math.Min(2 + _levelNumber, 8);
         int locks = Math.Min(1 + _levelNumber / 2, Level.KeyColors);
-        _level = LevelGenerator.Generate(_pool!, unchecked(_runSeed + _levelNumber * 7919), rooms, locks);
+        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, locks);
         _game = new Game(_level, _config);
         CancelHold();
     }
 
+    /// <summary>A completely new layout for the current level.</summary>
+    private void Regenerate()
+    {
+        if (_pool is null) return;
+        _levelSeed = Random.Shared.Next();
+        StartLevel();
+    }
+
+    private async Task ChangeTick(int by)
+    {
+        _tickMs = Math.Clamp(_tickMs + by, MinTickMs, MaxTickMs);
+        if (_clock is not null) _clock.Period = TickTime;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", TickStorageKey, _tickMs.ToString()); } catch { }
+    }
+
+    /// <summary>Plays the same layout again from the start.</summary>
     private void Restart()
     {
         CancelHold();
@@ -306,7 +338,7 @@
         if (_game.Status == GameStatus.Escaped)
         {
             _levelNumber++;
-            StartLevel();
+            Regenerate();
         }
         else Restart();
     }
@@ -338,7 +370,7 @@
     /// </summary>
     private async Task RunClock()
     {
-        using var timer = new PeriodicTimer(TickTime);
+        using var timer = _clock = new PeriodicTimer(TickTime);
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
@@ -536,7 +568,7 @@
             StartHold(d);
         }
         else if (e.Key is "Enter" or " ") Continue();
-        else if (e.Key is "r" or "R") Restart();
+        else if (e.Key is "r" or "R") Regenerate();
         else _skipRender = true;
     }
 
@@ -610,7 +642,7 @@
         }
         catch { /* nothing usable was saved: keep the pool the game had */ }
         _levelNumber = 1;
-        StartLevel();
+        Regenerate();
         await _root.FocusAsync();
     }
 
@@ -640,7 +672,7 @@
         _customPool = true;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolStorageKey, _poolDraft); } catch { }
         _levelNumber = 1;
-        StartLevel();
+        Regenerate();
         await CloseRooms();
     }
 
@@ -650,7 +682,7 @@
         _customPool = false;
         try { await JS.InvokeVoidAsync("localStorage.removeItem", PoolStorageKey); } catch { }
         _levelNumber = 1;
-        StartLevel();
+        Regenerate();
         await CloseRooms();
     }
 
