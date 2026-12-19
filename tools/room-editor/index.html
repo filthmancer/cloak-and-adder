@@ -87,7 +87,11 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .wp.sel { fill: var(--guard); stroke: #fff; }
 .wp.dim, .wp-n.dim { opacity: .55; }
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
-.box { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 64px; }
+.pv { justify-content: flex-end; }
+.sq { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; }
+.sq svg { width: 16px; height: 16px; }
+.box:empty { display: none; }
+.box { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px;  }
 .box strong { font-family: var(--display); font-size: 13px; }
 input[type="number"] { width: 100%; }
 details { display: flex; flex-direction: column; }
@@ -127,16 +131,18 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 <main>
   <div class="col">
     <section>
+      <div class="row pv">
+        <span class="muted" id="pv-tick"></span>
+        <button class="sq" id="pv-step" type="button" aria-label="Step guards one turn">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
+        </button>
+        <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
+        </button>
+      </div>
       <svg id="board" viewBox="0 0 11 11" role="img" aria-label="Room grid"></svg>
       <div class="row" id="tools" role="group" aria-label="Tool"></div>
       <div class="box" id="settings" aria-live="polite"></div>
-      <div class="row">
-        <h2>Guard preview</h2>
-        <button id="pv-play" type="button">Play</button>
-        <button id="pv-step" type="button">Step</button>
-        <button id="pv-reset" type="button">Reset</button>
-        <span class="muted" id="pv-tick"></span>
-      </div>
     </section>
   </div>
 
@@ -200,16 +206,15 @@ const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 const DEFAULT_SPEED = 2;
-const BASE_HELP = "Drag a tool onto the grid to place it, or tap a tool to use it as a brush. With no tool picked, tap anything on the grid to select it, drag it to move it, or tap the trash can to delete it.";
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
-  { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>', help: "Drag onto a cell to place a wall. Or tap this tool, then drag across the grid to paint walls." },
-  { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>', help: "Drag onto a floor cell to set where the snake starts. Used in start rooms." },
-  { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>', help: "Drag onto a cell to place the level exit. Used in exit rooms." },
-  { id: "k", label: "Keycard", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="var(--keycard)" transform="rotate(45 .5 .5)"/>', help: "Drag onto a cell to place a keycard for the snake to collect." },
-  { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>', help: "Drag onto a floor cell to place a guard. It becomes selected so you can lay out its path." },
-  { id: "P", label: "Guard path", icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>', help: "Shows every guard's path nodes. Tap a guard or node to select it, then tap or drag onto floor cells to add nodes to that guard. It walks the shortest way from node to node." },
-  { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>', help: "With something selected, tap to delete it. Otherwise tap this tool, then drag across the grid to clear cells back to floor, or drag it onto one cell." },
+  { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
+  { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>' },
+  { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
+  { id: "k", label: "Keycard", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="var(--keycard)" transform="rotate(45 .5 .5)"/>' },
+  { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
+  { id: "P", label: "Guard path", icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>' },
+  { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
 ];
 const SVG = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -392,7 +397,7 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 // sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
 const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false };
 let pool = [], poolLoaded = false;
-const preview = { tick: 0, timer: null };
+const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard" };
 
 function touch() { state.dirty = true; preview.tick = 0; render(); }
@@ -481,10 +486,10 @@ function pick(id, label, value, options, apply) {
 function number(id, label, value, min, max, apply) {
   return field(label, el("input", { id, type: "number", min, max, step: 1, value, inputmode: "numeric", onchange: e => { apply(clamp(Math.round(+e.target.value) || 0, min, max)); touch(); } }));
 }
-// The box under the grid: what the current tool does, plus the settings of whatever is selected.
+// The box under the palette: settings of whatever is selected. Hidden when there is nothing to show.
 function renderSettings() {
-  const box = $("settings"), tool = TOOLS.find(t => t.id === state.tool), room = state.room, sel = state.sel;
-  box.replaceChildren(el("div", {}, el("strong", { text: tool ? tool.label + " tool" : "Select" }), el("p", { class: "muted", text: tool ? tool.help : BASE_HELP })));
+  const box = $("settings"), room = state.room, sel = state.sel;
+  box.replaceChildren();
   if (sel && sel.kind === "tile" && !state.tool) {
     const name = TILE_NAME[tileAt(room, sel.x, sel.y)];
     box.append(el("div", { class: "row" },
@@ -505,7 +510,6 @@ function renderSettings() {
     if (node && g.path.length > 1) nodeRow.append(el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode }));
     nodeRow.append(el("button", { type: "button", class: "danger", text: "Delete guard", onclick: deleteSelection }));
     box.append(el("div", {}, el("strong", { text: `Guard ${sel.i + 1} · ${g.path.length} node${g.path.length === 1 ? "" : "s"}` })), row, nodeRow);
-    if (!state.tool) box.append(el("p", { class: "muted", text: "Use the Guard path tool to add nodes." }));
   }
 }
 function deleteSelection() {
@@ -577,8 +581,7 @@ function renderBoard() {
   });
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
-  $("pv-tick").textContent = preview.tick ? `Turn ${preview.tick}` : "Start positions";
-  $("pv-play").textContent = preview.timer ? "Pause" : "Play";
+  $("pv-tick").textContent = preview.tick ? `Turn ${preview.tick}` : "";
 }
 function renderChecks() {
   $("room-summary").textContent = `${state.room.name || "Unnamed"} · ${state.room.type} · doors ${state.room.doors || "none"}`;
@@ -783,15 +786,9 @@ $("import").addEventListener("click", async () => {
   } catch (e) { fail(e); }
 });
 
-// Preview
-function stopPreview() { clearInterval(preview.timer); preview.timer = null; }
-$("pv-play").addEventListener("click", () => {
-  if (preview.timer) stopPreview();
-  else preview.timer = setInterval(() => { preview.tick++; renderBoard(); }, 450);
-  renderBoard();
-});
-$("pv-step").addEventListener("click", () => { stopPreview(); preview.tick++; renderBoard(); });
-$("pv-reset").addEventListener("click", () => { stopPreview(); preview.tick = 0; renderBoard(); });
+// Preview: step the guards one turn at a time.
+$("pv-step").addEventListener("click", () => { preview.tick++; renderBoard(); });
+$("pv-reset").addEventListener("click", () => { preview.tick = 0; renderBoard(); });
 
 // ---------- Pool storage ----------
 // The shared database when the page has one; otherwise this browser only.
