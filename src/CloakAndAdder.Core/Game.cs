@@ -1,0 +1,180 @@
+namespace CloakAndAdder.Core;
+
+public enum GameStatus { Playing, Caught, Trapped, Escaped }
+
+public sealed class GameConfig
+{
+    /// <summary>Segments in the snake at full length, head included.</summary>
+    public int SnakeLength { get; set; } = 4;
+    /// <summary>How many cells ahead a guard sees.</summary>
+    public int VisionRange { get; set; } = 4;
+    /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
+    public int SpinInterval { get; set; } = 2;
+    /// <summary>When true, guards take a step after every snake move. When false, call <see cref="Game.TickGuards"/> on a timer.</summary>
+    public bool TurnBased { get; set; } = true;
+}
+
+public sealed class Guard
+{
+    public IReadOnlyList<Cell> Route { get; }
+    public int RouteIndex { get; internal set; }
+    public Dir Facing { get; internal set; }
+    public int Spin { get; }
+    internal int SpinClock;
+    public Cell Position => Route[RouteIndex];
+
+    internal Guard(GuardSpawn spawn)
+    {
+        Route = spawn.Route;
+        Spin = spawn.Spin;
+        Facing = Route.Count > 1 ? DirExtensions.Between(Route[0], Route[1]) : spawn.Facing;
+    }
+}
+
+/// <summary>
+/// The whole simulation, free of any rendering or input code.
+/// Rules: the snake moves one cell per input, never backwards and never onto its own body.
+/// Guards only detect the head. Reaching the exit tile wins the level.
+/// </summary>
+public sealed class Game
+{
+    private readonly List<Cell> _snake = new();
+    private readonly HashSet<Cell> _vision = new();
+
+    public Level Level { get; }
+    public GameConfig Config { get; }
+    public GameStatus Status { get; private set; } = GameStatus.Playing;
+    public IReadOnlyList<Cell> Snake => _snake;
+    public Cell Head => _snake[0];
+    public Dir Heading { get; private set; } = Dir.N;
+    public bool HasMoved { get; private set; }
+    public int Length { get; private set; }
+    public int Moves { get; private set; }
+    public int Keycards { get; private set; }
+    public List<Guard> Guards { get; }
+    public HashSet<Cell> Pickups { get; }
+    /// <summary>Every cell a guard can currently see.</summary>
+    public IReadOnlySet<Cell> Vision => _vision;
+    /// <summary>The guard that spotted the snake, once caught.</summary>
+    public Guard? Spotter { get; private set; }
+
+    public Game(Level level, GameConfig? config = null)
+    {
+        Level = level;
+        Config = config ?? new GameConfig();
+        Length = Config.SnakeLength;
+        _snake.Add(level.Spawn);
+        Guards = level.Guards.Select(g => new Guard(g)).ToList();
+        Pickups = new HashSet<Cell>(level.Pickups);
+        UpdateVision();
+        CheckDetection();
+    }
+
+    public bool CanMove(Dir dir)
+    {
+        if (Status != GameStatus.Playing) return false;
+        if (HasMoved && dir == Heading.Opposite()) return false;
+        var target = Head.Step(dir);
+        if (!Level.IsWalkable(target)) return false;
+        // The tail tip moves out of the way this turn unless the snake is still growing.
+        int solid = _snake.Count < Length ? _snake.Count : _snake.Count - 1;
+        for (int i = 0; i < solid; i++)
+            if (_snake[i] == target) return false;
+        return true;
+    }
+
+    /// <summary>Moves the snake one cell. Returns false if the move is not allowed.</summary>
+    public bool TryMove(Dir dir)
+    {
+        if (!CanMove(dir)) return false;
+
+        _snake.Insert(0, Head.Step(dir));
+        if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
+        Heading = dir;
+        HasMoved = true;
+        Moves++;
+
+        if (Pickups.Remove(Head))
+        {
+            Keycards++;
+            Length++;
+        }
+
+        if (CheckDetection()) return true;
+        if (Level[Head] == Tile.Exit)
+        {
+            Status = GameStatus.Escaped;
+            return true;
+        }
+
+        if (Config.TurnBased) TickGuards();
+        if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
+        return true;
+    }
+
+    /// <summary>Advances every guard one step along its patrol.</summary>
+    public void TickGuards()
+    {
+        if (Status != GameStatus.Playing) return;
+        foreach (var g in Guards)
+        {
+            if (g.Route.Count > 1)
+            {
+                g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
+                // Guards look where they are about to walk, so the cone shows their next step.
+                var next = g.Route[(g.RouteIndex + 1) % g.Route.Count];
+                g.Facing = DirExtensions.Between(g.Position, next);
+            }
+            else if (g.Spin != 0 && ++g.SpinClock >= Config.SpinInterval)
+            {
+                g.SpinClock = 0;
+                g.Facing = g.Facing.Clockwise(g.Spin);
+            }
+        }
+        UpdateVision();
+        CheckDetection();
+    }
+
+    public IEnumerable<Cell> VisibleCells(Guard g)
+    {
+        int fx = g.Facing.Dx(), fy = g.Facing.Dy();
+        for (int forward = 1; forward <= Config.VisionRange; forward++)
+            for (int side = -forward / 2; side <= forward / 2; side++)
+            {
+                // Sideways axis is the facing direction rotated a quarter turn.
+                var c = new Cell(g.Position.X + fx * forward - fy * side, g.Position.Y + fy * forward + fx * side);
+                if (Level.IsWalkable(c) && HasLineOfSight(g.Position, c)) yield return c;
+            }
+    }
+
+    private bool HasLineOfSight(Cell a, Cell b)
+    {
+        int dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y);
+        int sx = a.X < b.X ? 1 : -1, sy = a.Y < b.Y ? 1 : -1;
+        int err = dx - dy, x = a.X, y = a.Y;
+        while (x != b.X || y != b.Y)
+        {
+            int e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; x += sx; }
+            if (e2 < dx) { err += dx; y += sy; }
+            if (!Level.IsWalkable(new Cell(x, y))) return false;
+        }
+        return true;
+    }
+
+    private void UpdateVision()
+    {
+        _vision.Clear();
+        foreach (var g in Guards) _vision.UnionWith(VisibleCells(g));
+    }
+
+    private bool CheckDetection()
+    {
+        if (Status != GameStatus.Playing) return false;
+        Spotter = Guards.FirstOrDefault(g => g.Position == Head)
+                  ?? (_vision.Contains(Head) ? Guards.FirstOrDefault(g => VisibleCells(g).Contains(Head)) : null);
+        if (Spotter == null) return false;
+        Status = GameStatus.Caught;
+        return true;
+    }
+}

@@ -1,1 +1,70 @@
-# cloak-and-adder
+# Cloak and Adder
+
+A whitebox stealth game: you are a snake sneaking through a secret facility. Guards can only
+see your **head**, never your tail. Reach the exit of each level without being spotted.
+
+- Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop.
+- You cannot move backwards or cross your own tail, so dead ends are fatal.
+- Guards walk fixed patrol routes. Red cells are what they can see right now.
+- Keycards are optional pickups that make the snake one segment longer.
+- Levels are generated from a pool of 11x11 rooms, rotated and joined by doors.
+
+## Run it
+
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download).
+
+```
+dotnet run --project src/CloakAndAdder.Web
+```
+
+Open the printed URL. To play on a phone on the same network, add `--urls http://0.0.0.0:5080`
+and browse to your computer's address. Pushing to `main` also deploys to GitHub Pages once Pages
+is set to "GitHub Actions" in the repository settings.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `src/CloakAndAdder.Core` | All game rules, with no UI code: rooms, level generation, snake, guards, vision. |
+| `src/CloakAndAdder.Web` | Blazor WebAssembly front end. Draws the game as SVG and handles input. |
+| `src/CloakAndAdder.Web/wwwroot/rooms.json` | The room pool levels are built from. |
+| `tools/room-editor/index.html` | Source of the room editor page. |
+
+Tunables (snake length, vision range, turn-based or real-time guards) are in `GameConfig` in
+`src/CloakAndAdder.Core/Game.cs`. Colours are CSS variables at the top of `wwwroot/css/app.css`.
+
+## Rooms
+
+A room is 11 rows of 11 characters. The outer ring is always wall, apart from one door slot in
+the middle of each side.
+
+| Tile | Meaning |
+| --- | --- |
+| `#` | Wall |
+| `.` | Floor |
+| `S` | Snake spawn (start rooms) |
+| `X` | Level exit (exit rooms) |
+| `k` | Keycard |
+
+```json
+{
+  "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
+  "tiles": ["###########", "#.........#", "..."],
+  "guards": [{ "path": [[1, 5], [9, 5]], "loop": false, "facing": "S", "spin": 0 }]
+}
+```
+
+- `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
+- `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on. The generator rotates rooms to
+  fit, opens the doors it needs and walls up the others.
+- `guards[].path`: waypoints as `[x, y]`. The guard walks the shortest route between them, then
+  either retraces its steps or, with `loop`, walks back to the first waypoint. A single waypoint
+  is a standing guard that looks along `facing` and turns if `spin` is `1` or `-1`.
+
+### Adding rooms
+
+Use the room editor to draw rooms and save them to its pool. Then either:
+
+- **Try it now:** copy the pool from the editor and paste it into the game's **Rooms** panel. It
+  is remembered on that device only.
+- **Ship it:** replace `src/CloakAndAdder.Web/wwwroot/rooms.json` with the editor's export.

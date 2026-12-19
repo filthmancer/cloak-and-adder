@@ -1,0 +1,329 @@
+@implements IDisposable
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<div class="game" tabindex="0" @ref="_root"
+     @onkeydown="OnKeyDown"
+     @onpointerdown="OnPointerDown" @onpointermove="OnPointerMove"
+     @onpointerup="OnPointerUp" @onpointercancel="OnPointerUp">
+
+    @if (_game is null)
+    {
+        <p class="status">@(_error ?? "Loading…")</p>
+    }
+    else
+    {
+        var game = _game;
+        <svg class="board" viewBox="-5.5 -5.5 12 12" preserveAspectRatio="xMidYMid meet">
+            <g class="camera" style="transform: translate(@(-game.Head.X)px, @(-game.Head.Y)px)">
+                <LevelMap Level="game.Level" />
+
+                @foreach (var guard in game.Guards)
+                {
+                    @if (guard.Route.Count > 1)
+                    {
+                        <polygon class="route" points="@RoutePoints(guard)" />
+                    }
+                }
+                @foreach (var cell in game.Vision)
+                {
+                    <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="vision" />
+                }
+                @foreach (var cell in game.Pickups)
+                {
+                    <rect x="@(cell.X).3" y="@(cell.Y).3" width=".4" height=".4" class="keycard"
+                          transform="rotate(45 @(cell.X).5 @(cell.Y).5)" />
+                }
+
+                @for (int i = game.Snake.Count - 1; i >= 0; i--)
+                {
+                    var seg = game.Snake[i];
+                    <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)">
+                        @if (i == 0)
+                        {
+                            <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
+                                <rect x=".06" y=".06" width=".88" height=".88" rx=".28" class="snake-head" />
+                                <circle cx=".32" cy=".3" r=".08" class="snake-eye" />
+                                <circle cx=".68" cy=".3" r=".08" class="snake-eye" />
+                            </g>
+                        }
+                        else
+                        {
+                            <rect x=".14" y=".14" width=".72" height=".72" rx=".2" class="snake-body" />
+                        }
+                    </g>
+                }
+
+                @foreach (var guard in game.Guards)
+                {
+                    <g @key="guard" class="mover" style="transform: translate(@(guard.Position.X)px, @(guard.Position.Y)px)">
+                        <g transform="rotate(@(90 * (int)guard.Facing) .5 .5)">
+                            <circle cx=".5" cy=".5" r=".34" class="@(guard == game.Spotter ? "guard spotter" : "guard")" />
+                            <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
+                        </g>
+                    </g>
+                }
+            </g>
+        </svg>
+
+        <div class="hud">
+            <span class="hud-stats">Level @_levelNumber · Moves @game.Moves · Keycards @game.Keycards</span>
+            <span class="hud-buttons">
+                <button @onclick="Restart">Restart</button>
+                <button @onclick="ToggleMode">@(_config.TurnBased ? "Turn-based" : "Real-time")</button>
+                <button @onclick="OpenRooms">Rooms</button>
+            </span>
+        </div>
+
+        @if (game.Status != GameStatus.Playing)
+        {
+            <div class="overlay" @onclick="Continue">
+                <div class="panel">
+                    <h1>@Headline(game.Status)</h1>
+                    <p>@(game.Status == GameStatus.Escaped ? "Tap or press Enter for the next level" : "Tap or press Enter to retry")</p>
+                </div>
+            </div>
+        }
+        else if (_levelNumber == 1 && game.Moves == 0 && !_roomsOpen)
+        {
+            <p class="hint">Swipe or use the arrow keys to move. Guards only see your head. Reach the exit.</p>
+        }
+    }
+
+    @if (_roomsOpen)
+    {
+        <div class="overlay" @onpointerdown:stopPropagation @onkeydown:stopPropagation>
+            <div class="panel rooms-panel">
+                <h1>Room pool</h1>
+                <p>@_poolSummary</p>
+                <p>Paste a pool copied from the room editor to play with it on this device.</p>
+                <textarea id="pool-json" @bind="_poolDraft" placeholder='{ "rooms": [ ... ] }' spellcheck="false"></textarea>
+                @if (_poolError is not null)
+                {
+                    <p class="error">@_poolError</p>
+                }
+                <span class="hud-buttons">
+                    <button @onclick="ApplyPool">Use pasted pool</button>
+                    <button @onclick="UseBuiltInPool">Use built-in pool</button>
+                    <button @onclick="CloseRooms">Close</button>
+                </span>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private const string PoolStorageKey = "cloak-and-adder.pool";
+    private const double SwipeThreshold = 24;
+
+    private readonly GameConfig _config = new();
+    private readonly int _runSeed = Random.Shared.Next();
+    private readonly CancellationTokenSource _cts = new();
+
+    private ElementReference _root;
+    private RoomPool? _pool;
+    private string _builtInJson = "";
+    private bool _customPool;
+    private Game? _game;
+    private Level? _level;
+    private int _levelNumber = 1;
+    private string? _error;
+
+    private bool _roomsOpen;
+    private string _poolDraft = "";
+    private string? _poolError;
+
+    private bool _pointerDown;
+    private double _startX, _startY;
+    private bool _skipRender;
+
+    private string _poolSummary => _pool is null ? "" :
+        $"{(_customPool ? "Custom pool" : "Built-in pool")}: {_pool.Rooms.Count} rooms " +
+        $"({_pool.Rooms.Count(r => r.Type == RoomType.Start)} start, {_pool.Rooms.Count(r => r.Type == RoomType.Exit)} exit).";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _builtInJson = await Http.GetStringAsync("rooms.json");
+            _pool = RoomPool.Parse(_builtInJson);
+        }
+        catch (Exception ex)
+        {
+            _error = "Could not load rooms.json: " + ex.Message;
+            return;
+        }
+
+        // A pool pasted on this device earlier takes priority over the built-in one.
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PoolStorageKey);
+            if (!string.IsNullOrWhiteSpace(saved))
+            {
+                _pool = RoomPool.Parse(saved);
+                _customPool = true;
+            }
+        }
+        catch { /* storage unavailable or stale data: keep the built-in pool */ }
+
+        StartLevel();
+        _ = RunRealTimeGuards();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _root.FocusAsync();
+    }
+
+    protected override bool ShouldRender()
+    {
+        bool render = !_skipRender;
+        _skipRender = false;
+        return render;
+    }
+
+    private void StartLevel()
+    {
+        // Same seed per level number, so a retry replays the same layout.
+        int rooms = Math.Min(2 + _levelNumber, 8);
+        _level = LevelGenerator.Generate(_pool!, unchecked(_runSeed + _levelNumber * 7919), rooms);
+        _game = new Game(_level, _config);
+    }
+
+    private void Restart()
+    {
+        if (_level is not null) _game = new Game(_level, _config);
+    }
+
+    private void Continue()
+    {
+        if (_game is null || _game.Status == GameStatus.Playing) return;
+        if (_game.Status == GameStatus.Escaped)
+        {
+            _levelNumber++;
+            StartLevel();
+        }
+        else Restart();
+    }
+
+    private void ToggleMode() => _config.TurnBased = !_config.TurnBased;
+
+    private async Task RunRealTimeGuards()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                if (_config.TurnBased || _roomsOpen || _game is not { Status: GameStatus.Playing }) continue;
+                _game.TickGuards();
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private static string Headline(GameStatus status) => status switch
+    {
+        GameStatus.Caught => "Spotted",
+        GameStatus.Trapped => "Trapped",
+        _ => "Level clear",
+    };
+
+    private static string RoutePoints(Guard guard) =>
+        string.Join(' ', guard.Route.Select(c => $"{c.X}.5,{c.Y}.5"));
+
+    // ---- Input ----
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        Dir? dir = e.Key switch
+        {
+            "ArrowUp" or "w" or "W" => Dir.N,
+            "ArrowRight" or "d" or "D" => Dir.E,
+            "ArrowDown" or "s" or "S" => Dir.S,
+            "ArrowLeft" or "a" or "A" => Dir.W,
+            _ => null,
+        };
+        if (dir is { } d) _game?.TryMove(d);
+        else if (e.Key is "Enter" or " ") Continue();
+        else if (e.Key is "r" or "R") Restart();
+        else _skipRender = true;
+    }
+
+    private void OnPointerDown(PointerEventArgs e)
+    {
+        _pointerDown = true;
+        _startX = e.ClientX;
+        _startY = e.ClientY;
+        _skipRender = true;
+    }
+
+    private void OnPointerMove(PointerEventArgs e)
+    {
+        // One move per swipe, fired as soon as the finger has travelled far enough.
+        double dx = e.ClientX - _startX, dy = e.ClientY - _startY;
+        if (!_pointerDown || Math.Max(Math.Abs(dx), Math.Abs(dy)) < SwipeThreshold)
+        {
+            _skipRender = true;
+            return;
+        }
+        _pointerDown = false;
+        var dir = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? Dir.E : Dir.W) : (dy > 0 ? Dir.S : Dir.N);
+        _game?.TryMove(dir);
+    }
+
+    private void OnPointerUp(PointerEventArgs e)
+    {
+        _pointerDown = false;
+        _skipRender = true;
+    }
+
+    // ---- Room pool panel ----
+
+    private void OpenRooms()
+    {
+        _poolError = null;
+        _roomsOpen = true;
+    }
+
+    private async Task CloseRooms()
+    {
+        _roomsOpen = false;
+        await _root.FocusAsync();
+    }
+
+    private async Task ApplyPool()
+    {
+        try
+        {
+            _pool = RoomPool.Parse(_poolDraft);
+        }
+        catch (FormatException ex)
+        {
+            _poolError = ex.Message;
+            return;
+        }
+        _customPool = true;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", PoolStorageKey, _poolDraft); } catch { }
+        _levelNumber = 1;
+        StartLevel();
+        await CloseRooms();
+    }
+
+    private async Task UseBuiltInPool()
+    {
+        _pool = RoomPool.Parse(_builtInJson);
+        _customPool = false;
+        try { await JS.InvokeVoidAsync("localStorage.removeItem", PoolStorageKey); } catch { }
+        _levelNumber = 1;
+        StartLevel();
+        await CloseRooms();
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

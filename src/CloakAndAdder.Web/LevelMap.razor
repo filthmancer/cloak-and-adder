@@ -1,0 +1,47 @@
+@* The static part of a level: floors, walls and the exit. Re-renders only when the level changes. *@
+<defs>
+    <pattern id="floor-grid" width="1" height="1" patternUnits="userSpaceOnUse">
+        <rect width="1" height="1" class="floor" />
+        <path d="M1 0H0V1" class="grid-line" />
+    </pattern>
+</defs>
+@foreach (var room in Level.Rooms)
+{
+    <rect x="@room.Origin.X" y="@room.Origin.Y" width="@RoomDef.Size" height="@RoomDef.Size" fill="url(#floor-grid)" />
+}
+@foreach (var run in Runs(Tile.Wall))
+{
+    <rect x="@run.X" y="@run.Y" width="@run.Length" height="1" class="wall" />
+}
+@foreach (var run in Runs(Tile.Exit))
+{
+    <rect x="@run.X" y="@run.Y" width="@run.Length" height="1" class="exit" />
+    <rect x="@(run.X).25" y="@(run.Y).25" width=".5" height=".5" class="exit-mark" />
+}
+
+@code {
+    [Parameter, EditorRequired] public Level Level { get; set; } = default!;
+
+    private Level? _rendered;
+
+    protected override bool ShouldRender() => !ReferenceEquals(_rendered, Level);
+    protected override void OnAfterRender(bool firstRender) => _rendered = Level;
+
+    private IEnumerable<(int X, int Y, int Length)> Runs(Tile tile)
+    {
+        for (int y = 0; y < Level.Height; y++)
+        {
+            int start = -1;
+            for (int x = 0; x <= Level.Width; x++)
+            {
+                bool match = x < Level.Width && Level[new Cell(x, y)] == tile;
+                if (match && start < 0) start = x;
+                if (!match && start >= 0)
+                {
+                    yield return (start, y, x - start);
+                    start = -1;
+                }
+            }
+        }
+    }
+}
