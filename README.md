@@ -15,6 +15,10 @@ see your **head**, never your tail. Reach the exit of each level without being s
 - Fire grates switch on and off on a fixed rhythm. You can cross one, but every lit grate under
   your head or tail after a move burns off a tail segment. Your tail is your health: lose the last
   segment and the run is over. A grate glows faintly the turn before it lights.
+- Only the room you are in is awake. Guards and fire grates in other rooms hold still until you
+  enter, though a guard that is holding still can still see you.
+- The menu has two toggles: **Movement** (Step, or Real-time where one input sets the snake going
+  until something blocks it) and **Guards** (Turn-based, or Real-time on a timer).
 - Levels are generated from a pool of 11x11 rooms, rotated and joined by doors. Neighbouring
   rooms share one wall.
 

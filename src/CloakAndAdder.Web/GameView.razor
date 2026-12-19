@@ -33,7 +33,7 @@
                 {
                     var c = grate.At;
                     <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08"
-                          class="@(game.IsLit(grate) ? "grate lit" : grate.IsActive(game.Turn + 1) ? "grate warm" : "grate")" />
+                          class="@(game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
                     <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
                 }
                 @foreach (var (cell, color) in game.LockedDoors)
@@ -123,7 +123,8 @@
                     {
                         <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
                         <div class="menu-list" role="menu">
-                            <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Mode: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
+                            <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleAutoRun(); }">Movement: @(_autoRun ? "Real-time" : "Step")</button>
+                            <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Guards: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
                         </div>
                     }
@@ -173,34 +174,17 @@
 </div>
 
 @code {
-    // The camera sits on the centre of the room the head is in. Doorways are shared by two rooms,
-    // so it only moves once the head is properly inside the next one.
-    private Level? _cameraLevel;
-    private Cell _cameraCell;
-    private Cell CameraCell
-    {
-        get
-        {
-            const int stride = RoomDef.Size - 1;
-            var head = _game!.Head;
-            bool onBorder = head.X % stride == 0 || head.Y % stride == 0;
-            if (!onBorder || !ReferenceEquals(_cameraLevel, _game!.Level))
-            {
-                int ox = Math.Min(head.X / stride, (_game!.Level.Width - 2) / stride) * stride;
-                int oy = Math.Min(head.Y / stride, (_game!.Level.Height - 2) / stride) * stride;
-                _cameraCell = new Cell(ox + stride / 2, oy + stride / 2);
-                _cameraLevel = _game!.Level;
-            }
-            return _cameraCell;
-        }
-    }
+    // The camera sits on the centre of the room the snake is in.
+    private Cell CameraCell => new(_game!.ActiveRoom.X + Level.RoomStride / 2, _game.ActiveRoom.Y + Level.RoomStride / 2);
 
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const string PoolBaseStorageKey = "cloak-and-adder.pool-base";
     private const string LivePoolUrl = "https://raw.githubusercontent.com/filthmancer/cloak-and-adder/main/src/CloakAndAdder.Web/wwwroot/rooms.json";
     private const double SwipeThreshold = 24;
     /// <summary>Distance a held swipe must travel sideways before it counts as a turn.</summary>
-    private const double TurnThreshold = 40;
+    private const double TurnThreshold = 28;
+    /// <summary>How much longer than its sideways drift a drag must be to count as a direction. 1.5 allows about 34 degrees off-axis.</summary>
+    private const double AxisRatio = 1.5;
     private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(250);
     /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
     private static readonly TimeSpan MinMoveGap = TimeSpan.FromMilliseconds(140);
@@ -332,6 +316,14 @@
 
     private void ToggleMode() => _config.TurnBased = !_config.TurnBased;
 
+    /// <summary>Real-time movement: one input sets the snake going, and it keeps going until something blocks it.</summary>
+    private bool _autoRun;
+    private void ToggleAutoRun()
+    {
+        CancelHold();
+        _autoRun = !_autoRun;
+    }
+
     private async Task RunRealTimeGuards()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450));
@@ -379,6 +371,8 @@
     /// </summary>
     private void StartHold(Dir dir)
     {
+        // A running snake cannot reverse, so that input would only stop it. Ignore it instead.
+        if (_autoRun && _game is { HasMoved: true } g && dir == g.Heading.Opposite()) return;
         foreach (var earlier in _inputs) Release(earlier);
         if (_inputs.Count >= MaxQueuedInputs) _inputs.RemoveAt(1);
         _hold = new Hold { Dir = dir };
@@ -404,8 +398,11 @@
                         _inputs.Clear();
                         break;
                     }
-                    if (game.TryMove(input.Dir)) _lastMove = DateTime.UtcNow;
+                    bool moved = game.TryMove(input.Dir);
+                    if (moved) _lastMove = DateTime.UtcNow;
                     StateHasChanged();
+                    // In real-time movement the snake runs on until it is blocked or given a new direction.
+                    if (_autoRun && !moved) break;
                     if (input.Released) break;
                     try { await Task.Delay(HoldInterval, input.Wake.Token); }
                     catch (OperationCanceledException) { }
@@ -429,6 +426,7 @@
     /// <summary>The key or finger was lifted: the step already asked for still happens, repeats stop.</summary>
     private void StopHold()
     {
+        if (_autoRun) return;
         if (_hold is not null) Release(_hold);
     }
 
@@ -453,6 +451,7 @@
     private void OnBlur()
     {
         _heldKey = null;
+        if (_autoRun) CancelHold();
         StopHold();
         _skipRender = true;
     }
@@ -511,7 +510,7 @@
         }
         // A drag has to be clearly along one axis, and a turn mid-swipe has to be deliberate.
         // A finger drifting off-axis while held is not a second direction.
-        if (major < minor * 2 || (_swipeActive && major < TurnThreshold)) return;
+        if (major < minor * AxisRatio || (_swipeActive && major < TurnThreshold)) return;
 
         _startX = e.ClientX;
         _startY = e.ClientY;

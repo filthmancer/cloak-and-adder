@@ -32,10 +32,13 @@ public sealed class Guard
     /// <summary>Turns left before a stunned guard recovers. A stunned guard neither moves nor sees.</summary>
     public int Stunned { get; internal set; }
     public Cell Position => Route[RouteIndex];
+    /// <summary>Origin of the room this guard patrols. It only acts while the snake is in that room.</summary>
+    public Cell Room { get; }
 
     internal Guard(GuardSpawn spawn)
     {
         Route = spawn.Route;
+        Room = Level.RoomOriginOf(Route[0]);
         Waits = spawn.Waits;
         Spin = spawn.Spin;
         Speed = Math.Max(1, spawn.Speed);
@@ -50,12 +53,14 @@ public sealed class Guard
 /// guard from its side or back eats it and grows the snake; from the front, the snake is caught.
 /// The tail is also the snake's health: a lit fire grate under any segment burns tail segments off,
 /// and losing the last one ends the run.
+/// Only the room the snake is in is awake: guards and fire grates elsewhere hold still until it enters.
 /// Picking up a keycard opens the locked doors of its colour. Reaching the exit tile wins the level.
 /// </summary>
 public sealed class Game
 {
     private readonly List<Cell> _snake = new();
     private readonly HashSet<Cell> _vision = new();
+    private readonly Dictionary<Cell, int> _roomTurns = new();
 
     public Level Level { get; }
     public GameConfig Config { get; }
@@ -66,8 +71,16 @@ public sealed class Game
     public bool HasMoved { get; private set; }
     public int Length { get; private set; }
     public int Moves { get; private set; }
-    /// <summary>Turns elapsed. Guards and fire grates run on this clock.</summary>
+    /// <summary>Turns elapsed in the whole level.</summary>
     public int Turn { get; private set; }
+    /// <summary>
+    /// Origin of the room the snake is in. A doorway belongs to two rooms, so this only changes once
+    /// the head is inside the next room.
+    /// </summary>
+    public Cell ActiveRoom { get; private set; }
+    /// <summary>Turns a room has been awake for. Its guards and fire grates run on this clock.</summary>
+    public int RoomTurn(Cell roomOrigin) => _roomTurns.GetValueOrDefault(roomOrigin);
+    public bool IsAwake(Guard guard) => guard.Room == ActiveRoom;
     /// <summary>Colours of the keycards collected so far.</summary>
     public HashSet<int> KeysHeld { get; } = new();
     public int GuardsEaten { get; private set; }
@@ -88,6 +101,7 @@ public sealed class Game
         Config = config ?? new GameConfig();
         Length = Config.SnakeLength;
         _snake.Add(level.Spawn);
+        ActiveRoom = Level.RoomOriginOf(level.Spawn);
         Guards = level.Guards.Select(g => new Guard(g)).ToList();
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
@@ -132,6 +146,7 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
+        if (Head.X % Level.RoomStride != 0 && Head.Y % Level.RoomStride != 0) ActiveRoom = Level.RoomOriginOf(Head);
 
         if (Keycards.Remove(Head, out int color))
         {
@@ -159,13 +174,15 @@ public sealed class Game
         return true;
     }
 
-    /// <summary>Advances every guard one step along its patrol.</summary>
+    /// <summary>Advances the room the snake is in by one turn: its guards step and its grates cycle.</summary>
     public void TickGuards()
     {
         if (Status != GameStatus.Playing) return;
         Turn++;
+        _roomTurns[ActiveRoom] = RoomTurn(ActiveRoom) + 1;
         foreach (var g in Guards)
         {
+            if (!IsAwake(g)) continue;
             if (g.Stunned > 0)
             {
                 g.Stunned--;
@@ -201,7 +218,9 @@ public sealed class Game
     }
 
     /// <summary>Whether the grate is lit this turn.</summary>
-    public bool IsLit(GrateDef grate) => grate.IsActive(Turn);
+    public bool IsLit(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)));
+    /// <summary>Whether the grate will be lit after one more turn in its room.</summary>
+    public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + 1);
 
     /// <summary>
     /// Every lit grate with any part of the snake on it burns off tail segments.
@@ -210,7 +229,7 @@ public sealed class Game
     private void ApplyGrates()
     {
         if (Status != GameStatus.Playing) return;
-        int burns = Level.Grates.Count(g => g.IsActive(Turn) && _snake.Contains(g.At));
+        int burns = Level.Grates.Count(g => IsLit(g) && _snake.Contains(g.At));
         if (burns == 0) return;
         Length = Math.Max(1, Length - burns * Config.GrateDamage);
         TimesBurned += burns;
