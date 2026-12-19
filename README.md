@@ -15,8 +15,8 @@ see your **head**, never your tail. Reach the exit of each level without being s
 - Fire grates switch on and off on a fixed rhythm. You can cross one, but every lit grate under
   your head or tail after a move burns off a tail segment. Your tail is your health: lose the last
   segment and the run is over. A grate glows faintly the turn before it lights.
-- Only the room you are in is awake. Guards and fire grates in other rooms hold still until you
-  enter, though a guard that is holding still can still see you.
+- Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
+  guards see nothing, until you enter.
 - The menu has two toggles: **Movement** (Step, or Real-time where one input sets the snake going
   until something blocks it) and **Guards** (Turn-based, or Real-time on a timer).
 - Levels are generated from a pool of 11x11 rooms, rotated and joined by doors. Neighbouring
@@ -55,8 +55,8 @@ run always uses the local file.
 
 ## Rooms
 
-A room is 11 rows of 11 characters. The outer ring is always wall, apart from one door slot in
-the middle of each side.
+A room is 11 rows of 11 characters. The outer ring is wall, and any cell of it except the corners
+can be a door slot.
 
 | Tile | Meaning |
 | --- | --- |
@@ -76,8 +76,12 @@ the middle of each side.
 ```
 
 - `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
-- `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on. The generator rotates rooms to
-  fit, opens the doors it needs and walls up the others.
+- `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
+  middle of the side.
+- `doorCells`: optional, replaces `doors`. Door slots per side as positions along the edge (1 to 9,
+  x for north and south, y for east and west), for example `{ "N": [2, 5], "E": [5] }`. The
+  generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
+  same place, picked at random, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y]`, or `[x, y, wait]` to make the guard stand at that node
   for `wait` turns. The guard walks the shortest route between nodes, then either retraces its
   steps or, with `loop`, walks back to the first node. A single node is a standing guard that

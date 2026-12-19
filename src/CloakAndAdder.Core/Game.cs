@@ -146,7 +146,12 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
-        if (Head.X % Level.RoomStride != 0 && Head.Y % Level.RoomStride != 0) ActiveRoom = Level.RoomOriginOf(Head);
+        if (Head.X % Level.RoomStride != 0 && Head.Y % Level.RoomStride != 0 && Level.RoomOriginOf(Head) != ActiveRoom)
+        {
+            // The room left behind goes to sleep and this one wakes, sight included.
+            ActiveRoom = Level.RoomOriginOf(Head);
+            UpdateVision();
+        }
 
         if (Keycards.Remove(Head, out int color))
         {
@@ -239,7 +244,8 @@ public sealed class Game
 
     public IEnumerable<Cell> VisibleCells(Guard g)
     {
-        if (g.Stunned > 0) yield break;
+        // Stunned guards see nothing, and neither do guards asleep in another room.
+        if (g.Stunned > 0 || !IsAwake(g)) yield break;
         int fx = g.Facing.Dx(), fy = g.Facing.Dy();
         for (int forward = 1; forward <= Config.VisionRange; forward++)
             for (int side = -forward / 2; side <= forward / 2; side++)

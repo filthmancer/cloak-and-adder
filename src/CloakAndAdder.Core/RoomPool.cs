@@ -48,7 +48,7 @@ public sealed class RoomPool
             Id = "fallback-" + type.ToString().ToLowerInvariant(),
             Name = "Empty room",
             Type = type,
-            Doors = DirExtensions.All.ToHashSet(),
+            DoorSlots = RoomDef.AllSlots(),
             Tiles = rows,
         };
     }

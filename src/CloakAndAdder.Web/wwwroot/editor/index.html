@@ -76,7 +76,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .t-wall { fill: var(--wall); }
 .t-border { fill: #56616c; }
 .t-door { fill: var(--floor); stroke: var(--snake); stroke-width: .08; stroke-dasharray: .16 .1; }
-.t-door-off { fill: #56616c; stroke: #8b97a3; stroke-width: .04; stroke-dasharray: .1 .1; }
+.t-door-off { fill: #56616c; stroke: #6f7a85; stroke-width: .02; }
 .t-exit { fill: var(--exit); }
 .m-spawn { fill: var(--snake); }
 .m-grate { fill: #3a3f4d; }
@@ -172,7 +172,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
             <span class="muted">Doors this room can connect on:</span>
             <span class="row" id="doors" role="group" aria-label="Door sides"></span>
           </div>
-          <p class="muted">The game rotates rooms to fit, opens the doors a level needs and walls up the rest.</p>
+          <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
           <div class="row">
             <button class="primary" id="save" type="button">Save room to pool</button>
             <button id="new-room" type="button">New blank room</button>
@@ -211,7 +211,19 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 const N = 11, MID = 5, RANGE = 3, SPIN_EVERY = 2;
 const SIDES = "NESW";
 const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
-const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
+// Door slots sit on the border, anywhere but the corners. A slot is a side and a position along it.
+const edgeCell = (side, i) => side === "N" ? [i, 0] : side === "E" ? [N - 1, i] : side === "S" ? [i, N - 1] : [0, i];
+function edgeOf(x, y) {
+  const along = v => v > 0 && v < N - 1;
+  if (y === 0 && along(x)) return ["N", x];
+  if (x === N - 1 && along(y)) return ["E", y];
+  if (y === N - 1 && along(x)) return ["S", x];
+  if (x === 0 && along(y)) return ["W", y];
+  return null;
+}
+const isDoorCell = (room, x, y) => { const e = edgeOf(x, y); return !!e && room.doorCells[e[0]].includes(e[1]); };
+const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i => ({ side, i, cell: edgeCell(side, i) })));
+const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 const DEFAULT_SPEED = 2;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
@@ -248,7 +260,7 @@ function sv(tag, attrs) {
 function blankRoom() {
   const tiles = [];
   for (let y = 0; y < N; y++) tiles.push(y === 0 || y === N - 1 ? "#".repeat(N) : "#" + ".".repeat(N - 2) + "#");
-  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", tiles, guards: [], grates: {} };
+  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", doorCells: { N: [MID], E: [MID], S: [MID], W: [MID] }, tiles, guards: [], grates: {} };
 }
 const DEFAULT_GRATE = { on: 2, off: 2, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -270,7 +282,13 @@ function normalizeRoom(raw) {
     tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXkf".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
     guards: [],
     grates: {},
+    doorCells: { N: [], E: [], S: [], W: [] },
   };
+  // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
+  if (raw.doorCells && typeof raw.doorCells === "object") {
+    for (const side of SIDES) room.doorCells[side] = [...new Set((Array.isArray(raw.doorCells[side]) ? raw.doorCells[side] : []).map(i => i | 0).filter(i => i > 0 && i < N - 1))].sort((a, b) => a - b);
+  } else for (const side of room.doors) room.doorCells[side] = [MID];
+  room.doors = sidesOf(room);
   for (const g of Array.isArray(raw.grates) ? raw.grates : []) {
     const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
@@ -373,25 +391,26 @@ function findAll(room, ch) {
 function validate(room, pool) {
   const errs = [], warns = [];
   if (!room.id) errs.push("Give the room an id.");
-  if (!room.doors) errs.push("Turn on at least one door.");
+  if (!room.doors) errs.push("Turn on at least one door: tap a cell on the room's edge.");
   const spawns = findAll(room, "S"), exits = findAll(room, "X");
   if (room.type === "start" && spawns.length !== 1) errs.push("A start room needs exactly one spawn tile.");
   if (room.type === "exit" && !exits.length) errs.push("An exit room needs an exit tile.");
   if (room.type !== "start" && spawns.length) warns.push("The spawn tile is ignored unless the type is Start.");
   if (room.type !== "exit" && exits.length) warns.push("The exit tile is ignored unless the type is Exit.");
 
-  // Everything the player needs must be reachable from the first door.
-  const doors = [...room.doors], isDoor = (x, y) => doors.some(s => DOOR[s][0] === x && DOOR[s][1] === y);
-  if (doors.length) {
-    const origin = DOOR[doors[0]];
-    for (const s of doors.slice(1)) if (!bfs(room, origin, DOOR[s], isDoor)) errs.push(`The ${SIDE_NAME[s]} door cannot be reached from the ${SIDE_NAME[doors[0]]} door.`);
-    const inner = [DOOR[doors[0]][0] + DELTA[doors[0]][0] * -1, DOOR[doors[0]][1] + DELTA[doors[0]][1] * -1];
-    if (!walkable(room, inner[0], inner[1])) errs.push(`The ${SIDE_NAME[doors[0]]} door opens onto a wall.`);
+  // Every door must open onto floor, and everything the player needs must be reachable from the first one.
+  const doors = doorList(room).map(d => ({ ...d, inner: [d.cell[0] - DELTA[d.side][0], d.cell[1] - DELTA[d.side][1]], label: `The ${SIDE_NAME[d.side]} door at ${d.cell[0]},${d.cell[1]}` }));
+  const blocked = doors.filter(d => !walkable(room, d.inner[0], d.inner[1]));
+  for (const d of blocked) errs.push(`${d.label} opens onto a wall.`);
+  const open = doors.filter(d => !blocked.includes(d));
+  if (open.length) {
+    const origin = open[0].inner;
+    for (const d of open.slice(1)) if (!bfs(room, origin, d.inner)) errs.push(`${d.label} cannot be reached from ${open[0].label.replace("The", "the")}.`);
     const need = [];
     if (room.type === "start") spawns.forEach(c => need.push(["The spawn", c]));
     if (room.type === "exit") exits.forEach(c => need.push(["The exit", c]));
     findAll(room, "k").forEach(c => need.push(["A keycard spot", c]));
-    for (const [what, c] of need) if (!bfs(room, origin, c, isDoor)) errs.push(`${what} at ${c[0]},${c[1]} cannot be reached from the doors.`);
+    for (const [what, c] of need) if (!bfs(room, origin, c)) errs.push(`${what} at ${c[0]},${c[1]} cannot be reached from the doors.`);
   }
   room.guards.forEach((g, i) => {
     const label = `Guard ${i + 1}`;
@@ -409,11 +428,12 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, name: room.name, type: room.type, doors: room.doors, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
+  return { id: room.id, name: room.name, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
-  return `${p}{\n${p}  "id": ${q(r.id)}, "name": ${q(r.name)}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n${p}  "tiles": [\n` +
+  return `${p}{\n${p}  "id": ${q(r.id)}, "name": ${q(r.name)}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n` +
+    ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side][0] || MID) === MID) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
@@ -571,21 +591,30 @@ function renderDoors() {
     for (const s of SIDES) box.append(el("button", { type: "button", "data-side": s, text: SIDE_NAME[s], onclick: () => toggleDoor(s) }));
   for (const b of box.children) b.setAttribute("aria-pressed", state.room.doors.includes(b.dataset.side));
 }
+// The side buttons switch a whole side: off clears its doors, on puts one in the middle.
 function toggleDoor(s) {
   const r = state.room;
-  r.doors = [...SIDES].filter(x => x === s ? !r.doors.includes(s) : r.doors.includes(x)).join("");
+  r.doorCells[s] = r.doorCells[s].length ? [] : [MID];
+  r.doors = sidesOf(r);
+  touch();
+}
+function setDoorCell(x, y, on) {
+  const e = edgeOf(x, y), r = state.room;
+  if (!e || r.doorCells[e[0]].includes(e[1]) === on) return;
+  r.doorCells[e[0]] = on ? r.doorCells[e[0]].concat([e[1]]).sort((a, b) => a - b) : r.doorCells[e[0]].filter(i => i !== e[1]);
+  r.doors = sidesOf(r);
   touch();
 }
 function renderBoard() {
   const room = state.room, svg = $("board"), sel = state.sel;
   svg.replaceChildren();
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const side = [...SIDES].find(s => DOOR[s][0] === x && DOOR[s][1] === y);
+    const edge = edgeOf(x, y), door = isDoorCell(room, x, y);
     const ch = tileAt(room, x, y);
     let cls = inside(x, y) ? (ch === "#" ? "t-wall" : ch === "X" ? "t-exit" : "t-floor") : "t-border";
-    if (side) cls = room.doors.includes(side) ? "t-door" : "t-door-off";
+    if (edge) cls = door ? "t-door" : "t-door-off";
     svg.append(sv("rect", { x, y, width: 1, height: 1, class: cls }));
-    if (side) svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: side }));
+    if (door) svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: edge[0] }));
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .24, class: "m-spawn" }));
     if (ch === "f") {
@@ -637,8 +666,7 @@ function thumb(room) {
   const svg = sv("svg", { viewBox: `0 0 ${N} ${N}`, "aria-hidden": "true" });
   let walls = "";
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const side = [...SIDES].find(s => DOOR[s][0] === x && DOOR[s][1] === y);
-    const open = side && room.doors.includes(side);
+    const open = isDoorCell(room, x, y);
     if (!open && (!inside(x, y) || tileAt(room, x, y) === "#")) walls += `M${x} ${y}h1v1h-1z`;
   }
   svg.append(sv("path", { d: walls, fill: "var(--wall)" }));
@@ -694,16 +722,19 @@ function cellFromEvent(e) {
   const box = $("board").getBoundingClientRect();
   return [Math.floor((e.clientX - box.left) / box.width * N), Math.floor((e.clientY - box.top) / box.height * N)];
 }
-let painting = false, lastCell = "";
+let painting = false, lastCell = "", doorBrush = null;
 function paint(e, first) {
   const [x, y] = cellFromEvent(e), room = state.room;
   if (x < 0 || y < 0 || x >= N || y >= N || lastCell === x + "," + y) return;
   lastCell = x + "," + y;
   if (!inside(x, y)) {
-    const side = [...SIDES].find(s => DOOR[s][0] === x && DOOR[s][1] === y);
-    if (side && first) toggleDoor(side);
+    // Tap an edge cell to toggle a door there; keep dragging to do the same to more of the edge.
+    if (first) doorBrush = edgeOf(x, y) ? !isDoorCell(room, x, y) : null;
+    if (doorBrush != null) setDoorCell(x, y, doorBrush);
     return;
   }
+  if (first) doorBrush = null;
+  else if (doorBrush != null) return;   // a door drag that strays inside the room paints nothing
   applyAt(state.tool, x, y, first, false);
 }
 // Dragging a selected element moves it. A guard is its first path node, so moving one moves the other.

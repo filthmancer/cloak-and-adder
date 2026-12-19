@@ -23,9 +23,9 @@ public sealed record GrateDef(Cell At, int On, int Off, int Delay)
 }
 
 /// <summary>
-/// A room template. Every room is a Size x Size grid. The middle cell of each side is a door
-/// slot; <see cref="Doors"/> lists the sides the room is designed to connect on. The level
-/// generator opens the doors it needs and walls up the rest of the border.
+/// A room template. Every room is a Size x Size grid. Any cell of the border except the corners
+/// can be a door slot; <see cref="DoorSlots"/> lists them per side. Where two rooms meet, the level
+/// generator opens one slot they both have and walls up the rest of the border.
 ///
 /// Tile characters: '#' wall, '.' floor, 'S' snake spawn (start rooms), 'X' exit (exit rooms),
 /// 'k' keycard spot. Guards and fire grates are listed separately and sit on floor tiles.
@@ -38,20 +38,29 @@ public sealed class RoomDef
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public RoomType Type { get; init; } = RoomType.Normal;
-    public IReadOnlySet<Dir> Doors { get; init; } = new HashSet<Dir>();
+    /// <summary>Door slots per side, as positions along that edge: x for north and south, y for east and west.</summary>
+    public IReadOnlyDictionary<Dir, IReadOnlyList<int>> DoorSlots { get; init; } = new Dictionary<Dir, IReadOnlyList<int>>();
+    /// <summary>The sides the room can connect on.</summary>
+    public IEnumerable<Dir> Doors => DoorSlots.Where(s => s.Value.Count > 0).Select(s => s.Key);
+    public IReadOnlyList<int> SlotsOn(Dir side) => DoorSlots.TryGetValue(side, out var slots) ? slots : Array.Empty<int>();
     public string[] Tiles { get; init; } = Array.Empty<string>();
     public IReadOnlyList<GuardDef> Guards { get; init; } = Array.Empty<GuardDef>();
     public IReadOnlyList<GrateDef> Grates { get; init; } = Array.Empty<GrateDef>();
 
     public char this[int x, int y] => Tiles[y][x];
 
-    public static Cell DoorCell(Dir side) => side switch
+    /// <summary>The border cell at a position along a side.</summary>
+    public static Cell EdgeCell(Dir side, int index) => side switch
     {
-        Dir.N => new(DoorIndex, 0),
-        Dir.E => new(Size - 1, DoorIndex),
-        Dir.S => new(DoorIndex, Size - 1),
-        _ => new(0, DoorIndex),
+        Dir.N => new(index, 0),
+        Dir.E => new(Size - 1, index),
+        Dir.S => new(index, Size - 1),
+        _ => new(0, index),
     };
+
+    /// <summary>Every position along every side: what a room open on all sides offers.</summary>
+    public static Dictionary<Dir, IReadOnlyList<int>> AllSlots() =>
+        DirExtensions.All.ToDictionary(d => d, _ => (IReadOnlyList<int>)Enumerable.Range(1, Size - 2).ToList());
 
     /// <summary>The same room turned clockwise by a number of quarter turns.</summary>
     public RoomDef Rotated(int quarterTurns)
@@ -77,7 +86,10 @@ public sealed class RoomDef
             Id = Id,
             Name = Name,
             Type = Type,
-            Doors = Doors.Select(d => d.Clockwise()).ToHashSet(),
+            // Turning clockwise keeps positions on the north and south edges and mirrors the other two.
+            DoorSlots = DoorSlots.ToDictionary(
+                s => s.Key.Clockwise(),
+                s => (IReadOnlyList<int>)(s.Key is Dir.N or Dir.S ? s.Value : s.Value.Select(i => Size - 1 - i).OrderBy(i => i).ToList())),
             Tiles = grid.Select(row => new string(row)).ToArray(),
             Guards = Guards
                 .Select(g => g with { Path = g.Path.Select(Rot).ToList(), Facing = g.Facing.Clockwise() })
@@ -107,8 +119,24 @@ public sealed class RoomDef
         if (type == RoomType.Start && !tiles.Any(r => r.Contains('S'))) throw Bad("start rooms need an 'S' spawn tile.");
         if (type == RoomType.Exit && !tiles.Any(r => r.Contains('X'))) throw Bad("exit rooms need an 'X' exit tile.");
 
-        var doors = (Str(e, "doors") ?? "NESW").Select(DirExtensions.Parse).OfType<Dir>().ToHashSet();
-        if (doors.Count == 0) throw Bad("needs at least one door side.");
+        // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
+        var doors = new Dictionary<Dir, IReadOnlyList<int>>();
+        if (e.TryGetProperty("doorCells", out var cellsEl) && cellsEl.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var side in cellsEl.EnumerateObject())
+            {
+                if (side.Name.Length != 1 || DirExtensions.Parse(side.Name[0]) is not { } dir || side.Value.ValueKind != JsonValueKind.Array) continue;
+                var slots = side.Value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Number).Select(v => v.GetInt32())
+                    .Where(i => i >= 1 && i <= Size - 2).Distinct().OrderBy(i => i).ToList();
+                if (slots.Count > 0) doors[dir] = slots;
+            }
+        }
+        else
+        {
+            foreach (var dir in (Str(e, "doors") ?? "NESW").Select(DirExtensions.Parse).OfType<Dir>())
+                doors[dir] = new[] { DoorIndex };
+        }
+        if (doors.Count == 0) throw Bad("needs at least one door.");
 
         var guards = new List<GuardDef>();
         if (e.TryGetProperty("guards", out var guardsEl) && guardsEl.ValueKind == JsonValueKind.Array)
@@ -157,7 +185,7 @@ public sealed class RoomDef
             Id = id,
             Name = Str(e, "name") ?? id,
             Type = type,
-            Doors = doors,
+            DoorSlots = doors,
             Tiles = tiles,
             Guards = guards,
             Grates = grates,
