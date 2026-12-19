@@ -56,7 +56,16 @@ input, select { width: 100%; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertical; }
 
-.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(255,255,255,.25); }
+.tool { display: inline-flex; align-items: center; gap: 8px; padding: 6px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.tool svg { width: 30px; height: 30px; display: block; border-radius: 4px; pointer-events: none; }
+.tool .tool-name { display: none; padding-right: 4px; pointer-events: none; }
+.tool[aria-pressed="true"] .tool-name, .tool.dragging .tool-name, .ghost .tool-name { display: inline; }
+.tool.dragging { opacity: .5; }
+.ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -120%); display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 10px 6px 6px; border-radius: 6px; background: var(--text); color: var(--void); font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.ghost svg { width: 30px; height: 30px; display: block; border-radius: 4px; }
+.drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
+.drop.bad { fill: rgba(229,72,77,.25); stroke: var(--guard); }
 
 #board { display: block; width: 100%; aspect-ratio: 1; touch-action: none; border-radius: 4px; background: var(--void); cursor: crosshair; }
 .t-floor { fill: var(--floor); stroke: #2d363f; stroke-width: .03; }
@@ -150,29 +159,33 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
             <span class="row" id="doors" role="group" aria-label="Door sides"></span>
           </div>
           <p class="muted">The game rotates rooms to fit, opens the doors a level needs and walls up the rest.</p>
+          <div class="row">
+            <button class="primary" id="save" type="button">Save room to pool</button>
+            <button id="new-room" type="button">New blank room</button>
+            <button id="copy-room" type="button">Copy this room's JSON</button>
+          </div>
         </div>
       </details>
       <ul id="checks"></ul>
-      <div class="row">
-        <button class="primary" id="save" type="button">Save room to pool</button>
-        <button id="new-room" type="button">New blank room</button>
-        <button id="copy-room" type="button">Copy this room's JSON</button>
-      </div>
       <p id="toast" role="status"></p>
     </section>
 
     <section>
-      <div class="row"><h2>Room pool</h2><span class="muted" id="pool-count"></span></div>
-      <ul id="pool"></ul>
-      <div class="row">
-        <button id="copy-pool" type="button">Copy pool as rooms.json</button>
-        <button id="download-pool" type="button" hidden>Download rooms.json</button>
-      </div>
-      <p class="muted">To ship the pool, replace <code>src/CloakAndAdder.Web/wwwroot/rooms.json</code> in the repo with this file. To try it straight away, paste it into the game's Rooms panel.</p>
-      <label>Add rooms from JSON (a rooms.json file or a single room)
-        <textarea id="import-json" spellcheck="false" placeholder='{ "rooms": [ ... ] }'></textarea>
-      </label>
-      <div class="row"><button id="import" type="button">Add to pool</button></div>
+      <details id="pool-details" open>
+        <summary><h2>Room pool</h2><span class="muted" id="pool-count"></span></summary>
+        <div class="stack">
+          <ul id="pool"></ul>
+          <div class="row">
+            <button id="copy-pool" type="button">Copy pool as rooms.json</button>
+            <button id="download-pool" type="button" hidden>Download rooms.json</button>
+          </div>
+          <p class="muted">To ship the pool, replace <code>src/CloakAndAdder.Web/wwwroot/rooms.json</code> in the repo with this file. To try it straight away, paste it into the game's Rooms panel.</p>
+          <label>Add rooms from JSON (a rooms.json file or a single room)
+            <textarea id="import-json" spellcheck="false" placeholder='{ "rooms": [ ... ] }'></textarea>
+          </label>
+          <div class="row"><button id="import" type="button">Add to pool</button></div>
+        </div>
+      </details>
     </section>
   </div>
 </main>
@@ -185,15 +198,16 @@ const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 const DEFAULT_SPEED = 2;
+const BASE_HELP = "Drag a tool onto the grid to place it, or tap a tool to paint with it. With no tool picked, tap anything on the grid to select it.";
+// icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
-  { id: "sel", label: "Select", color: "transparent", help: "Tap a wall, spawn, exit, keycard, guard or path node to change its settings or delete it." },
-  { id: "#", label: "Wall", color: "var(--wall)", help: "Drag to paint walls." },
-  { id: ".", label: "Floor", color: "var(--floor)", help: "Drag to paint floor. Also clears spawn, exit and keycards." },
-  { id: "S", label: "Spawn", color: "var(--snake)", help: "Tap a floor cell to set where the snake starts. Used in start rooms." },
-  { id: "X", label: "Exit", color: "var(--exit)", help: "Tap to place the level exit. Used in exit rooms." },
-  { id: "k", label: "Keycard", color: "var(--keycard)", help: "Tap to place a keycard for the snake to collect." },
-  { id: "G", label: "Guard", color: "var(--guard)", help: "Tap a floor cell to place a guard. It becomes selected so you can lay out its path." },
-  { id: "P", label: "Guard path", color: "var(--guard)", guardOnly: true, help: "Tap floor cells to add path nodes for the selected guard. It walks the shortest way from node to node. Tap an existing node to select it." },
+  { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>', help: "Drag onto a cell to place a wall. Or tap this tool, then drag across the grid to paint walls." },
+  { id: ".", label: "Floor", icon: '<rect width="1" height="1" fill="var(--floor)" stroke="var(--muted)" stroke-width=".08"/>', help: "Drag onto a cell to clear it back to floor. Or tap this tool, then drag across the grid to paint floor." },
+  { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>', help: "Drag onto a floor cell to set where the snake starts. Used in start rooms." },
+  { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>', help: "Drag onto a cell to place the level exit. Used in exit rooms." },
+  { id: "k", label: "Keycard", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="var(--keycard)" transform="rotate(45 .5 .5)"/>', help: "Drag onto a cell to place a keycard for the snake to collect." },
+  { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>', help: "Drag onto a floor cell to place a guard. It becomes selected so you can lay out its path." },
+  { id: "P", label: "Guard path", guardOnly: true, icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>', help: "Tap or drag onto floor cells to add path nodes for the selected guard. It walks the shortest way from node to node. Tap an existing node to select it." },
 ];
 const SVG = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -374,7 +388,7 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 
 // ---------- State ----------
 // sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
-const state = { room: blankRoom(), tool: "#", sel: null, loadedId: null, dirty: false };
+const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false };
 let pool = [], poolLoaded = false;
 const preview = { tick: 0, timer: null };
 const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard" };
@@ -385,17 +399,75 @@ const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guar
 // ---------- Rendering ----------
 function render() {
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
-  if (state.tool === "P" && !selGuard()) state.tool = "sel";
+  if (state.tool === "P" && !selGuard()) state.tool = null;
   renderBoard(); renderTools(); renderSettings(); renderDoors(); renderChecks(); renderPool();
+}
+function toolIcon(t) {
+  const svg = sv("svg", { viewBox: "0 0 1 1", "aria-hidden": "true" });
+  svg.innerHTML = t.icon;   // fixed markup from TOOLS above, never user data
+  return svg;
 }
 function renderTools() {
   const box = $("tools");
   box.replaceChildren();
   for (const t of TOOLS) {
     if (t.guardOnly && !selGuard()) continue;
-    const sw = el("span", { class: "swatch", style: `background:${t.color}` });
-    box.append(el("button", { type: "button", "aria-pressed": String(t.id === state.tool), onclick: () => { state.tool = t.id; render(); } }, sw, t.label));
+    const b = el("button", { type: "button", class: "tool", title: t.label, "aria-label": t.label, "aria-pressed": String(t.id === state.tool) }, toolIcon(t), el("span", { class: "tool-name", text: t.label }));
+    b.addEventListener("pointerdown", e => startToolDrag(e, t, b));
+    b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTool(t.id); } });
+    box.append(b);
   }
+}
+function pickTool(id) {
+  state.tool = state.tool === id ? null : id;
+  render();
+}
+// A tool can be tapped (pick it as the brush) or dragged from the palette and dropped on a cell.
+let drag = null;
+function startToolDrag(e, t, button) {
+  if (e.button > 0) return;
+  e.preventDefault();
+  button.setPointerCapture(e.pointerId);
+  const sx = e.clientX, sy = e.clientY;
+  let ghost = null;
+  const cellUnder = ev => {
+    const [x, y] = cellFromEvent(ev);
+    return x >= 0 && y >= 0 && x < N && y < N ? [x, y] : null;
+  };
+  const move = ev => {
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      ghost = el("div", { class: "ghost" }, toolIcon(t), el("span", { class: "tool-name", text: t.label }));
+      document.body.append(ghost);
+      button.classList.add("dragging");
+    }
+    ghost.style.left = ev.clientX + "px";
+    ghost.style.top = ev.clientY + "px";
+    const c = cellUnder(ev), key = c ? c.join() : "";
+    if (!drag || drag.key !== key) {
+      drag = { key, cell: c, ok: !!c && canDrop(t.id, c[0], c[1]) };
+      renderBoard();
+    }
+  };
+  const end = ev => {
+    button.removeEventListener("pointermove", move);
+    button.removeEventListener("pointerup", end);
+    button.removeEventListener("pointercancel", end);
+    const dropped = drag;
+    drag = null;
+    if (!ghost) return ev.type === "pointerup" ? pickTool(t.id) : undefined;
+    ghost.remove();
+    button.classList.remove("dragging");
+    if (ev.type === "pointerup" && dropped && dropped.cell && dropped.ok) applyAt(t.id, dropped.cell[0], dropped.cell[1], true, true);
+    else render();
+  };
+  button.addEventListener("pointermove", move);
+  button.addEventListener("pointerup", end);
+  button.addEventListener("pointercancel", end);
+}
+function canDrop(tool, x, y) {
+  if (!inside(x, y)) return false;
+  return tool === "G" || tool === "P" ? tileAt(state.room, x, y) !== "#" : true;
 }
 function field(label, input) { return el("label", { class: "grow" }, label, input); }
 function pick(id, label, value, options, apply) {
@@ -409,15 +481,15 @@ function number(id, label, value, min, max, apply) {
 // The box under the grid: what the current tool does, plus the settings of whatever is selected.
 function renderSettings() {
   const box = $("settings"), tool = TOOLS.find(t => t.id === state.tool), room = state.room, sel = state.sel;
-  box.replaceChildren(el("div", {}, el("strong", { text: tool.label + " tool" }), el("p", { class: "muted", text: tool.help })));
-  if (sel && sel.kind === "tile" && state.tool === "sel") {
+  box.replaceChildren(el("div", {}, el("strong", { text: tool ? tool.label + " tool" : "Select" }), el("p", { class: "muted", text: tool ? tool.help : BASE_HELP })));
+  if (sel && sel.kind === "tile" && !state.tool) {
     const name = TILE_NAME[tileAt(room, sel.x, sel.y)];
     box.append(el("div", { class: "row" },
       el("span", { text: `${name} at ${sel.x},${sel.y}` }),
       el("button", { type: "button", class: "danger", text: `Delete ${name.toLowerCase()}`, onclick: deleteSelection })));
   }
   const g = selGuard();
-  if (g && (state.tool === "sel" || state.tool === "P")) {
+  if (g && (!state.tool || state.tool === "P")) {
     const row = el("div", { class: "row" });
     row.append(number("g-speed", "Walk speed (turns per cell)", g.speed, 1, 20, v => g.speed = v));
     if (g.path.length > 1) row.append(pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
@@ -430,7 +502,7 @@ function renderSettings() {
     if (node && g.path.length > 1) nodeRow.append(el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode }));
     nodeRow.append(el("button", { type: "button", class: "danger", text: "Delete guard", onclick: deleteSelection }));
     box.append(el("div", {}, el("strong", { text: `Guard ${sel.i + 1} · ${g.path.length} node${g.path.length === 1 ? "" : "s"}` })), row, nodeRow);
-    if (state.tool === "sel") box.append(el("p", { class: "muted", text: "Switch to the Guard path tool to add nodes." }));
+    if (!state.tool) box.append(el("p", { class: "muted", text: "Use the Guard path tool to add nodes." }));
   }
 }
 function deleteSelection() {
@@ -496,6 +568,7 @@ function renderBoard() {
     svg.append(sv("text", { x: p[0] + .5, y: p[1] + .6, class: "wp-n", text: j + 1 }));
   });
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
+  if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
   $("pv-tick").textContent = preview.tick ? `Turn ${preview.tick}` : "Start positions";
   $("pv-play").textContent = preview.timer ? "Pause" : "Play";
 }
@@ -578,10 +651,18 @@ function paint(e, first) {
     if (side && first) toggleDoor(side);
     return;
   }
-  const tool = state.tool, at = p => p[0] === x && p[1] === y;
-  if (tool === "#" || tool === ".") { if (tileAt(room, x, y) === tool) return; setTile(room, x, y, tool); state.sel = null; }
+  applyAt(state.tool, x, y, first, false);
+}
+// Uses a tool on one cell. `dropped` is true when the tool was dragged here from the palette.
+function applyAt(tool, x, y, first, dropped) {
+  const room = state.room, at = p => p[0] === x && p[1] === y;
+  if (tool === "#" || tool === ".") {
+    if (tileAt(room, x, y) === tool) return dropped ? render() : undefined;
+    setTile(room, x, y, tool);
+    state.sel = dropped && tool === "#" ? { kind: "tile", x, y } : null;
+  }
   else if (!first) return;
-  else if (tool === "sel") {
+  else if (!tool) {
     // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
     const cur = selGuard(), own = cur ? cur.path.findIndex(at) : -1;
     let i = room.guards.findIndex(g => at(g.path[0])), node = 0;
@@ -605,7 +686,8 @@ function paint(e, first) {
     }
   } else {
     if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
-    setTile(room, x, y, tileAt(room, x, y) === tool ? "." : tool);
+    setTile(room, x, y, tileAt(room, x, y) === tool && !dropped ? "." : tool);
+    if (dropped) state.sel = { kind: "tile", x, y };
   }
   touch();
 }
@@ -624,8 +706,9 @@ $("room-id").addEventListener("change", e => { e.target.value = state.room.id; }
 $("room-type").addEventListener("change", e => { state.room.type = e.target.value; touch(); });
 
 document.addEventListener("keydown", e => {
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !state.sel) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
+  if (e.key === "Escape") { state.tool = null; state.sel = null; render(); }
 });
 $("new-room").addEventListener("click", () => {
   state.room = blankRoom(); state.loadedId = null; state.sel = null; state.dirty = false; preview.tick = 0;
