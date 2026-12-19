@@ -38,8 +38,16 @@ p { margin: 0; }
 body.embedded header h1, body.embedded .ship-note { display: none; }
 body.embedded header { margin-bottom: 8px; }
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
-main { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1180px; }
-@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+main { max-width: 600px; }
+[hidden] { display: none !important; }
+.push-right { margin-left: auto; }
+.room-head { flex-wrap: nowrap; }
+#room-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); }
+.pool-item { cursor: pointer; }
+.pool-item:hover { border-color: var(--muted); }
+button.sq.danger.confirm { background: var(--guard); border-color: var(--guard); color: #fff; }
+#toast:empty { display: none; }
+#toast { margin-bottom: 8px; }
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -134,31 +142,58 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   <p class="muted" id="store-status">Connecting to the room pool…</p>
 </header>
 
+<p id="toast" role="status"></p>
 <main>
-  <div class="col">
+  <div class="col" id="list-view">
     <section>
-      <div class="row pv">
-        <span class="muted" id="pv-tick"></span>
-        <button class="sq" id="pv-step" type="button" aria-label="Step one snake move">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
-        </button>
-        <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
-        </button>
+      <div class="row">
+        <h2>Room pool</h2><span class="muted" id="pool-count"></span>
+        <button class="primary push-right" id="new-room-list" type="button">New room</button>
       </div>
-      <svg id="board" viewBox="0 0 11 17" role="img" aria-label="Room grid"></svg>
-      <div class="row" id="tools" role="group" aria-label="Tool"></div>
-      <div class="box" id="settings" aria-live="polite"></div>
+      <ul id="pool"></ul>
+      <div class="row">
+        <button id="copy-pool" type="button">Copy pool as rooms.json</button>
+        <button id="download-pool" type="button" hidden>Download rooms.json</button>
+        <button class="primary" id="push-live" type="button" hidden>Push to live</button>
+      </div>
+      <p class="muted" id="push-status" role="status" hidden></p>
+      <details>
+        <summary><h2>Add rooms from JSON</h2></summary>
+        <div class="stack">
+          <label>A rooms.json file or a single room
+            <textarea id="import-json" spellcheck="false" placeholder='{ "rooms": [ ... ] }'></textarea>
+          </label>
+          <div class="row"><button id="import" type="button">Add to pool</button></div>
+        </div>
+      </details>
     </section>
   </div>
 
-  <div class="col">
+  <div class="col" id="room-view" hidden>
     <section>
-      <details id="room-details" open>
+      <div class="row room-head">
+        <button class="sq" id="prev-room" type="button" aria-label="Previous room">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <strong id="room-title"></strong>
+        <button class="sq" id="next-room" type="button" aria-label="Next room">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="sq push-right" id="new-room" type="button" aria-label="New room">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="sq" id="close-room" type="button" aria-label="Close room and show the pool">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <ul id="checks"></ul>
+      <details id="room-details">
         <summary><h2>Room</h2><span class="muted" id="room-summary"></span></summary>
         <div class="stack">
           <div class="row">
-            <label class="grow">Name <input id="room-name" autocomplete="off"></label>
             <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
             <label class="grow">Type
               <select id="room-type">
@@ -173,35 +208,22 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
             <span class="row" id="doors" role="group" aria-label="Door sides"></span>
           </div>
           <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
-          <div class="row">
-            <button class="primary" id="save" type="button">Save room to pool</button>
-            <button id="new-room" type="button">New blank room</button>
-            <button id="copy-room" type="button">Copy this room's JSON</button>
-          </div>
+          <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
+          <textarea id="room-json" readonly hidden></textarea>
         </div>
       </details>
-      <ul id="checks"></ul>
-      <p id="toast" role="status"></p>
-    </section>
-
-    <section>
-      <details id="pool-details" open>
-        <summary><h2>Room pool</h2><span class="muted" id="pool-count"></span></summary>
-        <div class="stack">
-          <ul id="pool"></ul>
-          <div class="row">
-            <button id="copy-pool" type="button">Copy pool as rooms.json</button>
-            <button id="download-pool" type="button" hidden>Download rooms.json</button>
-            <button class="primary" id="push-live" type="button" hidden>Push to live</button>
-          </div>
-          <p class="muted" id="push-status" role="status" hidden></p>
-          <p class="muted ship-note">To ship the pool, replace <code>src/CloakAndAdder.Web/wwwroot/rooms.json</code> in the repo with this file. To try it straight away, paste it into the game's Rooms panel.</p>
-          <label>Add rooms from JSON (a rooms.json file or a single room)
-            <textarea id="import-json" spellcheck="false" placeholder='{ "rooms": [ ... ] }'></textarea>
-          </label>
-          <div class="row"><button id="import" type="button">Add to pool</button></div>
-        </div>
-      </details>
+      <div class="row pv">
+        <span class="muted" id="pv-tick"></span>
+        <button class="sq" id="pv-step" type="button" aria-label="Step one snake move">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
+        </button>
+        <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <svg id="board" viewBox="0 0 11 17" role="img" aria-label="Room grid"></svg>
+      <div class="row" id="tools" role="group" aria-label="Tool"></div>
+      <div class="box" id="settings" aria-live="polite"></div>
     </section>
   </div>
 </main>
@@ -264,7 +286,11 @@ function sv(tag, attrs) {
 function blankRoom() {
   const tiles = [];
   for (let y = 0; y < H; y++) tiles.push(y === 0 || y === H - 1 ? "#".repeat(W) : "#" + ".".repeat(W - 2) + "#");
-  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", doorCells: { N: [mid("N")], E: [mid("E")], S: [mid("S")], W: [mid("W")] }, tiles, guards: [], grates: {} };
+  // A blank room starts with every edge cell as a door, so it fits anywhere; close the ones you do not want.
+  const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
+  let id = "new-room";
+  for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
+  return { id, name: id, type: "normal", doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
 }
 const DEFAULT_GRATE = { on: 8, off: 8, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -304,7 +330,7 @@ function normalizeRoom(raw) {
   if (tiles.length !== H || tiles.some(r => r.length !== W)) throw new Error(`Room "${raw.id || "?"}": tiles must be ${H} rows of ${W} characters.`);
   const room = {
     id: slug(String(raw.id || "")) || "room",
-    name: String(raw.name || raw.id || "Room"),
+    name: slug(String(raw.id || "")) || "room",
     type: ["start", "exit"].includes(raw.type) ? raw.type : "normal",
     doors: [...SIDES].filter(s => String(raw.doors == null ? SIDES : raw.doors).toUpperCase().includes(s)).join(""),
     tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXkf".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
@@ -456,11 +482,11 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, name: room.name, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
+  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
-  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "name": ${q(r.name)}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n` +
+  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n` +
     ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side].length ? r.doorCells[side][0] : mid(side)) === mid(side)) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
@@ -469,8 +495,9 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 
 // ---------- State ----------
 // sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
-const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false };
 let pool = [], poolLoaded = false;
+// view is "list" (the pool) or "room" (one room open in the editor).
+const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list" };
 const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot", f: "Fire grate" };
 
@@ -484,7 +511,14 @@ const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guar
 // ---------- Rendering ----------
 function render() {
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
-  renderBoard(); renderTools(); renderSettings(); renderDoors(); renderChecks(); renderPool();
+  $("list-view").hidden = state.view !== "list";
+  $("room-view").hidden = state.view !== "room";
+  renderHead(); renderBoard(); renderTools(); renderSettings(); renderDoors(); renderChecks(); renderPool();
+}
+function renderHead() {
+  $("room-title").textContent = state.room.id + (state.dirty ? " *" : "");
+  const others = pool.filter(r => r.id !== state.loadedId).length;
+  $("prev-room").disabled = $("next-room").disabled = others === 0;
 }
 function toolIcon(t) {
   const svg = sv("svg", { viewBox: "0 0 1 1", "aria-hidden": "true" });
@@ -683,7 +717,7 @@ function renderBoard() {
   $("pv-tick").textContent = preview.tick ? `Move ${preview.tick / TICKS_PER_MOVE}` : "";
 }
 function renderChecks() {
-  $("room-summary").textContent = `${state.room.name || "Unnamed"} · ${state.room.type} · doors ${state.room.doors || "none"}`;
+  $("room-summary").textContent = `${state.room.type} · doors ${state.room.doors || "none"}`;
   const { errs, warns } = validate(state.room, pool), list = $("checks");
   list.replaceChildren();
   for (const e of errs) list.append(el("li", { class: "check err", text: e }));
@@ -715,19 +749,25 @@ function renderPool() {
   else if (!pool.length) list.append(el("li", { class: "muted", text: "The pool is empty. Save a room, or add rooms from JSON below." }));
   for (const r of pool) {
     const meta = el("div", { class: "meta" },
-      el("div", { class: "name", text: r.name }),
+      el("div", { class: "name", text: r.id }),
       el("div", { class: "row" }, el("span", { class: "badge " + r.type, text: r.type }), el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` })));
-    const del = el("button", { type: "button", class: "danger", text: confirmDelete === r.id ? "Confirm delete" : "Delete", onclick: () => {
+    const sure = confirmDelete === r.id;
+    const del = el("button", { type: "button", class: "sq danger" + (sure ? " confirm" : ""), "aria-label": sure ? `Confirm deleting ${r.id}` : `Delete ${r.id}`, title: sure ? "Tap again to delete" : "Delete" });
+    del.innerHTML = TRASH_ICON;   // fixed markup, never user data
+    del.addEventListener("click", e => {
+      e.stopPropagation();
       if (confirmDelete !== r.id) { confirmDelete = r.id; return renderPool(); }
       confirmDelete = null;
-      store.remove(r.id).then(() => toast(`Deleted "${r.name}".`), fail);
-    } });
-    const item = el("li", { class: "pool-item" + (r.id === state.loadedId ? " current" : "") }, null, meta,
-      el("button", { type: "button", text: "Edit", onclick: () => loadRoom(r) }), del);
+      store.remove(r.id).then(() => toast(`Deleted "${r.id}".`), fail);
+    });
+    const open = () => { confirmDelete = null; loadRoom(r); };
+    const item = el("li", { class: "pool-item", role: "button", tabindex: "0", "aria-label": `Edit ${r.id}`, onclick: open,
+      onkeydown: e => { if (e.target === item && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } } }, null, meta, del);
     item.prepend(thumb(r));
     list.append(item);
   }
 }
+const TRASH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 9h6.6l.7-9M6.6 7v4.2M9.4 7v4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function toast(msg, isErr) {
   const t = $("toast");
   t.textContent = msg;
@@ -738,12 +778,11 @@ const fail = e => toast("That did not save: " + (e && e.message || e), true);
 // ---------- Editing ----------
 function loadRoom(r) {
   state.room = normalizeRoom(exportRoom(r));
-  state.loadedId = r.id; state.sel = null; state.dirty = false; preview.tick = 0;
+  state.loadedId = r.id; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
   syncFields(); render();
-  toast(`Editing "${r.name}".`);
+  toast("");
 }
 function syncFields() {
-  $("room-name").value = state.room.name;
   $("room-id").value = state.room.id;
   $("room-type").value = state.room.type;
 }
@@ -843,13 +882,7 @@ $("board").addEventListener("pointerdown", e => { painting = true; lastCell = ""
 $("board").addEventListener("pointermove", e => { if (painting) paint(e, false); });
 for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, () => { painting = false; });
 
-$("room-name").addEventListener("input", e => {
-  const hadAutoId = state.room.id === slug(state.room.name) || state.room.id === "new-room";
-  state.room.name = e.target.value;
-  if (hadAutoId && state.loadedId == null) { state.room.id = slug(e.target.value); $("room-id").value = state.room.id; }
-  state.dirty = true; renderChecks();
-});
-$("room-id").addEventListener("input", e => { state.room.id = slug(e.target.value); state.dirty = true; renderChecks(); });
+$("room-id").addEventListener("input", e => { state.room.id = state.room.name = slug(e.target.value); state.dirty = true; renderChecks(); renderHead(); });
 $("room-id").addEventListener("change", e => { e.target.value = state.room.id; });
 $("room-type").addEventListener("change", e => { state.room.type = e.target.value; touch(); });
 
@@ -858,21 +891,54 @@ document.addEventListener("keydown", e => {
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
   if (e.key === "Escape") { state.tool = null; state.sel = null; render(); }
 });
-$("new-room").addEventListener("click", () => {
-  state.room = blankRoom(); state.loadedId = null; state.sel = null; state.dirty = false; preview.tick = 0;
-  syncFields(); render(); toast("Started a blank room.");
+// Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
+let leaveArmed = "";
+function leaving(key) {
+  if (!state.dirty || leaveArmed === key) { leaveArmed = ""; return true; }
+  leaveArmed = key;
+  toast("This room has unsaved changes. Press again to discard them, or save first.", true);
+  return false;
+}
+function newRoom() {
+  if (state.view === "room" && !leaving("new")) return;
+  state.room = blankRoom(); state.loadedId = null; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
+  syncFields(); render(); toast("");
+}
+$("new-room").addEventListener("click", newRoom);
+$("new-room-list").addEventListener("click", newRoom);
+$("close-room").addEventListener("click", () => {
+  if (!leaving("close")) return;
+  state.view = "list"; state.sel = null; state.tool = null; state.dirty = false;
+  render(); toast("");
 });
-$("save").addEventListener("click", () => {
+function stepRoom(by) {
+  if (!pool.length || !leaving("step" + by)) return;
+  // From a room that is not in the pool yet, the arrows go to the first or last room.
+  const at = pool.findIndex(r => r.id === state.loadedId);
+  const next = at < 0 ? (by > 0 ? 0 : pool.length - 1) : (at + by + pool.length) % pool.length;
+  loadRoom(pool[next]);
+}
+$("prev-room").addEventListener("click", () => stepRoom(-1));
+$("next-room").addEventListener("click", () => stepRoom(1));
+$("save").addEventListener("click", async () => {
   const room = normalizeRoom(exportRoom(state.room));
   if (validate(state.room, pool).errs.length) return;
-  store.save(room).then(() => {
-    state.loadedId = room.id; state.dirty = false; render();
-    toast(`Saved "${room.name}" to the pool.`);
-  }, fail);
+  const renamedFrom = state.loadedId && state.loadedId !== room.id ? state.loadedId : null;
+  try {
+    await store.save(room);
+    // Changing the id of a pool room renames it, so the old entry goes.
+    if (renamedFrom) await store.remove(renamedFrom);
+    state.loadedId = room.id; state.dirty = false; leaveArmed = ""; render();
+    toast(`Saved "${room.id}" to the pool.`);
+  } catch (e) { fail(e); }
 });
 async function copy(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`Copied ${what}.`); }
-  catch { $("import-json").value = text; $("import-json").select(); toast(`Copying was blocked. ${what} is in the text box below; copy it from there.`, true); }
+  catch {
+    const box = state.view === "room" ? $("room-json") : $("import-json");
+    box.hidden = false; box.value = text; box.select();
+    toast(`Copying was blocked. ${what} is in the text box; copy it from there.`, true);
+  }
 }
 $("copy-room").addEventListener("click", () => copy(roomJson(state.room, "") + "\n", "this room's JSON"));
 $("copy-pool").addEventListener("click", () => copy(poolJson(pool), "the pool as rooms.json"));
@@ -902,7 +968,7 @@ let store = {
 };
 function setPool(rooms) {
   const order = { start: 0, normal: 1, exit: 2 };
-  pool = rooms.sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name));
+  pool = rooms.sort((a, b) => order[a.type] - order[b.type] || a.id.localeCompare(b.id));
   poolLoaded = true;
   renderPool(); renderChecks();
 }
@@ -947,7 +1013,7 @@ function useGameStore() {
 function useDbStore(db) {
   const rooms = db.collection("rooms");
   store = {
-    save: room => rooms.doc(room.id).set({ name: room.name, type: room.type, json: JSON.stringify(exportRoom(room)), updatedAt: new Date().toISOString() }),
+    save: room => rooms.doc(room.id).set({ name: room.id, type: room.type, json: JSON.stringify(exportRoom(room)), updatedAt: new Date().toISOString() }),
     remove: id => rooms.doc(id).delete(),
   };
   $("store-status").textContent = "Loading the room pool…";
@@ -1005,11 +1071,11 @@ async function connectPush() {
 
 // ---------- Boot: keep the room being edited across page updates ----------
 function start(saved) {
-  try { if (saved && saved.room) { Object.assign(state, { room: normalizeRoom(saved.room), loadedId: saved.loadedId ?? null, dirty: !!saved.dirty }); } } catch { }
+  try { if (saved && saved.room) { Object.assign(state, { room: normalizeRoom(saved.room), loadedId: saved.loadedId ?? null, dirty: !!saved.dirty, view: saved.view === "room" ? "room" : "list" }); } } catch { }
   syncFields(); render(); connect();
 }
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ room: exportRoom(state.room), loadedId: state.loadedId, dirty: state.dirty }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ room: exportRoom(state.room), loadedId: state.loadedId, dirty: state.dirty, view: state.view }));
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 </script>
 </body>

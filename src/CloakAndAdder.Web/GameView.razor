@@ -185,6 +185,8 @@
     private const double TurnThreshold = 28;
     /// <summary>How much longer than its sideways drift a drag must be to count as a direction. 1.5 allows about 34 degrees off-axis.</summary>
     private const double AxisRatio = 1.5;
+    /// <summary>Real time of one tick when guards run on a timer.</summary>
+    private static readonly TimeSpan TickTime = TimeSpan.FromMilliseconds(130);
     private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(250);
     /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
     private static readonly TimeSpan MinMoveGap = TimeSpan.FromMilliseconds(140);
@@ -326,7 +328,7 @@
 
     private async Task RunRealTimeGuards()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450.0 / _config.TicksPerMove));
+        using var timer = new PeriodicTimer(TickTime);
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
