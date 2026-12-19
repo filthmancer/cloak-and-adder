@@ -294,7 +294,7 @@ function blankRoom() {
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
   return { id, name: id, type: "normal", doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
 }
-const DEFAULT_GRATE = { on: 8, off: 8, delay: 0 };
+const DEFAULT_GRATE = { on: 8, off: 18, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;

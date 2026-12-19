@@ -23,6 +23,10 @@ see your **head**, never your tail. Reach the exit of each level without being s
   anything judged. So stepping into a cell a guard is looking at, on the beat that guard turns or
   walks away, is safe; stepping onto a grate on the beat it goes out is safe; reaching the exit
   gets you out even if a guard turns to face it that beat.
+- One exception: when the snake is stopped (at the start, or against a wall) and you give it a
+  way to go, it steps on the very next tick, then takes its next step on the next beat. Turning off
+  a wall stays quick and the snake falls straight back into step with the guards. That in-between
+  step is judged at once for being seen and reaching the exit; grates are judged on the beat.
   One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn into a wall you are sliding along is ignored.
 - The restart button rolls a new layout for the current level. Retrying after being caught keeps
@@ -104,7 +108,7 @@ can be a door slot.
 - `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 8.
 - `guards[].sight`: how many cells ahead the guard sees, 1 to 10. Defaults to 4.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
-  starting on turn `delay`. Guards ignore them. Tail segments lost per burn is
+  starting on turn `delay` (defaults: on 8, off 18, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
 
 Each level locks a few doors between rooms on the main route (one on level 1, up to four later)

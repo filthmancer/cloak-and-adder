@@ -169,6 +169,27 @@ public sealed class Game
         if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
     }
 
+    /// <summary>
+    /// A snake step between beats, with the world holding still: a stopped snake setting off again gets
+    /// to move straight away instead of waiting for the beat. Guards and grates keep to the beat, so
+    /// grates are judged on the next beat; being seen and reaching the exit count at once.
+    /// Returns false, changing nothing, if the move is not allowed.
+    /// </summary>
+    public bool StepBetweenBeats(Dir dir)
+    {
+        if (Status != GameStatus.Playing || !CanMove(dir)) return false;
+        MoveSnake(dir);
+        UpdateVision();
+        if (Level[Head] == Tile.Exit)
+        {
+            Status = GameStatus.Escaped;
+            return true;
+        }
+        if (CheckDetection()) return true;
+        if (!DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
+        return true;
+    }
+
     private void MoveSnake(Dir dir)
     {
         // Biting a guard from its side or back eats it. Head-on, the guard wins.

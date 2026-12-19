@@ -189,8 +189,6 @@
     private const string TickStorageKey = "cloak-and-adder.tick-ms";
     private PeriodicTimer? _clock;
     private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
-    /// <summary>One beat: a snake step's worth of ticks. The whole grid changes together, once a beat.</summary>
-    private TimeSpan BeatTime => TickTime * _config.TicksPerMove;
     /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
     private TimeSpan HoldInterval => TickTime * _config.TicksPerMove;
     /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
@@ -323,7 +321,7 @@
     private async Task ChangeTick(int by)
     {
         _tickMs = Math.Clamp(_tickMs + by, MinTickMs, MaxTickMs);
-        if (_clock is not null) _clock.Period = BeatTime;
+        if (_clock is not null) _clock.Period = TickTime;
         try { await JS.InvokeVoidAsync("localStorage.setItem", TickStorageKey, _tickMs.ToString()); } catch { }
     }
 
@@ -375,20 +373,34 @@
         _autoRun = !_autoRun;
     }
 
+    private int _tick;
+
     /// <summary>
-    /// The one clock, ticking once a beat. Each beat the snake takes its step (if it has one) and the
-    /// guards and grates take their ticks, all in the same update, and the screen redraws once with
-    /// everything in its new place. Sightlines and grates are judged on that new state.
+    /// The one clock, ticking every tick; every <see cref="GameConfig.TicksPerMove"/> ticks is a beat.
+    /// Each beat the snake takes its step (if it has one) and the guards and grates take their ticks,
+    /// all in the same update, and the screen redraws once with everything in its new place.
+    /// Sightlines and grates are judged on that new state. Between beats only one thing happens: in
+    /// real-time movement a stopped snake given a way to go steps on the next tick, then carries on
+    /// with the next beat, so turning off a wall is quick and the snake falls back into step.
     /// </summary>
     private async Task RunClock()
     {
-        using var timer = _clock = new PeriodicTimer(BeatTime);
+        using var timer = _clock = new PeriodicTimer(TickTime);
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
+                bool beat = ++_tick % _config.TicksPerMove == 0;
                 if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
                 if (!OnBeat) continue;
+                if (!beat)
+                {
+                    if (!_autoRun || _running || PickStep(game) is not { } now) continue;
+                    if (_config.TurnBased) game.TryMove(now);
+                    else game.StepBetweenBeats(now);
+                    StateHasChanged();
+                    continue;
+                }
                 var dir = PickStep(game);
                 if (!_config.TurnBased) game.Advance(dir);
                 else if (dir is { } d) game.TryMove(d);
