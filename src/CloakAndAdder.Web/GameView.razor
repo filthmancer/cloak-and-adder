@@ -47,7 +47,7 @@
                     <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)">
                         @if (i == 0)
                         {
-                            <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
+                            <g transform="rotate(@(90 * (int)LookDir(game)) .5 .5)">
                                 <rect x=".06" y=".06" width=".88" height=".88" rx=".28" class="snake-head" />
                                 <circle cx=".32" cy=".3" r=".08" class="snake-eye" />
                                 <circle cx=".68" cy=".3" r=".08" class="snake-eye" />
@@ -379,9 +379,8 @@
     /// The one clock, ticking every tick; every <see cref="GameConfig.TicksPerMove"/> ticks is a beat.
     /// Each beat the snake takes its step (if it has one) and the guards and grates take their ticks,
     /// all in the same update, and the screen redraws once with everything in its new place.
-    /// Sightlines and grates are judged on that new state. Between beats only one thing happens: in
-    /// real-time movement a stopped snake given a way to go steps on the next tick, then carries on
-    /// with the next beat, so turning off a wall is quick and the snake falls back into step.
+    /// Sightlines and grates are judged on that new state. Between beats nothing moves; only the
+    /// snake's head turns at once to show where an input will take it (<see cref="LookDir"/>).
     /// </summary>
     private async Task RunClock()
     {
@@ -393,14 +392,7 @@
                 bool beat = ++_tick % _config.TicksPerMove == 0;
                 if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
                 if (!OnBeat) continue;
-                if (!beat)
-                {
-                    if (!_autoRun || _running || PickStep(game) is not { } now) continue;
-                    if (_config.TurnBased) game.TryMove(now);
-                    else game.StepBetweenBeats(now);
-                    StateHasChanged();
-                    continue;
-                }
+                if (!beat) continue;
                 var dir = PickStep(game);
                 if (!_config.TurnBased) game.Advance(dir);
                 else if (dir is { } d) game.TryMove(d);
@@ -416,6 +408,20 @@
     /// carries straight on, so pressing into a wall you are sliding along does nothing. Running
     /// head-first into something stops it. In step movement it only moves when asked.
     /// </summary>
+    /// <summary>
+    /// Where the snake's head points: the step it will take on the next beat, so an input shows at
+    /// once even though the snake only moves on the beat. Falls back to the way it last moved.
+    /// </summary>
+    private Dir LookDir(Game game)
+    {
+        if (game.Status == GameStatus.Playing && OnBeat)
+        {
+            foreach (var d in _turns) if (game.CanMove(d)) return d;
+            if (_heldDir is { } held && game.CanMove(held)) return held;
+        }
+        return game.Heading;
+    }
+
     private Dir? PickStep(Game game)
     {
         Dir? pick = null;

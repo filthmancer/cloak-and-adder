@@ -23,10 +23,8 @@ see your **head**, never your tail. Reach the exit of each level without being s
   anything judged. So stepping into a cell a guard is looking at, on the beat that guard turns or
   walks away, is safe; stepping onto a grate on the beat it goes out is safe; reaching the exit
   gets you out even if a guard turns to face it that beat.
-- One exception: when the snake is stopped (at the start, or against a wall) and you give it a
-  way to go, it steps on the very next tick, then takes its next step on the next beat. Turning off
-  a wall stays quick and the snake falls straight back into step with the guards. That in-between
-  step is judged at once for being seen and reaching the exit; grates are judged on the beat.
+- Moves wait for the beat, but the snake's head turns the moment you swipe, to show which way
+  its next step will go.
   One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn into a wall you are sliding along is ignored.
 - The restart button rolls a new layout for the current level. Retrying after being caught keeps
