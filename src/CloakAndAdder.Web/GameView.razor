@@ -44,7 +44,7 @@
                 @for (int i = game.Snake.Count - 1; i >= 0; i--)
                 {
                     var seg = game.Snake[i];
-                    <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)">
+                    <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)@SnakeGlide">
                         @if (i == 0)
                         {
                             <g transform="rotate(@(90 * (int)LookDir(game)) .5 .5)">
@@ -118,6 +118,7 @@
                         <div class="menu-list" role="menu">
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleAutoRun(); }">Movement: @(_autoRun ? "Real-time" : "Step")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Guards: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
+                            <button role="menuitem" @onclick="ToggleSmooth">Snake motion: @(_smooth ? "Smooth" : "Snap")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
                             <div class="menu-stepper" role="group" aria-label="Game tick">
                                 <span>Tick: @_tickMs ms</span>
@@ -187,6 +188,15 @@
     private int _tickMs = DefaultTickMs;
     private const int DefaultTickMs = 130, MinTickMs = 10, MaxTickMs = 1000, TickStepMs = 10;
     private const string TickStorageKey = "cloak-and-adder.tick-ms";
+    private const string SmoothStorageKey = "cloak-and-adder.smooth";
+    /// <summary>
+    /// Smooth snake motion: each step glides across the whole beat instead of snapping over at the
+    /// start of it. Only the drawing changes; the rules still move the snake on the beat.
+    /// </summary>
+    private bool _smooth;
+    private string SnakeGlide => _smooth
+        ? FormattableString.Invariant($"; transition-duration: {_tickMs * _config.TicksPerMove}ms")
+        : "";
     private PeriodicTimer? _clock;
     private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
     /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
@@ -285,6 +295,9 @@
         }
         catch { /* storage unavailable: keep the default */ }
 
+        try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) == "1"; }
+        catch { /* storage unavailable: keep the default */ }
+
         StartLevel();
         _ = RunClock();
     }
@@ -323,6 +336,12 @@
         _tickMs = Math.Clamp(_tickMs + by, MinTickMs, MaxTickMs);
         if (_clock is not null) _clock.Period = TickTime;
         try { await JS.InvokeVoidAsync("localStorage.setItem", TickStorageKey, _tickMs.ToString()); } catch { }
+    }
+
+    private async Task ToggleSmooth()
+    {
+        _smooth = !_smooth;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SmoothStorageKey, _smooth ? "1" : "0"); } catch { }
     }
 
     /// <summary>Plays the same layout again from the start.</summary>
