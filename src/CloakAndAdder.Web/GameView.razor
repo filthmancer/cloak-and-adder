@@ -15,7 +15,7 @@
     {
         var game = _game;
         <svg class="board" viewBox="-5.5 -5.5 12 12" preserveAspectRatio="xMidYMid meet">
-            <g class="camera" style="transform: translate(@(-game.Head.X)px, @(-game.Head.Y)px)">
+            <g class="camera" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
 
                 @foreach (var guard in game.Guards)
@@ -141,6 +141,28 @@
 </div>
 
 @code {
+    // The camera sits on the centre of the room the head is in. Doorways are shared by two rooms,
+    // so it only moves once the head is properly inside the next one.
+    private Level? _cameraLevel;
+    private Cell _cameraCell;
+    private Cell CameraCell
+    {
+        get
+        {
+            const int stride = RoomDef.Size - 1;
+            var head = _game!.Head;
+            bool onBorder = head.X % stride == 0 || head.Y % stride == 0;
+            if (!onBorder || !ReferenceEquals(_cameraLevel, _game!.Level))
+            {
+                int ox = Math.Min(head.X / stride, (_game!.Level.Width - 2) / stride) * stride;
+                int oy = Math.Min(head.Y / stride, (_game!.Level.Height - 2) / stride) * stride;
+                _cameraCell = new Cell(ox + stride / 2, oy + stride / 2);
+                _cameraLevel = _game!.Level;
+            }
+            return _cameraCell;
+        }
+    }
+
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const double SwipeThreshold = 24;
     /// <summary>Distance a held swipe must travel sideways before it counts as a turn.</summary>
