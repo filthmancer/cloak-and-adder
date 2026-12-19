@@ -189,6 +189,8 @@
     private const string TickStorageKey = "cloak-and-adder.tick-ms";
     private PeriodicTimer? _clock;
     private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
+    /// <summary>One beat: a snake step's worth of ticks. The whole grid changes together, once a beat.</summary>
+    private TimeSpan BeatTime => TickTime * _config.TicksPerMove;
     /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
     private TimeSpan HoldInterval => TickTime * _config.TicksPerMove;
     /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
@@ -321,7 +323,7 @@
     private async Task ChangeTick(int by)
     {
         _tickMs = Math.Clamp(_tickMs + by, MinTickMs, MaxTickMs);
-        if (_clock is not null) _clock.Period = TickTime;
+        if (_clock is not null) _clock.Period = BeatTime;
         try { await JS.InvokeVoidAsync("localStorage.setItem", TickStorageKey, _tickMs.ToString()); } catch { }
     }
 
@@ -343,21 +345,30 @@
         else Restart();
     }
 
-    private void ToggleMode() => _config.TurnBased = !_config.TurnBased;
+    private void ToggleMode()
+    {
+        CancelHold();
+        _config.TurnBased = !_config.TurnBased;
+    }
+
+    /// <summary>
+    /// Whether moves wait for the beat. They do whenever the guards are on the clock, so the snake and
+    /// the guards always move in the same frame. Only step movement against turn-based guards moves at once.
+    /// </summary>
+    private bool OnBeat => _autoRun || !_config.TurnBased;
 
     /// <summary>
     /// Real-time movement: one input sets the snake going, and it keeps going until it runs head-first
     /// into something. It steps on the same clock as the guards, once every <see cref="GameConfig.TicksPerMove"/> ticks.
     /// </summary>
     private bool _autoRun = true;
-    /// <summary>Turns asked for since the last step, applied one per step.</summary>
+    /// <summary>Directions asked for since the last beat, applied one per beat.</summary>
     private readonly Queue<Dir> _turns = new();
     private const int MaxQueuedTurns = 2;
-    /// <summary>The direction held down right now, tried at every step so a held turn takes the next opening.</summary>
+    /// <summary>The direction held down right now, tried at every beat so a held turn takes the next opening.</summary>
     private Dir? _heldDir;
     /// <summary>Whether the snake is moving on its own. It stops when it runs head-first into something.</summary>
     private bool _running;
-    private int _ticksSinceStep;
     private void ToggleAutoRun()
     {
         CancelHold();
@@ -365,40 +376,35 @@
     }
 
     /// <summary>
-    /// The one clock. Every tick the guards take a tick, and every <see cref="GameConfig.TicksPerMove"/>
-    /// ticks a running snake takes a step. A stopped snake sets off on the next tick after an input.
+    /// The one clock, ticking once a beat. Each beat the snake takes its step (if it has one) and the
+    /// guards and grates take their ticks, all in the same update, and the screen redraws once with
+    /// everything in its new place. Sightlines and grates are judged on that new state.
     /// </summary>
     private async Task RunClock()
     {
-        using var timer = _clock = new PeriodicTimer(TickTime);
+        using var timer = _clock = new PeriodicTimer(BeatTime);
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
                 if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
-                bool changed = false;
-                if (_autoRun)
-                {
-                    _ticksSinceStep++;
-                    bool setOff = !_running && (_turns.Count > 0 || _heldDir is not null);
-                    if (setOff || _ticksSinceStep >= _config.TicksPerMove) changed = StepSnake(game);
-                }
-                if (!_config.TurnBased && game.Status == GameStatus.Playing)
-                {
-                    game.TickGuards();
-                    changed = true;
-                }
-                if (changed) StateHasChanged();
+                if (!OnBeat) continue;
+                var dir = PickStep(game);
+                if (!_config.TurnBased) game.Advance(dir);
+                else if (dir is { } d) game.TryMove(d);
+                else continue;
+                StateHasChanged();
             }
         }
         catch (OperationCanceledException) { }
     }
 
     /// <summary>
-    /// One step of a running snake. A turn that is blocked is ignored and the snake carries straight on,
-    /// so pressing into a wall you are sliding along does nothing. Running head-first into something stops it.
+    /// The snake's step for this beat, if any. A turn that is blocked is ignored and a running snake
+    /// carries straight on, so pressing into a wall you are sliding along does nothing. Running
+    /// head-first into something stops it. In step movement it only moves when asked.
     /// </summary>
-    private bool StepSnake(Game game)
+    private Dir? PickStep(Game game)
     {
         Dir? pick = null;
         while (pick is null && _turns.Count > 0)
@@ -407,16 +413,9 @@
             if (game.CanMove(d)) pick = d;
         }
         if (pick is null && _heldDir is { } held && game.CanMove(held)) pick = held;
-        if (pick is null && _running && game.CanMove(game.Heading)) pick = game.Heading;
-        if (pick is not { } dir)
-        {
-            _running = false;
-            return false;
-        }
-        game.TryMove(dir);
-        _running = true;
-        _ticksSinceStep = 0;
-        return true;
+        if (pick is null && _autoRun && _running && game.CanMove(game.Heading)) pick = game.Heading;
+        _running = pick is not null;
+        return pick;
     }
 
     private static string Headline(GameStatus status) => status switch
@@ -448,7 +447,7 @@
     /// </summary>
     private void StartHold(Dir dir)
     {
-        if (_autoRun)
+        if (OnBeat)
         {
             // The snake cannot reverse, so that input could never apply.
             if (_game is { HasMoved: true } g && dir == g.Heading.Opposite()) return;
@@ -484,8 +483,6 @@
                     bool moved = game.TryMove(input.Dir);
                     if (moved) _lastMove = DateTime.UtcNow;
                     StateHasChanged();
-                    // In real-time movement the snake runs on until it is blocked or given a new direction.
-                    if (_autoRun && !moved) break;
                     if (input.Released) break;
                     try { await Task.Delay(HoldInterval, input.Wake.Token); }
                     catch (OperationCanceledException) { }
@@ -509,7 +506,7 @@
     /// <summary>The key or finger was lifted: the step already asked for still happens, repeats stop.</summary>
     private void StopHold()
     {
-        if (_autoRun)
+        if (OnBeat)
         {
             _heldDir = null;
             return;
@@ -526,7 +523,6 @@
         _turns.Clear();
         _heldDir = null;
         _running = false;
-        _ticksSinceStep = 0;
     }
 
     private void OnKeyUp(KeyboardEventArgs e)

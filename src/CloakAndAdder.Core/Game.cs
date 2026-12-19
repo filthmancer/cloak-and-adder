@@ -14,7 +14,10 @@ public sealed class GameConfig
     public int TicksPerMove { get; set; } = 4;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
-    /// <summary>When true, guards take a step after every snake move. When false, call <see cref="Game.TickGuards"/> on a timer.</summary>
+    /// <summary>
+    /// For the front end: when true, the world only moves when the snake does. When false, call
+    /// <see cref="Game.Advance"/> every beat whether the snake moves or not.
+    /// </summary>
     public bool TurnBased { get; set; } = true;
 }
 
@@ -128,11 +131,46 @@ public sealed class Game
         return true;
     }
 
-    /// <summary>Moves the snake one cell. Returns false if the move is not allowed.</summary>
+    /// <summary>
+    /// Moves the snake one cell and lets the world take its beat. Returns false, changing nothing,
+    /// if the move is not allowed.
+    /// </summary>
     public bool TryMove(Dir dir)
     {
         if (!CanMove(dir)) return false;
+        Advance(dir);
+        return true;
+    }
 
+    /// <summary>One beat with the snake standing still: only the world moves.</summary>
+    public void Wait() => Advance(null);
+
+    /// <summary>
+    /// One beat. Everything moves at once: the snake takes its step (if it has one), the room it is in
+    /// takes <see cref="GameConfig.TicksPerMove"/> ticks, and only then is the result judged. So stepping
+    /// into a cell a guard is looking at, on the beat it looks away, is safe, and so is stepping onto a
+    /// grate on the beat it goes out.
+    /// </summary>
+    public void Advance(Dir? dir)
+    {
+        if (Status != GameStatus.Playing) return;
+        if (dir is { } d && CanMove(d)) MoveSnake(d);
+        for (int i = 0; i < Config.TicksPerMove; i++) TickWorld();
+        UpdateVision();
+
+        // Judge the new state as a whole. Reaching the exit gets you out before anyone can react.
+        if (Level[Head] == Tile.Exit)
+        {
+            Status = GameStatus.Escaped;
+            return;
+        }
+        if (CheckDetection()) return;
+        ApplyGrates();
+        if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
+    }
+
+    private void MoveSnake(Dir dir)
+    {
         // Biting a guard from its side or back eats it. Head-on, the guard wins.
         var target = Head.Step(dir);
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
@@ -141,7 +179,6 @@ public sealed class Game
             Guards.Remove(bitten);
             GuardsEaten++;
             Length++;
-            UpdateVision();
         }
 
         _snake.Insert(0, target);
@@ -149,12 +186,8 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
-        if (!Level.IsOnRoomBorder(Head) && Level.RoomOriginOf(Head) != ActiveRoom)
-        {
-            // The room left behind goes to sleep and this one wakes, sight included.
-            ActiveRoom = Level.RoomOriginOf(Head);
-            UpdateVision();
-        }
+        // Entering a room wakes it for this beat; the room left behind goes to sleep.
+        if (!Level.IsOnRoomBorder(Head)) ActiveRoom = Level.RoomOriginOf(Head);
 
         if (Keycards.Remove(Head, out int color))
         {
@@ -162,30 +195,12 @@ public sealed class Game
             KeysHeld.Add(color);
             foreach (var door in LockedDoors.Where(d => d.Value == color).Select(d => d.Key).ToList())
                 LockedDoors.Remove(door);
-            UpdateVision();
         }
-
-        if (CheckDetection()) return true;
-        if (Level[Head] == Tile.Exit)
-        {
-            Status = GameStatus.Escaped;
-            return true;
-        }
-
-        if (Config.TurnBased)
-        {
-            // Burn on what the player could see when they moved, then let the world take its turn.
-            ApplyGrates();
-            for (int i = 0; i < Config.TicksPerMove; i++) TickGuards();
-        }
-        if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
-        return true;
     }
 
-    /// <summary>Advances the room the snake is in by one turn: its guards step and its grates cycle.</summary>
-    public void TickGuards()
+    /// <summary>One tick of the room the snake is in: its guards step and turn, and its grates cycle.</summary>
+    private void TickWorld()
     {
-        if (Status != GameStatus.Playing) return;
         Turn++;
         _roomTurns[ActiveRoom] = RoomTurn(ActiveRoom) + 1;
         foreach (var g in Guards)
@@ -198,7 +213,7 @@ public sealed class Game
             }
             if (g.Route.Count > 1)
             {
-                // Stand for this cell's wait, then spend Speed turns walking to the next one.
+                // Stand for this cell's wait, then spend Speed ticks walking to the next one.
                 if (++g.StepClock < g.Speed + g.Waits[g.RouteIndex]) continue;
                 g.StepClock = 0;
 
@@ -220,10 +235,6 @@ public sealed class Game
                 g.Facing = g.Facing.Clockwise(g.Spin);
             }
         }
-        UpdateVision();
-        CheckDetection();
-        // On a timer, grates burn once per move's worth of ticks, as they do when the snake moves.
-        if (!Config.TurnBased && RoomTurn(ActiveRoom) % Config.TicksPerMove == 0) ApplyGrates();
     }
 
     /// <summary>Whether the grate is lit this turn.</summary>
