@@ -1,6 +1,6 @@
 namespace CloakAndAdder.Core;
 
-public enum GameStatus { Playing, Caught, Trapped, Escaped }
+public enum GameStatus { Playing, Caught, Trapped, Burned, Escaped }
 
 public sealed class GameConfig
 {
@@ -12,6 +12,8 @@ public sealed class GameConfig
     public int SpinInterval { get; set; } = 2;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
     public int StunTurns { get; set; } = 5;
+    /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
+    public int GrateDamage { get; set; } = 1;
     /// <summary>When true, guards take a step after every snake move. When false, call <see cref="Game.TickGuards"/> on a timer.</summary>
     public bool TurnBased { get; set; } = true;
 }
@@ -46,6 +48,8 @@ public sealed class Guard
 /// Rules: the snake moves one cell per input, never backwards and never onto its own body.
 /// Guards only detect the head. A guard that walks into the tail is stunned. Moving the head into a
 /// guard from its side or back eats it and grows the snake; from the front, the snake is caught.
+/// The tail is also the snake's health: a lit fire grate under any segment burns tail segments off,
+/// and losing the last one ends the run.
 /// Picking up a keycard opens the locked doors of its colour. Reaching the exit tile wins the level.
 /// </summary>
 public sealed class Game
@@ -62,9 +66,12 @@ public sealed class Game
     public bool HasMoved { get; private set; }
     public int Length { get; private set; }
     public int Moves { get; private set; }
+    /// <summary>Turns elapsed. Guards and fire grates run on this clock.</summary>
+    public int Turn { get; private set; }
     /// <summary>Colours of the keycards collected so far.</summary>
     public HashSet<int> KeysHeld { get; } = new();
     public int GuardsEaten { get; private set; }
+    public int TimesBurned { get; private set; }
     public List<Guard> Guards { get; }
     /// <summary>Keycards still lying in the level, with their colour.</summary>
     public Dictionary<Cell, int> Keycards { get; }
@@ -142,7 +149,12 @@ public sealed class Game
             return true;
         }
 
-        if (Config.TurnBased) TickGuards();
+        if (Config.TurnBased)
+        {
+            // Burn on what the player could see when they moved, then let the world take its turn.
+            ApplyGrates();
+            TickGuards();
+        }
         if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
         return true;
     }
@@ -151,6 +163,7 @@ public sealed class Game
     public void TickGuards()
     {
         if (Status != GameStatus.Playing) return;
+        Turn++;
         foreach (var g in Guards)
         {
             if (g.Stunned > 0)
@@ -184,6 +197,25 @@ public sealed class Game
         }
         UpdateVision();
         CheckDetection();
+        if (!Config.TurnBased) ApplyGrates();
+    }
+
+    /// <summary>Whether the grate is lit this turn.</summary>
+    public bool IsLit(GrateDef grate) => grate.IsActive(Turn);
+
+    /// <summary>
+    /// Every lit grate with any part of the snake on it burns off tail segments.
+    /// Losing the whole tail is game over.
+    /// </summary>
+    private void ApplyGrates()
+    {
+        if (Status != GameStatus.Playing) return;
+        int burns = Level.Grates.Count(g => g.IsActive(Turn) && _snake.Contains(g.At));
+        if (burns == 0) return;
+        Length = Math.Max(1, Length - burns * Config.GrateDamage);
+        TimesBurned += burns;
+        while (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
+        if (Length <= 1) Status = GameStatus.Burned;
     }
 
     public IEnumerable<Cell> VisibleCells(Guard g)

@@ -37,8 +37,9 @@ public static class LevelGenerator
         // 2. Pick a room template for every slot and stamp it.
         int minX = doors.Keys.Min(c => c.X), minY = doors.Keys.Min(c => c.Y);
         int maxX = doors.Keys.Max(c => c.X), maxY = doors.Keys.Max(c => c.Y);
-        const int n = RoomDef.Size;
-        var level = new Level((maxX - minX + 1) * n, (maxY - minY + 1) * n) { Seed = seed };
+        // Neighbouring rooms overlap by one cell, so they share a single wall with the door in it.
+        const int stride = RoomDef.Size - 1;
+        var level = new Level((maxX - minX + 1) * stride + 1, (maxY - minY + 1) * stride + 1) { Seed = seed };
 
         var used = new HashSet<string>();
         var origins = new Dictionary<Cell, Cell>();
@@ -47,7 +48,7 @@ public static class LevelGenerator
         {
             var room = PickRoom(pool, rng, types[slot], doors[slot], used);
             used.Add(room.Id);
-            var origin = new Cell((slot.X - minX) * n, (slot.Y - minY) * n);
+            var origin = new Cell((slot.X - minX) * stride, (slot.Y - minY) * stride);
             origins[slot] = origin;
             Stamp(level, room, origin, doors[slot]);
             pendingGuards.AddRange(room.Guards.Select(g => (g, origin)));
@@ -130,6 +131,7 @@ public static class LevelGenerator
                 if (ch == 'S' && room.Type == RoomType.Start) level.Spawn = world;
                 if (ch == 'k') level.KeycardSpots.Add(world);
             }
+        level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
         level.Rooms.Add(new PlacedRoom(room, origin));
     }
 

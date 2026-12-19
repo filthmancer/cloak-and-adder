@@ -14,12 +14,21 @@ public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits
 }
 
 /// <summary>
+/// A fire grate in a room template. It is floor that burns in a repeating cycle: lit for
+/// <see cref="On"/> turns, then cold for <see cref="Off"/> turns, starting after <see cref="Delay"/> turns.
+/// </summary>
+public sealed record GrateDef(Cell At, int On, int Off, int Delay)
+{
+    public bool IsActive(int turn) => turn >= Delay && (turn - Delay) % (On + Off) < On;
+}
+
+/// <summary>
 /// A room template. Every room is a Size x Size grid. The middle cell of each side is a door
 /// slot; <see cref="Doors"/> lists the sides the room is designed to connect on. The level
 /// generator opens the doors it needs and walls up the rest of the border.
 ///
 /// Tile characters: '#' wall, '.' floor, 'S' snake spawn (start rooms), 'X' exit (exit rooms),
-/// 'k' keycard pickup.
+/// 'k' keycard spot. Guards and fire grates are listed separately and sit on floor tiles.
 /// </summary>
 public sealed class RoomDef
 {
@@ -32,6 +41,7 @@ public sealed class RoomDef
     public IReadOnlySet<Dir> Doors { get; init; } = new HashSet<Dir>();
     public string[] Tiles { get; init; } = Array.Empty<string>();
     public IReadOnlyList<GuardDef> Guards { get; init; } = Array.Empty<GuardDef>();
+    public IReadOnlyList<GrateDef> Grates { get; init; } = Array.Empty<GrateDef>();
 
     public char this[int x, int y] => Tiles[y][x];
 
@@ -72,6 +82,7 @@ public sealed class RoomDef
             Guards = Guards
                 .Select(g => g with { Path = g.Path.Select(Rot).ToList(), Facing = g.Facing.Clockwise() })
                 .ToList(),
+            Grates = Grates.Select(g => g with { At = Rot(g.At) }).ToList(),
         };
     }
 
@@ -126,6 +137,21 @@ public sealed class RoomDef
             }
         }
 
+        var grates = new List<GrateDef>();
+        if (e.TryGetProperty("grates", out var gratesEl) && gratesEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var g in gratesEl.EnumerateArray())
+            {
+                var at = g.GetProperty("at");
+                var c = new Cell(at[0].GetInt32(), at[1].GetInt32());
+                if (c.X < 1 || c.Y < 1 || c.X >= Size - 1 || c.Y >= Size - 1 || tiles[c.Y][c.X] == '#')
+                    throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
+                int Num(string name, int fallback, int min) =>
+                    g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Math.Clamp(v.GetInt32(), min, 99) : fallback;
+                grates.Add(new GrateDef(c, Num("on", 2, 1), Num("off", 2, 1), Num("delay", 0, 0)));
+            }
+        }
+
         return new RoomDef
         {
             Id = id,
@@ -134,6 +160,7 @@ public sealed class RoomDef
             Doors = doors,
             Tiles = tiles,
             Guards = guards,
+            Grates = grates,
         };
     }
 

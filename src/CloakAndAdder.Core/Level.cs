@@ -21,6 +21,8 @@ public sealed class Level
     public Cell Spawn { get; set; }
     public List<PlacedRoom> Rooms { get; } = new();
     public List<GuardSpawn> Guards { get; } = new();
+    /// <summary>Fire grates, with cells in level coordinates.</summary>
+    public List<GrateDef> Grates { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 

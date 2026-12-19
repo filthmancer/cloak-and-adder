@@ -49,6 +49,10 @@ html, body {
 .vision { fill: var(--vision); }
 .route { fill: none; stroke: var(--guard); stroke-width: .05; stroke-dasharray: .12 .2; opacity: .45; }
 .keycard { stroke: #0d1014; stroke-width: .04; }
+.grate { fill: #14181d; stroke: #4a3a30; stroke-width: .05; }
+.grate.warm { fill: #4a2410; stroke: #a8501c; }
+.grate.lit { fill: #ff6a1a; stroke: #ffd08a; }
+.grate-bars { fill: none; stroke: #0d1014; stroke-width: .07; opacity: .7; }
 .lock-body { fill: #0d1014; }
 .lock-shackle { fill: none; stroke: #0d1014; stroke-width: .07; }
 .snake-head { fill: var(--snake); }

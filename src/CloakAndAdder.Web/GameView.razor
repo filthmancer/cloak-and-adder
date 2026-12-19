@@ -29,6 +29,13 @@
                 {
                     <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="vision" />
                 }
+                @foreach (var grate in game.Level.Grates)
+                {
+                    var c = grate.At;
+                    <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08"
+                          class="@(game.IsLit(grate) ? "grate lit" : grate.IsActive(game.Turn + 1) ? "grate warm" : "grate")" />
+                    <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
+                }
                 @foreach (var (cell, color) in game.LockedDoors)
                 {
                     <rect x="@cell.X" y="@cell.Y" width="1" height="1" fill="@KeyColors[color]" />
@@ -78,7 +85,7 @@
 
         <div class="hud">
             <span class="hud-stats">
-                Level @_levelNumber · Moves @game.Moves · Eaten @game.GuardsEaten
+                Level @_levelNumber · Moves @game.Moves · Tail @(game.Length - 1) · Eaten @game.GuardsEaten
                 @if (game.Level.LockedDoors.Count > 0)
                 {
                     <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -265,6 +272,7 @@
     {
         GameStatus.Caught => "Spotted",
         GameStatus.Trapped => "Trapped",
+        GameStatus.Burned => "Burned",
         _ => "Level clear",
     };
 

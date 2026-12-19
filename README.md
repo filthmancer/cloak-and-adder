@@ -12,7 +12,11 @@ see your **head**, never your tail. Reach the exit of each level without being s
   you are caught.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
-- Levels are generated from a pool of 11x11 rooms, rotated and joined by doors.
+- Fire grates switch on and off on a fixed rhythm. You can cross one, but every lit grate under
+  your head or tail after a move burns off a tail segment. Your tail is your health: lose the last
+  segment and the run is over. A grate glows faintly the turn before it lights.
+- Levels are generated from a pool of 11x11 rooms, rotated and joined by doors. Neighbouring
+  rooms share one wall.
 
 ## Run it
 
@@ -55,6 +59,7 @@ the middle of each side.
 {
   "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
+  "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
   "guards": [{ "path": [[1, 5], [9, 5, 3]], "loop": false, "facing": "S", "spin": 0, "speed": 2 }]
 }
 ```
@@ -67,6 +72,9 @@ the middle of each side.
   steps or, with `loop`, walks back to the first node. A single node is a standing guard that
   looks along `facing` and turns if `spin` is `1` or `-1`.
 - `guards[].speed`: turns the guard takes to walk one cell. Defaults to 2.
+- `grates[]`: fire grates on floor cells. Each is lit for `on` turns, then off for `off` turns,
+  starting on turn `delay`. Guards ignore them. Tail segments lost per burn is
+  `GameConfig.GrateDamage` (1).
 
 Each level locks a few doors between rooms on the main route (one on level 1, up to four later)
 and puts each door's keycard on a keycard spot the snake can reach while that door is still shut.

@@ -22,6 +22,7 @@
   --guard: #e5484d;
   --exit: #3b82f6;
   --keycard: #f5c542;
+  --fire: #f97316;
   --display: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: dark;
@@ -76,6 +77,9 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .t-door-off { fill: #56616c; stroke: #8b97a3; stroke-width: .04; stroke-dasharray: .1 .1; }
 .t-exit { fill: var(--exit); }
 .m-spawn { fill: var(--snake); }
+.m-grate { fill: #3a3f4d; }
+.m-grate.lit { fill: var(--fire); }
+.m-grate-bars { fill: none; stroke: var(--void); stroke-width: .07; pointer-events: none; }
 .m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
 .vision { fill: rgba(229, 72, 77, .28); pointer-events: none; }
 .route { fill: none; stroke: var(--guard); stroke-width: .06; stroke-dasharray: .14 .16; opacity: .7; pointer-events: none; }
@@ -212,6 +216,7 @@ const TOOLS = [
   { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
   { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
+  { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "P", label: "Guard path", icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
@@ -239,8 +244,16 @@ function sv(tag, attrs) {
 function blankRoom() {
   const tiles = [];
   for (let y = 0; y < N; y++) tiles.push(y === 0 || y === N - 1 ? "#".repeat(N) : "#" + ".".repeat(N - 2) + "#");
-  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", tiles, guards: [] };
+  return { id: "new-room", name: "New room", type: "normal", doors: "NESW", tiles, guards: [], grates: {} };
 }
+const DEFAULT_GRATE = { on: 2, off: 2, delay: 0 };
+// A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
+function grateAt(room, x, y) {
+  const key = x + "," + y;
+  return room.grates[key] || (room.grates[key] = { ...DEFAULT_GRATE });
+}
+// Mirrors GrateDef.IsActive in the game.
+const grateLit = (g, tick) => tick >= g.delay && (tick - g.delay) % (g.on + g.off) < g.on;
 function normalizeRoom(raw) {
   if (!raw || typeof raw !== "object") throw new Error("A room must be an object.");
   const tiles = Array.isArray(raw.tiles) ? raw.tiles.map(String) : [];
@@ -250,9 +263,16 @@ function normalizeRoom(raw) {
     name: String(raw.name || raw.id || "Room"),
     type: ["start", "exit"].includes(raw.type) ? raw.type : "normal",
     doors: [...SIDES].filter(s => String(raw.doors == null ? SIDES : raw.doors).toUpperCase().includes(s)).join(""),
-    tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXk".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
+    tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXkf".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
     guards: [],
+    grates: {},
   };
+  for (const g of Array.isArray(raw.grates) ? raw.grates : []) {
+    const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
+    if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
+    setTile(room, x, y, "f");
+    room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, 99), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, 99), delay: clamp(g.delay | 0, 0, 99) };
+  }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y] or [x, y, turns to wait there].
     const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0, clamp(p[2] | 0, 0, 99)]).filter(p => inside(p[0], p[1]));
@@ -384,12 +404,14 @@ function validate(room, pool) {
   return { errs, warns };
 }
 function exportRoom(room) {
-  return { id: room.id, name: room.name, type: room.type, doors: room.doors, tiles: room.tiles.slice(), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
+  const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
+  return { id: room.id, name: room.name, type: room.type, doors: room.doors, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
   return `${p}{\n${p}  "id": ${q(r.id)}, "name": ${q(r.name)}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n${p}  "tiles": [\n` +
-    r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
+    r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
+    (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
@@ -398,9 +420,13 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false };
 let pool = [], poolLoaded = false;
 const preview = { tick: 0 };
-const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot" };
+const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot", f: "Fire grate" };
 
-function touch() { state.dirty = true; preview.tick = 0; render(); }
+function touch() {
+  const r = state.room;
+  for (const key of Object.keys(r.grates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "f") delete r.grates[key]; }
+  state.dirty = true; preview.tick = 0; render();
+}
 const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guards[state.sel.i] : null;
 
 // ---------- Rendering ----------
@@ -492,6 +518,13 @@ function renderSettings() {
   box.replaceChildren();
   if (sel && sel.kind === "tile" && !state.tool) {
     const name = TILE_NAME[tileAt(room, sel.x, sel.y)];
+    if (tileAt(room, sel.x, sel.y) === "f") {
+      const g = grateAt(room, sel.x, sel.y);
+      box.append(el("div", { class: "row" },
+        number("f-on", "Lit for (turns)", g.on, 1, 99, v => g.on = v),
+        number("f-off", "Off for (turns)", g.off, 1, 99, v => g.off = v),
+        number("f-delay", "First lights on turn", g.delay, 0, 99, v => g.delay = v)));
+    }
     box.append(el("div", { class: "row" },
       el("span", { text: `${name} at ${sel.x},${sel.y}` }),
       el("button", { type: "button", class: "danger", text: `Delete ${name.toLowerCase()}`, onclick: deleteSelection })));
@@ -551,6 +584,10 @@ function renderBoard() {
     if (side) svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: side }));
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .24, class: "m-spawn" }));
+    if (ch === "f") {
+      svg.append(sv("rect", { x: x + .1, y: y + .1, width: .8, height: .8, rx: .08, class: "m-grate" + (grateLit(grateAt(room, x, y), preview.tick) ? " lit" : "") }));
+      svg.append(sv("path", { d: `M${x + .3} ${y + .18}v.64M${x + .5} ${y + .18}v.64M${x + .7} ${y + .18}v.64`, class: "m-grate-bars" }));
+    }
     if (ch === "k") svg.append(sv("rect", { x: x + .32, y: y + .32, width: .36, height: .36, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
     if (ch === "S" || ch === "X") svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: ch }));
   }
@@ -604,6 +641,7 @@ function thumb(room) {
   for (const c of findAll(room, "S")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--snake)" }));
   for (const c of findAll(room, "X")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--exit)" }));
   for (const c of findAll(room, "k")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--keycard)" }));
+  for (const c of findAll(room, "f")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--fire)" }));
   for (const g of room.guards) if (g.path.length) svg.append(sv("circle", { cx: g.path[0][0] + .5, cy: g.path[0][1] + .5, r: .5, fill: "var(--guard)" }));
   return svg;
 }
@@ -673,6 +711,7 @@ function moveSelection(x, y) {
     if (tileAt(room, x, y) !== "." || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
     setTile(room, sel.x, sel.y, ".");
     setTile(room, x, y, ch);
+    if (ch === "f") { room.grates[x + "," + y] = grateAt(room, sel.x, sel.y); delete room.grates[sel.x + "," + sel.y]; }
     sel.x = x; sel.y = y;
   } else {
     const g = selGuard();
