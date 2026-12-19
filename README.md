@@ -4,7 +4,7 @@ A whitebox stealth game: you are a snake sneaking through a secret facility. Gua
 see your **head**, never your tail. Reach the exit of each level without being spotted.
 
 - Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop. Hold the
-  key, or keep your finger down after the swipe, to keep moving every quarter second.
+  key, or keep your finger down after the swipe, to keep moving.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
 - A guard that walks into your tail is stunned for 5 moves and sees nothing meanwhile.
