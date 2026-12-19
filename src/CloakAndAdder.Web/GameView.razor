@@ -83,7 +83,21 @@
             </g>
         </svg>
 
-        <div class="hud">
+        @if (_editorOpen)
+        {
+            <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1"></iframe>
+        }
+
+        <div class="hud @(_editorOpen ? "in-editor" : "")" @onpointerdown:stopPropagation>
+            @if (_editorOpen)
+            {
+                <span class="hud-stats">Room editor</span>
+                <span class="hud-buttons">
+                    <button @onclick="CloseEditor">Game</button>
+                </span>
+            }
+            else
+            {
             <span class="hud-stats">
                 Level @_levelNumber · Moves @game.Moves · Tail @(game.Length - 1) · Eaten @game.GuardsEaten
                 @if (game.Level.LockedDoors.Count > 0)
@@ -97,13 +111,31 @@
                 }
             </span>
             <span class="hud-buttons">
-                <button @onclick="Restart">Restart</button>
-                <button @onclick="ToggleMode">@(_config.TurnBased ? "Turn-based" : "Real-time")</button>
-                <button @onclick="OpenRooms">Rooms</button>
+                <button @onclick="OpenEditor">Editor</button>
+                <button class="icon" @onclick="Restart" aria-label="Restart level" title="Restart level">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
+                </button>
+                <span class="menu">
+                    <button class="icon" @onclick="() => _menuOpen = !_menuOpen" aria-label="More options" aria-haspopup="true" aria-expanded="@(_menuOpen ? "true" : "false")">
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="13" cy="8" r="1.5" fill="currentColor" /></svg>
+                    </button>
+                    @if (_menuOpen)
+                    {
+                        <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
+                        <div class="menu-list" role="menu">
+                            <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Mode: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
+                            <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
+                        </div>
+                    }
+                </span>
             </span>
+            }
         </div>
 
-        @if (game.Status != GameStatus.Playing)
+        @if (_editorOpen)
+        {
+        }
+        else if (game.Status != GameStatus.Playing)
         {
             <div class="overlay" @onclick="Continue">
                 <div class="panel">
@@ -164,6 +196,7 @@
     }
 
     private const string PoolStorageKey = "cloak-and-adder.pool";
+    private const string PoolBaseStorageKey = "cloak-and-adder.pool-base";
     private const string LivePoolUrl = "https://raw.githubusercontent.com/filthmancer/cloak-and-adder/main/src/CloakAndAdder.Web/wwwroot/rooms.json";
     private const double SwipeThreshold = 24;
     /// <summary>Distance a held swipe must travel sideways before it counts as a turn.</summary>
@@ -189,6 +222,9 @@
     private string? _error;
 
     private bool _roomsOpen;
+    private bool _editorOpen;
+    private bool _menuOpen;
+    private bool Paused => _roomsOpen || _editorOpen;
     private string _poolDraft = "";
     private string? _poolError;
 
@@ -303,7 +339,7 @@
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                if (_config.TurnBased || _roomsOpen || _game is not { Status: GameStatus.Playing }) continue;
+                if (_config.TurnBased || Paused || _game is not { Status: GameStatus.Playing }) continue;
                 _game.TickGuards();
                 StateHasChanged();
             }
@@ -363,7 +399,7 @@
 
                 while (_inputs.Contains(input))
                 {
-                    if (_roomsOpen || _game is not { Status: GameStatus.Playing } game)
+                    if (Paused || _game is not { Status: GameStatus.Playing } game)
                     {
                         _inputs.Clear();
                         break;
@@ -423,6 +459,7 @@
 
     private void OnKeyDown(KeyboardEventArgs e)
     {
+        if (_editorOpen) return;
         if (e.Repeat)
         {
             _skipRender = true;
@@ -492,6 +529,33 @@
     }
 
     // ---- Room pool panel ----
+
+    private async Task OpenEditor()
+    {
+        CancelHold();
+        _menuOpen = false;
+        // The editor starts from the pool the game is using, unless this device already has its own.
+        try { await JS.InvokeVoidAsync("localStorage.setItem", PoolBaseStorageKey, _builtInJson); } catch { }
+        _editorOpen = true;
+    }
+
+    private async Task CloseEditor()
+    {
+        _editorOpen = false;
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PoolStorageKey);
+            if (!string.IsNullOrWhiteSpace(saved))
+            {
+                _pool = RoomPool.Parse(saved);
+                _customPool = true;
+            }
+        }
+        catch { /* nothing usable was saved: keep the pool the game had */ }
+        _levelNumber = 1;
+        StartLevel();
+        await _root.FocusAsync();
+    }
 
     private void OpenRooms()
     {

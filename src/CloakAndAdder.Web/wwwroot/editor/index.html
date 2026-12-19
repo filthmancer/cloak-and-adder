@@ -35,6 +35,8 @@ h1 { font-size: 20px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 p { margin: 0; }
 .muted { color: var(--muted); font-size: 13px; }
+body.embedded header h1, body.embedded .ship-note { display: none; }
+body.embedded header { margin-bottom: 8px; }
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
 main { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1180px; }
 @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
@@ -191,7 +193,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
             <button id="copy-pool" type="button">Copy pool as rooms.json</button>
             <button id="download-pool" type="button" hidden>Download rooms.json</button>
           </div>
-          <p class="muted">To ship the pool, replace <code>src/CloakAndAdder.Web/wwwroot/rooms.json</code> in the repo with this file. To try it straight away, paste it into the game's Rooms panel.</p>
+          <p class="muted ship-note">To ship the pool, replace <code>src/CloakAndAdder.Web/wwwroot/rooms.json</code> in the repo with this file. To try it straight away, paste it into the game's Rooms panel.</p>
           <label>Add rooms from JSON (a rooms.json file or a single room)
             <textarea id="import-json" spellcheck="false" placeholder='{ "rooms": [ ... ] }'></textarea>
           </label>
@@ -852,6 +854,34 @@ function useLocalStore() {
   $("store-status").textContent = "Pool is kept in this browser only. Copy rooms.json to keep it safe.";
   setPool(read());
 }
+// Inside the game build: the pool is the one the game plays on this device. It starts as the game's
+// own pool, and the first change saves a copy that the game then uses.
+const EMBEDDED = new URLSearchParams(location.search).has("embedded");
+const GAME_POOL_KEY = "cloak-and-adder.pool", GAME_BASE_KEY = "cloak-and-adder.pool-base";
+function useGameStore() {
+  const parse = key => {
+    try {
+      const data = JSON.parse(localStorage.getItem(key) || "null");
+      const list = Array.isArray(data) ? data : data && Array.isArray(data.rooms) ? data.rooms : null;
+      return list && list.length ? list.map(normalizeRoom) : null;
+    } catch { return null; }
+  };
+  const read = () => parse(GAME_POOL_KEY) || parse(GAME_BASE_KEY) || [];
+  const write = rooms => {
+    setPool(rooms);
+    try { localStorage.setItem(GAME_POOL_KEY, poolJson(pool)); }
+    catch { throw new Error("this browser would not store the pool."); }
+  };
+  store = {
+    save: async room => write(read().filter(r => r.id !== room.id).concat([room])),
+    remove: async id => write(read().filter(r => r.id !== id)),
+  };
+  const custom = !!parse(GAME_POOL_KEY);
+  $("store-status").textContent = custom
+    ? "Editing your pool on this device. The game plays these rooms."
+    : "Editing a copy of the game's pool. Your first change makes the game on this device use your copy.";
+  setPool(read());
+}
 function useDbStore(db) {
   const rooms = db.collection("rooms");
   store = {
@@ -872,6 +902,7 @@ function useDbStore(db) {
   });
 }
 async function connect() {
+  if (EMBEDDED) { document.body.classList.add("embedded"); return useGameStore(); }
   let db = null;
   try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { }
   db ? useDbStore(db) : useLocalStore();

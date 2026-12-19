@@ -37,7 +37,7 @@ is set to "GitHub Actions" in the repository settings.
 | `src/CloakAndAdder.Core` | All game rules, with no UI code: rooms, level generation, snake, guards, vision. |
 | `src/CloakAndAdder.Web` | Blazor WebAssembly front end. Draws the game as SVG and handles input. |
 | `src/CloakAndAdder.Web/wwwroot/rooms.json` | The room pool levels are built from. |
-| `tools/room-editor/index.html` | Source of the room editor page. |
+| `src/CloakAndAdder.Web/wwwroot/editor/index.html` | The room editor: opened from the game's Editor button, and also the source of the standalone editor page. |
 
 Tunables (snake length, vision range, stun length, turn-based or real-time guards) are in `GameConfig` in
 `src/CloakAndAdder.Core/Game.cs`. Colours are CSS variables at the top of `wwwroot/css/app.css`.

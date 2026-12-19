@@ -68,7 +68,7 @@ html, body {
     position: absolute;
     inset: 0 0 auto 0;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px 16px;
     align-items: center;
     justify-content: space-between;
@@ -82,7 +82,16 @@ html, body {
 .key { width: 11px; height: 11px; border: 2px solid var(--key); border-radius: 2px; transform: rotate(45deg); }
 .key.held { background: var(--key); }
 
-.hud-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.hud-stats { min-width: 0; }
+.hud-buttons { display: flex; flex: none; flex-wrap: nowrap; gap: 8px; align-items: center; }
+.hud.in-editor { height: calc(56px + env(safe-area-inset-top)); box-sizing: border-box; flex-wrap: nowrap; background: var(--bg, #0d1014); }
+.editor-frame { position: absolute; inset: calc(56px + env(safe-area-inset-top)) 0 0 0; width: 100%; height: calc(100% - 56px - env(safe-area-inset-top)); border: 0; background: #0d1014; touch-action: auto; }
+button.icon { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; }
+button.icon svg { width: 16px; height: 16px; }
+.menu { position: relative; display: inline-flex; }
+.menu-backdrop { position: fixed; inset: 0; z-index: 5; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: 4px; padding: 6px; min-width: 190px; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
+.menu-list button { text-align: left; white-space: nowrap; }
 
 button {
     font: inherit;
