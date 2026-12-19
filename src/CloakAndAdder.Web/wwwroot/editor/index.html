@@ -234,7 +234,7 @@ const W = 11, H = 17;
 // How many cells ahead a guard sees, unless it says otherwise. Mirrors GuardDef in the game.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
-const TICKS_PER_MOVE = 4, SPIN_EVERY = 8, MAX_TICKS = 400, FORMAT = 2;
+const TICKS_PER_MOVE = 8, SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 3;
 const edgeLen = side => side === "N" || side === "S" ? W : H;
 const mid = side => Math.floor(edgeLen(side) / 2);
 const SIDES = "NESW";
@@ -253,7 +253,7 @@ const isDoorCell = (room, x, y) => { const e = edgeOf(x, y); return !!e && room.
 const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i => ({ side, i, cell: edgeCell(side, i) })));
 const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
-const DEFAULT_SPEED = 8;
+const DEFAULT_SPEED = 16;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
@@ -294,7 +294,7 @@ function blankRoom() {
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
   return { id, name: id, type: "normal", doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
 }
-const DEFAULT_GRATE = { on: 8, off: 18, delay: 0 };
+const DEFAULT_GRATE = { on: 16, off: 36, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
@@ -303,11 +303,12 @@ function grateAt(room, x, y) {
 // Mirrors GrateDef.IsActive in the game.
 const grateLit = (g, tick) => tick >= g.delay && (tick - g.delay) % (g.on + g.off) < g.on;
 // Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
-// Before format 2, rooms were 11 rows tall and counted time in snake moves instead of ticks.
+// Before format 2, rooms were 11 rows tall and counted time in snake moves instead of ticks;
+// format 2 counted in ticks twice as long as today's.
 const OLD_H = 11;
 function upgradeRoom(raw) {
   const out = JSON.parse(JSON.stringify(raw));
-  const scale = (out.v | 0) >= FORMAT ? 1 : TICKS_PER_MOVE;
+  const scale = (out.v | 0) >= FORMAT ? 1 : (out.v | 0) === 2 ? 2 : TICKS_PER_MOVE;
   const shift = Array.isArray(out.tiles) && out.tiles.length === OLD_H ? (H - OLD_H) / 2 : 0;
   if (shift) {
     const open = "#" + ".".repeat(W - 2) + "#";

@@ -13,20 +13,20 @@ see your **head**, never your tail. Reach the exit of each level without being s
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
 - Fire grates switch on and off on a fixed rhythm. You can cross one, but a lit grate under
-  your head or tail burns off a tail segment, and again every 4 ticks while you stay on it. Your tail is your health: lose the last
+  your head or tail burns off a tail segment, and again every 8 ticks while you stay on it. Your tail is your health: lose the last
   segment and the run is over. A grate glows faintly the turn before it lights.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter.
-- Everything runs on one clock: a tick every 130 ms (change it in 10 ms steps from the menu). A
-  move from one cell to the next takes the snake 4 ticks and can start on any tick, so the snake
+- Everything runs on one clock: a tick every 65 ms (change it in 5 ms steps from the menu). A
+  move from one cell to the next takes the snake 8 ticks and can start on any tick, so the snake
   sets off on the very next tick after you swipe. Guards walk the same way, taking their `speed`
   in ticks per cell. Snake and guards count as being in the cell they are moving into from halfway
   through the move. Every tick the snake, guards and grates all update together and only then is
   anything judged, so crossing into a cell a guard is looking at on the tick it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that tick.
 - One input sets the snake going and it keeps going until it runs head-first into something,
-  where it waits for you to turn. A turn you give mid-move happens when that move ends; the head
-  turns at once to show it. A turn into a wall you are sliding along is ignored.
+  where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
+  head turns when the snake does. A turn into a wall you are sliding along is ignored.
 - **Motion** in the menu: Smooth (default; the snake and guards glide from cell to cell) or Snap
   (they are drawn in the cell they count as being in). Only the drawing changes. Saved on the device.
 - The restart button rolls a new layout for the current level. Retrying after being caught keeps
@@ -90,10 +90,11 @@ can be a door slot.
 }
 ```
 
-- Times are in **ticks**. One snake move is 4 ticks (`GameConfig.TicksPerMove`), so a guard with
-  speed 8 walks one cell every two moves.
-- `v`: format version, 2. Rooms without it are from the older format (11 rows, times in moves);
-  the game and the editor convert them when read, adding three floor rows at the top and bottom.
+- Times are in **ticks**. One snake move is 8 ticks (`GameConfig.TicksPerMove`), so a guard with
+  speed 16 walks one cell every two moves.
+- `v`: format version, 3. Older rooms are converted when read by the game and the editor: format 2
+  counted in ticks twice as long (times are doubled), and rooms without `v` are 11 rows tall with
+  times in moves (times ×8, three floor rows added at the top and bottom).
 - `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
   middle of the side.
@@ -105,10 +106,10 @@ can be a door slot.
   Left out, the wait is the guard's `speed`, so it pauses for one step at every node. The guard walks the shortest route between nodes, then either retraces its
   steps or, with `loop`, walks back to the first node. A single node is a standing guard that
   looks along `facing` and turns if `spin` is `1` or `-1`.
-- `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 8.
+- `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 16.
 - `guards[].sight`: how many cells ahead the guard sees, 1 to 10. Defaults to 4.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
-  starting on turn `delay` (defaults: on 8, off 18, delay 0). Guards ignore them. Tail segments lost per burn is
+  starting on turn `delay` (defaults: on 16, off 36, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
 
 Each level locks a few doors between rooms on the main route (one on level 1, up to four later)

@@ -50,7 +50,7 @@
                     <g @key="i" class="mover" style="@(seg + Glide)">
                         @if (i == 0)
                         {
-                            <g transform="rotate(@(90 * (int)LookDir(game)) .5 .5)">
+                            <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
                                 <rect x=".06" y=".06" width=".88" height=".88" rx=".28" class="snake-head" />
                                 <circle cx=".32" cy=".3" r=".08" class="snake-eye" />
                                 <circle cx=".68" cy=".3" r=".08" class="snake-eye" />
@@ -189,8 +189,10 @@
     private const double AxisRatio = 1.5;
     /// <summary>Real time of one tick. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
     private int _tickMs = DefaultTickMs;
-    private const int DefaultTickMs = 130, MinTickMs = 10, MaxTickMs = 1000, TickStepMs = 10;
-    private const string TickStorageKey = "cloak-and-adder.tick-ms";
+    private const int DefaultTickMs = 65, MinTickMs = 5, MaxTickMs = 500, TickStepMs = 5;
+    private const string TickStorageKey = "cloak-and-adder.tick-ms-fine";
+    /// <summary>The tick saved before ticks were halved. Half of it keeps the game at the same pace.</summary>
+    private const string OldTickStorageKey = "cloak-and-adder.tick-ms";
     private const string SmoothStorageKey = "cloak-and-adder.smooth";
     /// <summary>
     /// Smooth motion: the snake and guards are drawn partway along the move they are making, tick by
@@ -287,6 +289,8 @@
         {
             if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", TickStorageKey), out int ms))
                 _tickMs = Math.Clamp(ms, MinTickMs, MaxTickMs);
+            else if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", OldTickStorageKey), out int old))
+                _tickMs = Math.Clamp((old / 2 + TickStepMs / 2) / TickStepMs * TickStepMs, MinTickMs, MaxTickMs);
         }
         catch { /* storage unavailable: keep the default */ }
 
@@ -402,20 +406,6 @@
             }
         }
         catch (OperationCanceledException) { }
-    }
-
-    /// <summary>
-    /// Where the snake's head points: the move it will make next, so an input shows at once even
-    /// though the snake turns only when its current move ends. Falls back to the way it is going.
-    /// </summary>
-    private Dir LookDir(Game game)
-    {
-        if (game.Status == GameStatus.Playing)
-        {
-            foreach (var d in _turns) if (game.CanMove(d)) return d;
-            if (_heldDir is { } held && game.CanMove(held)) return held;
-        }
-        return game.Heading;
     }
 
     /// <summary>

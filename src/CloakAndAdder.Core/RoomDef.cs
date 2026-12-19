@@ -12,7 +12,7 @@ public enum RoomType { Normal, Start, Exit }
 /// </summary>
 public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, bool Loop, Dir Facing, int Spin, int Speed, int Sight)
 {
-    public const int DefaultSpeed = 8;
+    public const int DefaultSpeed = 16;
     public const int DefaultSight = 4;
     public const int MaxSight = 10;
 }
@@ -42,12 +42,11 @@ public sealed class RoomDef
     public const int Width = 11;
     public const int Height = 17;
     /// <summary>Format version written by the editor: tall rooms, times in ticks.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
     /// <summary>Height of rooms saved before version 2. They are padded with floor rows when read.</summary>
     private const int OldHeight = 11;
     /// <summary>Rooms saved before version 2 counted time in snake moves.</summary>
-    private const int OldTimeScale = 4;
-    private const int MaxTicks = 400;
+    private const int MaxTicks = 800;
 
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
@@ -148,9 +147,10 @@ public sealed class RoomDef
             tiles = new[] { tiles[0] }.Concat(Enumerable.Repeat(open, shift)).Concat(tiles[1..^1])
                 .Concat(Enumerable.Repeat(open, shift)).Append(tiles[^1]).ToArray();
         }
-        // Older rooms count time in snake moves rather than ticks.
+        // Older rooms count time in coarser ticks: format 1 in snake moves, format 2 in ticks twice as
+        // long as today's.
         int version = e.TryGetProperty("v", out var vEl) && vEl.ValueKind == JsonValueKind.Number ? vEl.GetInt32() : 1;
-        int scale = version >= Version ? 1 : OldTimeScale;
+        int scale = version >= Version ? 1 : version == 2 ? 2 : 8;
 
         var type = (Str(e, "type") ?? "normal").ToLowerInvariant() switch
         {
@@ -222,7 +222,7 @@ public sealed class RoomDef
                     throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
                 int Num(string name, int fallback, int min) =>
                     g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Math.Clamp(v.GetInt32() * scale, min, MaxTicks) : fallback;
-                grates.Add(new GrateDef(c, Num("on", 8, 1), Num("off", 18, 1), Num("delay", 0, 0)));
+                grates.Add(new GrateDef(c, Num("on", 16, 1), Num("off", 36, 1), Num("delay", 0, 0)));
             }
         }
 

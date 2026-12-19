@@ -7,11 +7,11 @@ public sealed class GameConfig
     /// <summary>Segments in the snake at full length, head included.</summary>
     public int SnakeLength { get; set; } = 3;
     /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
-    public int SpinInterval { get; set; } = 8;
+    public int SpinInterval { get; set; } = 16;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
-    public int StunTurns { get; set; } = 20;
+    public int StunTurns { get; set; } = 40;
     /// <summary>Ticks the snake takes to move one cell. Guard and grate times are in ticks.</summary>
-    public int TicksPerMove { get; set; } = 4;
+    public int TicksPerMove { get; set; } = 8;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
     /// <summary>
