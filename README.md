@@ -25,10 +25,6 @@ see your **head**, never your tail. Reach the exit of each level without being s
   gets you out even if a guard turns to face it that beat.
 - Moves wait for the beat, but the snake's head turns the moment you swipe, to show which way
   its next step will go.
-- **Quick input** in the menu (on by default): when the snake is stopped, it starts sliding toward
-  its next cell the moment you swipe, timed to arrive on the beat. A swipe that comes within one
-  tick after a beat still counts for that beat, so the snake steps at once. The snake stays on the
-  guards' beat either way. Saved on the device.
 - **Snake motion** in the menu: Snap (the snake jumps to its new cell at the start of the beat) or
   Smooth (it glides there over the whole beat). Only the drawing changes. Saved on the device.
   One input sets the snake going and it keeps going until it runs head-first into something,

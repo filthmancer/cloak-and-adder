@@ -169,28 +169,6 @@ public sealed class Game
         if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
     }
 
-    /// <summary>
-    /// A snake step that joins the beat that has just happened, for an input that arrived a moment
-    /// too late for it. The world has already taken its ticks, so only the snake moves; it is judged
-    /// at once, and a lit grate burns only the cell the head has just stepped onto.
-    /// Returns false, changing nothing, if the move is not allowed.
-    /// </summary>
-    public bool StepLate(Dir dir)
-    {
-        if (Status != GameStatus.Playing || !CanMove(dir)) return false;
-        MoveSnake(dir);
-        UpdateVision();
-        if (Level[Head] == Tile.Exit)
-        {
-            Status = GameStatus.Escaped;
-            return true;
-        }
-        if (CheckDetection()) return true;
-        Burn(Level.Grates.Count(g => g.At == Head && IsLit(g)));
-        if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
-        return true;
-    }
-
     private void MoveSnake(Dir dir)
     {
         // Biting a guard from its side or back eats it. Head-on, the guard wins.
@@ -271,12 +249,8 @@ public sealed class Game
     private void ApplyGrates()
     {
         if (Status != GameStatus.Playing) return;
-        Burn(Level.Grates.Count(g => IsLit(g) && _snake.Contains(g.At)));
-    }
-
-    private void Burn(int burns)
-    {
-        if (Status != GameStatus.Playing || burns == 0) return;
+        int burns = Level.Grates.Count(g => IsLit(g) && _snake.Contains(g.At));
+        if (burns == 0) return;
         Length = Math.Max(1, Length - burns * Config.GrateDamage);
         TimesBurned += burns;
         while (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);

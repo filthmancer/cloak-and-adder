@@ -41,11 +41,10 @@
                           transform="rotate(45 @(cell.X).5 @(cell.Y).5)" />
                 }
 
-                @{ var snake = DrawnSnake(game); var glide = SnakeGlide(); }
-                @for (int i = snake.Count - 1; i >= 0; i--)
+                @for (int i = game.Snake.Count - 1; i >= 0; i--)
                 {
-                    var seg = snake[i];
-                    <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)@glide">
+                    var seg = game.Snake[i];
+                    <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)@SnakeGlide">
                         @if (i == 0)
                         {
                             <g transform="rotate(@(90 * (int)LookDir(game)) .5 .5)">
@@ -119,7 +118,6 @@
                         <div class="menu-list" role="menu">
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleAutoRun(); }">Movement: @(_autoRun ? "Real-time" : "Step")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Guards: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
-                            <button role="menuitem" @onclick="ToggleQuick">Quick input: @(_quick ? "On" : "Off")</button>
                             <button role="menuitem" @onclick="ToggleSmooth">Snake motion: @(_smooth ? "Smooth" : "Snap")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
                             <div class="menu-stepper" role="group" aria-label="Game tick">
@@ -196,50 +194,9 @@
     /// start of it. Only the drawing changes; the rules still move the snake on the beat.
     /// </summary>
     private bool _smooth;
-    private const string QuickStorageKey = "cloak-and-adder.quick-input";
-    /// <summary>
-    /// Quick input. A stopped snake starts sliding toward its next cell the moment you swipe, timed to
-    /// land on the beat, and a swipe that arrives just after a beat (within one tick) still counts
-    /// for that beat. The snake stays on the guards' beat either way.
-    /// </summary>
-    private bool _quick = true;
-    /// <summary>When the last beat happened.</summary>
-    private DateTime _lastBeatAt = DateTime.UtcNow;
-    private TimeSpan BeatTime => TickTime * _config.TicksPerMove;
-    private TimeSpan UntilNextBeat
-    {
-        get
-        {
-            var left = _lastBeatAt + BeatTime - DateTime.UtcNow;
-            return left < TimeSpan.Zero ? TimeSpan.Zero : left > BeatTime ? BeatTime : left;
-        }
-    }
-
-    /// <summary>A stopped snake's step that is already showing before the beat it happens on, if any.</summary>
-    private Dir? LeadDir(Game game) =>
-        _quick && OnBeat && !_running && game.Status == GameStatus.Playing ? PendingDir(game) : null;
-
-    /// <summary>The snake as drawn: where it is, or where it is heading when its next step already shows.</summary>
-    private IReadOnlyList<Cell> DrawnSnake(Game game)
-    {
-        if (LeadDir(game) is not { } dir) return game.Snake;
-        var drawn = new List<Cell>(game.Snake.Count + 1) { game.Head.Step(dir) };
-        drawn.AddRange(game.Snake);
-        if (drawn.Count > game.Length) drawn.RemoveAt(drawn.Count - 1);
-        return drawn;
-    }
-
-    /// <summary>How long the snake takes to slide to where it is drawn now.</summary>
-    private string SnakeGlide()
-    {
-        // A step showing ahead of its beat, or a late step in smooth motion, slides until the beat.
-        if (_game is { } game && LeadDir(game) is not null || _smooth && _late)
-            return FormattableString.Invariant($"; transition-duration: {(int)UntilNextBeat.TotalMilliseconds}ms");
-        return _smooth ? FormattableString.Invariant($"; transition-duration: {(int)BeatTime.TotalMilliseconds}ms") : "";
-    }
-
-    /// <summary>Whether the snake's last step was a late one, taken after its beat.</summary>
-    private bool _late;
+    private string SnakeGlide => _smooth
+        ? FormattableString.Invariant($"; transition-duration: {_tickMs * _config.TicksPerMove}ms")
+        : "";
     private PeriodicTimer? _clock;
     private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
     /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
@@ -338,12 +295,8 @@
         }
         catch { /* storage unavailable: keep the default */ }
 
-        try
-        {
-            _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) == "1";
-            _quick = await JS.InvokeAsync<string?>("localStorage.getItem", QuickStorageKey) != "0";
-        }
-        catch { /* storage unavailable: keep the defaults */ }
+        try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) == "1"; }
+        catch { /* storage unavailable: keep the default */ }
 
         StartLevel();
         _ = RunClock();
@@ -383,12 +336,6 @@
         _tickMs = Math.Clamp(_tickMs + by, MinTickMs, MaxTickMs);
         if (_clock is not null) _clock.Period = TickTime;
         try { await JS.InvokeVoidAsync("localStorage.setItem", TickStorageKey, _tickMs.ToString()); } catch { }
-    }
-
-    private async Task ToggleQuick()
-    {
-        _quick = !_quick;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", QuickStorageKey, _quick ? "1" : "0"); } catch { }
     }
 
     private async Task ToggleSmooth()
@@ -462,11 +409,9 @@
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
                 bool beat = ++_tick % _config.TicksPerMove == 0;
-                if (!beat) continue;
-                _lastBeatAt = DateTime.UtcNow;
                 if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
                 if (!OnBeat) continue;
-                _late = false;
+                if (!beat) continue;
                 var dir = PickStep(game);
                 if (!_config.TurnBased) game.Advance(dir);
                 else if (dir is { } d) game.TryMove(d);
@@ -486,15 +431,14 @@
     /// Where the snake's head points: the step it will take on the next beat, so an input shows at
     /// once even though the snake only moves on the beat. Falls back to the way it last moved.
     /// </summary>
-    private Dir LookDir(Game game) => (game.Status == GameStatus.Playing ? PendingDir(game) : null) ?? game.Heading;
-
-    /// <summary>The direction an input has asked for that the snake can take, if any.</summary>
-    private Dir? PendingDir(Game game)
+    private Dir LookDir(Game game)
     {
-        if (!OnBeat) return null;
-        foreach (var d in _turns) if (game.CanMove(d)) return d;
-        if (_heldDir is { } held && game.CanMove(held)) return held;
-        return null;
+        if (game.Status == GameStatus.Playing && OnBeat)
+        {
+            foreach (var d in _turns) if (game.CanMove(d)) return d;
+            if (_heldDir is { } held && game.CanMove(held)) return held;
+        }
+        return game.Heading;
     }
 
     private Dir? PickStep(Game game)
@@ -544,17 +488,8 @@
         {
             // The snake cannot reverse, so that input could never apply.
             if (_game is { HasMoved: true } g && dir == g.Heading.Opposite()) return;
-            // Nothing moves the snake between beats, so a turn it cannot take now it cannot take at the
-            // beat either: drop those, so they never crowd out a turn that can happen.
-            if (_game is { } game)
-            {
-                var keep = _turns.Where(game.CanMove).ToList();
-                _turns.Clear();
-                foreach (var d in keep) _turns.Enqueue(d);
-            }
             if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
             _heldDir = dir;
-            TryLateStep();
             return;
         }
         foreach (var earlier in _inputs) Release(earlier);
@@ -562,20 +497,6 @@
         _hold = new Hold { Dir = dir };
         _inputs.Add(_hold);
         if (!_pumping) _ = Pump();
-    }
-
-    /// <summary>
-    /// Quick input: a stopped snake given a way to go within a tick of the beat it missed takes that
-    /// beat's step now, instead of waiting for the next one.
-    /// </summary>
-    private void TryLateStep()
-    {
-        if (!_quick || _config.TurnBased || _running || Paused) return;
-        if (_game is not { Status: GameStatus.Playing } game) return;
-        if (DateTime.UtcNow - _lastBeatAt > TickTime) return;
-        if (PickStep(game) is not { } dir) return;
-        game.StepLate(dir);
-        _late = true;
     }
 
     private async Task Pump()
