@@ -140,6 +140,8 @@
 
     private CancellationTokenSource? _hold;
     private string? _heldKey;
+    private Dir _swipeDir;
+    private bool _swipeActive;
     private bool _pointerDown;
     private double _startX, _startY;
     private bool _skipRender;
@@ -320,6 +322,7 @@
     private void OnPointerDown(PointerEventArgs e)
     {
         _pointerDown = true;
+        _swipeActive = false;
         _startX = e.ClientX;
         _startY = e.ClientY;
         _skipRender = true;
@@ -338,6 +341,14 @@
         _startX = e.ClientX;
         _startY = e.ClientY;
         var dir = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? Dir.E : Dir.W) : (dy > 0 ? Dir.S : Dir.N);
+        // A long swipe keeps crossing the threshold. Only a change of direction counts as new input.
+        if (_swipeActive && dir == _swipeDir)
+        {
+            _skipRender = true;
+            return;
+        }
+        _swipeActive = true;
+        _swipeDir = dir;
         StartHold(dir);
     }
 
