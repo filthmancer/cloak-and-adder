@@ -10,13 +10,13 @@ public sealed class GameConfig
     public int SpinInterval { get; set; } = 8;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
     public int StunTurns { get; set; } = 20;
-    /// <summary>Ticks that pass for each snake move. Guard and grate times are in ticks.</summary>
+    /// <summary>Ticks the snake takes to move one cell. Guard and grate times are in ticks.</summary>
     public int TicksPerMove { get; set; } = 4;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
     /// <summary>
-    /// For the front end: when true, the world only moves when the snake does. When false, call
-    /// <see cref="Game.Advance"/> every beat whether the snake moves or not.
+    /// When true, the world only takes its ticks while the snake is moving. When false, it runs on
+    /// every <see cref="Game.Tick"/> whether the snake moves or not.
     /// </summary>
     public bool TurnBased { get; set; } = true;
 }
@@ -34,6 +34,12 @@ public sealed class Guard
     public int Sight { get; }
     internal int SpinClock;
     internal int StepClock;
+    /// <summary>Whether the guard has crossed into the next cell on the walk it is on.</summary>
+    internal bool Crossed;
+    /// <summary>Where the guard is walking from and to, and how far along it is (0 to 1). Both cells are its position when it stands.</summary>
+    public Cell WalkFrom { get; internal set; }
+    public Cell WalkTo { get; internal set; }
+    public double WalkProgress { get; internal set; }
     /// <summary>Turns left before a stunned guard recovers. A stunned guard neither moves nor sees.</summary>
     public int Stunned { get; internal set; }
     public Cell Position => Route[RouteIndex];
@@ -49,12 +55,16 @@ public sealed class Guard
         Speed = Math.Max(1, spawn.Speed);
         Sight = Math.Max(1, spawn.Sight);
         Facing = Route.Count > 1 ? DirExtensions.Between(Route[0], Route[1]) : spawn.Facing;
+        WalkFrom = WalkTo = Route[0];
     }
 }
 
 /// <summary>
 /// The whole simulation, free of any rendering or input code.
-/// Rules: the snake moves one cell per input, never backwards and never onto its own body.
+/// Time runs in ticks, and everything moves on the same tick. A move takes
+/// <see cref="GameConfig.TicksPerMove"/> ticks and can start on any tick; an entity counts as being in
+/// the cell it is moving into from halfway through the move, and guards walk the same way.
+/// Rules: the snake moves one cell at a time, never backwards and never onto its own body.
 /// Guards only detect the head. A guard that walks into the tail is stunned. Moving the head into a
 /// guard from its side or back eats it and grows the snake; from the front, the snake is caught.
 /// The tail is also the snake's health: a lit fire grate under any segment burns tail segments off,
@@ -118,44 +128,82 @@ public sealed class Game
     /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
     public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c);
 
+    /// <summary>
+    /// Whether the snake can move this way next: now if it is standing, or straight after the move it
+    /// is making.
+    /// </summary>
     public bool CanMove(Dir dir)
     {
         if (Status != GameStatus.Playing) return false;
-        if (HasMoved && dir == Heading.Opposite()) return false;
-        var target = Head.Step(dir);
+        var body = SnakeTo;
+        if ((HasMoved || IsMoving) && dir == Heading.Opposite()) return false;
+        var target = body[0].Step(dir);
         if (!IsOpen(target)) return false;
-        // The tail tip moves out of the way this turn unless the snake is still growing.
-        int solid = _snake.Count < Length ? _snake.Count : _snake.Count - 1;
+        // The tail tip moves out of the way unless the snake is still growing.
+        int solid = body.Count < Length ? body.Count : body.Count - 1;
         for (int i = 0; i < solid; i++)
-            if (_snake[i] == target) return false;
+            if (body[i] == target) return false;
         return true;
     }
 
-    /// <summary>
-    /// Moves the snake one cell and lets the world take its beat. Returns false, changing nothing,
-    /// if the move is not allowed.
-    /// </summary>
-    public bool TryMove(Dir dir)
+    private Dir? _moveDir;
+    private int _moveTick;
+    private bool _crossed;
+    private readonly List<Cell> _from = new();
+    /// <summary>Burning grates, with the ticks left before each can burn again.</summary>
+    private readonly Dictionary<Cell, int> _grateCooldown = new();
+
+    /// <summary>Whether the snake is partway through a move.</summary>
+    public bool IsMoving => _moveDir != null;
+    /// <summary>How far through its move the snake is, from 0 to 1.</summary>
+    public double MoveProgress => _moveDir == null ? 0 : (double)_moveTick / Config.TicksPerMove;
+    /// <summary>The snake's cells when its current move started.</summary>
+    public IReadOnlyList<Cell> SnakeFrom => IsMoving ? _from : _snake;
+    /// <summary>The snake's cells when its current move ends.</summary>
+    public IReadOnlyList<Cell> SnakeTo
     {
-        if (!CanMove(dir)) return false;
-        Advance(dir);
-        return true;
+        get
+        {
+            if (_moveDir is not { } dir || _crossed) return _snake;
+            var to = new List<Cell>(_snake.Count + 1) { Head.Step(dir) };
+            to.AddRange(_snake);
+            if (to.Count > Length) to.RemoveAt(to.Count - 1);
+            return to;
+        }
     }
 
-    /// <summary>One beat with the snake standing still: only the world moves.</summary>
-    public void Wait() => Advance(null);
-
     /// <summary>
-    /// One beat. Everything moves at once: the snake takes its step (if it has one), the room it is in
-    /// takes <see cref="GameConfig.TicksPerMove"/> ticks, and only then is the result judged. So stepping
-    /// into a cell a guard is looking at, on the beat it looks away, is safe, and so is stepping onto a
-    /// grate on the beat it goes out.
+    /// One tick of the whole game. A standing snake given a direction it can take starts moving at
+    /// once; it crosses into the next cell halfway through the move and finishes it
+    /// <see cref="GameConfig.TicksPerMove"/> ticks after it started. The room the snake is in takes
+    /// its tick in the same update, and then the result is judged on the new state. Ask for the next
+    /// move once <see cref="IsMoving"/> is false; directions given mid-move are ignored.
     /// </summary>
-    public void Advance(Dir? dir)
+    public void Tick(Dir? dir)
     {
         if (Status != GameStatus.Playing) return;
-        if (dir is { } d && CanMove(d)) MoveSnake(d);
-        for (int i = 0; i < Config.TicksPerMove; i++) TickWorld();
+        if (_moveDir == null && dir is { } d && CanMove(d))
+        {
+            _moveDir = d;
+            _moveTick = 0;
+            _crossed = false;
+            _from.Clear();
+            _from.AddRange(_snake);
+            Heading = d;
+        }
+
+        bool moving = _moveDir != null;
+        if (_moveDir is { } m)
+        {
+            _moveTick++;
+            if (!_crossed && _moveTick * 2 >= Config.TicksPerMove)
+            {
+                MoveSnake(m);
+                _crossed = true;
+            }
+            if (_moveTick >= Config.TicksPerMove) _moveDir = null;
+        }
+        if (!Config.TurnBased || moving) TickWorld();
         UpdateVision();
 
         // Judge the new state as a whole. Reaching the exit gets you out before anyone can react.
@@ -166,7 +214,7 @@ public sealed class Game
         }
         if (CheckDetection()) return;
         ApplyGrates();
-        if (Status == GameStatus.Playing && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
+        if (Status == GameStatus.Playing && !IsMoving && !DirExtensions.All.Any(CanMove)) Status = GameStatus.Trapped;
     }
 
     private void MoveSnake(Dir dir)
@@ -213,21 +261,42 @@ public sealed class Game
             }
             if (g.Route.Count > 1)
             {
-                // Stand for this cell's wait, then spend Speed ticks walking to the next one.
-                if (++g.StepClock < g.Speed + g.Waits[g.RouteIndex]) continue;
-                g.StepClock = 0;
-
-                // Walking into the snake's body stuns the guard where it stands.
-                var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
-                if (_snake.IndexOf(step) > 0)
+                // Stand for this cell's wait, then spend Speed ticks walking to the next one,
+                // crossing into it halfway.
+                int wait = g.Crossed ? g.Waits[(g.RouteIndex - 1 + g.Route.Count) % g.Route.Count] : g.Waits[g.RouteIndex];
+                int walked = ++g.StepClock - wait;
+                if (walked <= 0) continue;
+                if (!g.Crossed)
                 {
-                    g.Stunned = Config.StunTurns;
-                    continue;
+                    var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
+                    g.WalkFrom = g.Position;
+                    g.WalkTo = step;
+                    if (walked * 2 >= g.Speed)
+                    {
+                        // Walking into the snake's body stuns the guard where it stands.
+                        if (_snake.IndexOf(step) > 0)
+                        {
+                            g.Stunned = Config.StunTurns;
+                            g.StepClock = 0;
+                            g.WalkTo = g.Position;
+                            g.WalkProgress = 0;
+                            continue;
+                        }
+                        g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
+                        g.Crossed = true;
+                    }
                 }
-                g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
-                // Guards look where they are about to walk, so the cone shows their next step.
-                var next = g.Route[(g.RouteIndex + 1) % g.Route.Count];
-                g.Facing = DirExtensions.Between(g.Position, next);
+                g.WalkProgress = Math.Min(1, (double)walked / g.Speed);
+                if (walked >= g.Speed)
+                {
+                    g.StepClock = 0;
+                    g.Crossed = false;
+                    g.WalkFrom = g.WalkTo = g.Position;
+                    g.WalkProgress = 0;
+                    // Guards look where they are about to walk, so the cone shows their next step.
+                    var next = g.Route[(g.RouteIndex + 1) % g.Route.Count];
+                    g.Facing = DirExtensions.Between(g.Position, next);
+                }
             }
             else if (g.Spin != 0 && ++g.SpinClock >= Config.SpinInterval)
             {
@@ -243,13 +312,22 @@ public sealed class Game
     public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + Config.TicksPerMove);
 
     /// <summary>
-    /// Every lit grate with any part of the snake on it burns off tail segments.
+    /// A lit grate with any part of the snake on it burns off tail segments, then again every
+    /// <see cref="GameConfig.TicksPerMove"/> ticks while it stays lit and occupied.
     /// Losing the whole tail is game over.
     /// </summary>
     private void ApplyGrates()
     {
         if (Status != GameStatus.Playing) return;
-        int burns = Level.Grates.Count(g => IsLit(g) && _snake.Contains(g.At));
+        foreach (var cell in _grateCooldown.Keys.ToList())
+            if (--_grateCooldown[cell] <= 0) _grateCooldown.Remove(cell);
+        int burns = 0;
+        foreach (var g in Level.Grates)
+        {
+            if (!IsLit(g) || !_snake.Contains(g.At) || _grateCooldown.ContainsKey(g.At)) continue;
+            burns++;
+            _grateCooldown[g.At] = Config.TicksPerMove;
+        }
         if (burns == 0) return;
         Length = Math.Max(1, Length - burns * Config.GrateDamage);
         TimesBurned += burns;

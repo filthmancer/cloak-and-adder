@@ -12,28 +12,28 @@ see your **head**, never your tail. Reach the exit of each level without being s
   you are caught.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
-- Fire grates switch on and off on a fixed rhythm. You can cross one, but every lit grate under
-  your head or tail after a move burns off a tail segment. Your tail is your health: lose the last
+- Fire grates switch on and off on a fixed rhythm. You can cross one, but a lit grate under
+  your head or tail burns off a tail segment, and again every 4 ticks while you stay on it. Your tail is your health: lose the last
   segment and the run is over. A grate glows faintly the turn before it lights.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter.
-- By default everything runs on one clock: a tick every 130 ms (change it in 10 ms steps from the
-  menu), and a **beat** every 4 ticks. Everything on the grid moves together, once a beat: the snake
-  takes its step and the guards and grates take their 4 ticks in the same update, and only then is
-  anything judged. So stepping into a cell a guard is looking at, on the beat that guard turns or
-  walks away, is safe; stepping onto a grate on the beat it goes out is safe; reaching the exit
-  gets you out even if a guard turns to face it that beat.
-- Moves wait for the beat, but the snake's head turns the moment you swipe, to show which way
-  its next step will go.
-- **Snake motion** in the menu: Snap (the snake jumps to its new cell at the start of the beat) or
-  Smooth (it glides there over the whole beat). Only the drawing changes. Saved on the device.
-  One input sets the snake going and it keeps going until it runs head-first into something,
-  where it waits for you to turn. A turn into a wall you are sliding along is ignored.
+- Everything runs on one clock: a tick every 130 ms (change it in 10 ms steps from the menu). A
+  move from one cell to the next takes the snake 4 ticks and can start on any tick, so the snake
+  sets off on the very next tick after you swipe. Guards walk the same way, taking their `speed`
+  in ticks per cell. Snake and guards count as being in the cell they are moving into from halfway
+  through the move. Every tick the snake, guards and grates all update together and only then is
+  anything judged, so crossing into a cell a guard is looking at on the tick it turns or walks away
+  is safe, and reaching the exit gets you out even if a guard turns to face it that tick.
+- One input sets the snake going and it keeps going until it runs head-first into something,
+  where it waits for you to turn. A turn you give mid-move happens when that move ends; the head
+  turns at once to show it. A turn into a wall you are sliding along is ignored.
+- **Motion** in the menu: Smooth (default; the snake and guards glide from cell to cell) or Snap
+  (they are drawn in the cell they count as being in). Only the drawing changes. Saved on the device.
 - The restart button rolls a new layout for the current level. Retrying after being caught keeps
   the same layout.
-- The menu has two toggles: **Movement** (Real-time, or Step: one cell per input, or per beat while
-  held) and **Guards** (Real-time, or Turn-based: guards only move when you do). Inputs wait for
-  the next beat, except in Step movement against turn-based guards, where they move at once.
+- The menu has two more toggles: **Movement** (Real-time, or Step: one cell per input, or one
+  after another while held) and **Guards** (Real-time, or Turn-based: the world only moves while
+  the snake does).
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
   rooms share one wall.
 

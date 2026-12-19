@@ -41,10 +41,13 @@
                           transform="rotate(45 @(cell.X).5 @(cell.Y).5)" />
                 }
 
-                @for (int i = game.Snake.Count - 1; i >= 0; i--)
+                @{ var snakeTo = game.SnakeTo; var snakeFrom = game.SnakeFrom; }
+                @for (int i = snakeTo.Count - 1; i >= 0; i--)
                 {
-                    var seg = game.Snake[i];
-                    <g @key="i" class="mover" style="transform: translate(@(seg.X)px, @(seg.Y)px)@SnakeGlide">
+                    var seg = _smooth
+                        ? Translate(i < snakeFrom.Count ? snakeFrom[i] : snakeTo[i], snakeTo[i], game.MoveProgress)
+                        : Translate(game.Snake[Math.Min(i, game.Snake.Count - 1)]);
+                    <g @key="i" class="mover" style="@(seg + Glide)">
                         @if (i == 0)
                         {
                             <g transform="rotate(@(90 * (int)LookDir(game)) .5 .5)">
@@ -62,7 +65,7 @@
 
                 @foreach (var guard in game.Guards)
                 {
-                    <g @key="guard" class="mover" style="transform: translate(@(guard.Position.X)px, @(guard.Position.Y)px)">
+                    <g @key="guard" class="mover" style="@((_smooth ? Translate(guard.WalkFrom, guard.WalkTo, guard.WalkProgress) : Translate(guard.Position)) + Glide)">
                         <g transform="rotate(@(90 * (int)guard.Facing) .5 .5)">
                             <circle cx=".5" cy=".5" r=".34" class="@(guard == game.Spotter ? "guard spotter" : guard.Stunned > 0 ? "guard stunned" : "guard")" />
                             <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
@@ -118,7 +121,7 @@
                         <div class="menu-list" role="menu">
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleAutoRun(); }">Movement: @(_autoRun ? "Real-time" : "Step")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; ToggleMode(); }">Guards: @(_config.TurnBased ? "Turn-based" : "Real-time")</button>
-                            <button role="menuitem" @onclick="ToggleSmooth">Snake motion: @(_smooth ? "Smooth" : "Snap")</button>
+                            <button role="menuitem" @onclick="ToggleSmooth">Motion: @(_smooth ? "Smooth" : "Snap")</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
                             <div class="menu-stepper" role="group" aria-label="Game tick">
                                 <span>Tick: @_tickMs ms</span>
@@ -190,19 +193,16 @@
     private const string TickStorageKey = "cloak-and-adder.tick-ms";
     private const string SmoothStorageKey = "cloak-and-adder.smooth";
     /// <summary>
-    /// Smooth snake motion: each step glides across the whole beat instead of snapping over at the
-    /// start of it. Only the drawing changes; the rules still move the snake on the beat.
+    /// Smooth motion: the snake and guards are drawn partway along the move they are making, tick by
+    /// tick, and glide between ticks. Snap draws them in the cell the rules have them in.
     /// </summary>
-    private bool _smooth;
-    private string SnakeGlide => _smooth
-        ? FormattableString.Invariant($"; transition-duration: {_tickMs * _config.TicksPerMove}ms")
-        : "";
+    private bool _smooth = true;
+    private string Glide => _smooth ? FormattableString.Invariant($"; transition-duration: {_tickMs}ms") : "";
+    private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
+    private static string Translate(Cell from, Cell to, double t) =>
+        FormattableString.Invariant($"transform: translate({from.X + (to.X - from.X) * t:0.###}px, {from.Y + (to.Y - from.Y) * t:0.###}px)");
     private PeriodicTimer? _clock;
     private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
-    /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
-    private TimeSpan HoldInterval => TickTime * _config.TicksPerMove;
-    /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
-    private static readonly TimeSpan MinMoveGap = TimeSpan.FromMilliseconds(140);
     /// <summary>Keycard and door colours, by colour number.</summary>
     private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
@@ -228,11 +228,6 @@
     private string _poolDraft = "";
     private string? _poolError;
 
-    private const int MaxQueuedInputs = 3;
-    private readonly List<Hold> _inputs = new();
-    private bool _pumping;
-    private Hold? _hold;
-    private DateTime _lastMove;
     private string? _heldKey;
     private Dir _swipeDir;
     private bool _swipeActive;
@@ -295,7 +290,7 @@
         }
         catch { /* storage unavailable: keep the default */ }
 
-        try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) == "1"; }
+        try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) != "0"; }
         catch { /* storage unavailable: keep the default */ }
 
         StartLevel();
@@ -369,20 +364,14 @@
     }
 
     /// <summary>
-    /// Whether moves wait for the beat. They do whenever the guards are on the clock, so the snake and
-    /// the guards always move in the same frame. Only step movement against turn-based guards moves at once.
-    /// </summary>
-    private bool OnBeat => _autoRun || !_config.TurnBased;
-
-    /// <summary>
     /// Real-time movement: one input sets the snake going, and it keeps going until it runs head-first
-    /// into something. It steps on the same clock as the guards, once every <see cref="GameConfig.TicksPerMove"/> ticks.
+    /// into something. Step movement: it moves one cell per input, or keeps moving while one is held.
     /// </summary>
     private bool _autoRun = true;
-    /// <summary>Directions asked for since the last beat, applied one per beat.</summary>
+    /// <summary>Directions asked for, applied one per move as each move ends.</summary>
     private readonly Queue<Dir> _turns = new();
     private const int MaxQueuedTurns = 2;
-    /// <summary>The direction held down right now, tried at every beat so a held turn takes the next opening.</summary>
+    /// <summary>The direction held down right now, tried at the end of every move so a held turn takes the next opening.</summary>
     private Dir? _heldDir;
     /// <summary>Whether the snake is moving on its own. It stops when it runs head-first into something.</summary>
     private bool _running;
@@ -392,14 +381,10 @@
         _autoRun = !_autoRun;
     }
 
-    private int _tick;
-
     /// <summary>
-    /// The one clock, ticking every tick; every <see cref="GameConfig.TicksPerMove"/> ticks is a beat.
-    /// Each beat the snake takes its step (if it has one) and the guards and grates take their ticks,
-    /// all in the same update, and the screen redraws once with everything in its new place.
-    /// Sightlines and grates are judged on that new state. Between beats nothing moves; only the
-    /// snake's head turns at once to show where an input will take it (<see cref="LookDir"/>).
+    /// The one clock. Every tick the whole game takes one tick in one update: a standing snake given a
+    /// way to go starts moving straight away, a moving one carries on, and the guards and grates take
+    /// their tick. The screen redraws once with everything in its new place.
     /// </summary>
     private async Task RunClock()
     {
@@ -408,14 +393,11 @@
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                bool beat = ++_tick % _config.TicksPerMove == 0;
                 if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
-                if (!OnBeat) continue;
-                if (!beat) continue;
-                var dir = PickStep(game);
-                if (!_config.TurnBased) game.Advance(dir);
-                else if (dir is { } d) game.TryMove(d);
-                else continue;
+                var dir = game.IsMoving ? null : PickStep(game);
+                // Turn-based guards: nothing happens while the snake stands still.
+                if (_config.TurnBased && !game.IsMoving && dir is null) continue;
+                game.Tick(dir);
                 StateHasChanged();
             }
         }
@@ -423,17 +405,12 @@
     }
 
     /// <summary>
-    /// The snake's step for this beat, if any. A turn that is blocked is ignored and a running snake
-    /// carries straight on, so pressing into a wall you are sliding along does nothing. Running
-    /// head-first into something stops it. In step movement it only moves when asked.
-    /// </summary>
-    /// <summary>
-    /// Where the snake's head points: the step it will take on the next beat, so an input shows at
-    /// once even though the snake only moves on the beat. Falls back to the way it last moved.
+    /// Where the snake's head points: the move it will make next, so an input shows at once even
+    /// though the snake turns only when its current move ends. Falls back to the way it is going.
     /// </summary>
     private Dir LookDir(Game game)
     {
-        if (game.Status == GameStatus.Playing && OnBeat)
+        if (game.Status == GameStatus.Playing)
         {
             foreach (var d in _turns) if (game.CanMove(d)) return d;
             if (_heldDir is { } held && game.CanMove(held)) return held;
@@ -441,6 +418,11 @@
         return game.Heading;
     }
 
+    /// <summary>
+    /// The snake's next move, if any. A turn that is blocked is ignored and a running snake carries
+    /// straight on, so pressing into a wall you are sliding along does nothing. Running head-first
+    /// into something stops it. In step movement it only moves when asked.
+    /// </summary>
     private Dir? PickStep(Game game)
     {
         Dir? pick = null;
@@ -467,96 +449,24 @@
 
     // ---- Input ----
 
-    /// <summary>One press of a direction: a single step, repeated while it stays held.</summary>
-    private sealed class Hold
-    {
-        public Dir Dir;
-        public bool Released;
-        /// <summary>Cancelled to cut the repeat delay short when the input is released or superseded.</summary>
-        public readonly CancellationTokenSource Wake = new();
-    }
-
     /// <summary>
-    /// The one place moves come from. Inputs queue up and are applied one at a time, each a single
-    /// cardinal step, with a short gap so a step always finishes before the next starts. Only the
-    /// newest input repeats, every quarter second while held. Two directions are never applied
-    /// together, so a diagonal always takes two inputs and shows as two steps.
+    /// A direction was pressed. It joins the queue of turns, applied one per move, and stays held
+    /// until released, so a held turn takes the next opening.
     /// </summary>
     private void StartHold(Dir dir)
     {
-        if (OnBeat)
-        {
-            // The snake cannot reverse, so that input could never apply.
-            if (_game is { HasMoved: true } g && dir == g.Heading.Opposite()) return;
-            if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
-            _heldDir = dir;
-            return;
-        }
-        foreach (var earlier in _inputs) Release(earlier);
-        if (_inputs.Count >= MaxQueuedInputs) _inputs.RemoveAt(1);
-        _hold = new Hold { Dir = dir };
-        _inputs.Add(_hold);
-        if (!_pumping) _ = Pump();
+        // The snake cannot reverse, so that input could never apply.
+        if (_game is { } g && (g.HasMoved || g.IsMoving) && dir == g.Heading.Opposite()) return;
+        if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
+        _heldDir = dir;
     }
 
-    private async Task Pump()
-    {
-        _pumping = true;
-        try
-        {
-            while (_inputs.Count > 0)
-            {
-                var input = _inputs[0];
-                var wait = MinMoveGap - (DateTime.UtcNow - _lastMove);
-                if (wait > TimeSpan.Zero) await Task.Delay(wait);
-
-                while (_inputs.Contains(input))
-                {
-                    if (Paused || _game is not { Status: GameStatus.Playing } game)
-                    {
-                        _inputs.Clear();
-                        break;
-                    }
-                    bool moved = game.TryMove(input.Dir);
-                    if (moved) _lastMove = DateTime.UtcNow;
-                    StateHasChanged();
-                    if (input.Released) break;
-                    try { await Task.Delay(HoldInterval, input.Wake.Token); }
-                    catch (OperationCanceledException) { }
-                    if (input.Released) break;
-                }
-                _inputs.Remove(input);
-            }
-        }
-        finally
-        {
-            _pumping = false;
-        }
-    }
-
-    private static void Release(Hold hold)
-    {
-        hold.Released = true;
-        hold.Wake.Cancel();
-    }
-
-    /// <summary>The key or finger was lifted: the step already asked for still happens, repeats stop.</summary>
-    private void StopHold()
-    {
-        if (OnBeat)
-        {
-            _heldDir = null;
-            return;
-        }
-        if (_hold is not null) Release(_hold);
-    }
+    /// <summary>The key or finger was lifted: the move already asked for still happens, repeats stop.</summary>
+    private void StopHold() => _heldDir = null;
 
     /// <summary>Drops every pending or repeating move outright.</summary>
     private void CancelHold()
     {
-        foreach (var input in _inputs) Release(input);
-        _inputs.Clear();
-        _hold = null;
         _turns.Clear();
         _heldDir = null;
         _running = false;
