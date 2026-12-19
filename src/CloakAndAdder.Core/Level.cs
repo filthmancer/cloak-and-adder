@@ -21,7 +21,15 @@ public sealed class Level
     public Cell Spawn { get; set; }
     public List<PlacedRoom> Rooms { get; } = new();
     public List<GuardSpawn> Guards { get; } = new();
-    public HashSet<Cell> Pickups { get; } = new();
+    /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
+    public const int KeyColors = 4;
+
+    /// <summary>Every place a room offers for a keycard. Only some get one.</summary>
+    public List<Cell> KeycardSpots { get; } = new();
+    /// <summary>Keycards in this level, by cell, with their colour.</summary>
+    public Dictionary<Cell, int> Keycards { get; } = new();
+    /// <summary>Locked doors, by cell, with the colour of the keycard that opens them.</summary>
+    public Dictionary<Cell, int> LockedDoors { get; } = new();
 
     public Level(int width, int height)
     {
@@ -39,6 +47,24 @@ public sealed class Level
     }
 
     public bool IsWalkable(Cell c) => this[c] is Tile.Floor or Tile.Exit;
+
+    /// <summary>Every cell that can be walked to from <paramref name="from"/> without entering a blocked cell.</summary>
+    public HashSet<Cell> Reachable(Cell from, Func<Cell, bool> blocked)
+    {
+        var seen = new HashSet<Cell> { from };
+        var queue = new Queue<Cell>();
+        queue.Enqueue(from);
+        while (queue.Count > 0)
+        {
+            var c = queue.Dequeue();
+            foreach (var d in DirExtensions.All)
+            {
+                var n = c.Step(d);
+                if (IsWalkable(n) && !blocked(n) && seen.Add(n)) queue.Enqueue(n);
+            }
+        }
+        return seen;
+    }
 
     /// <summary>Shortest walkable path between two cells, including both ends. Null if unreachable.</summary>
     public List<Cell>? FindPath(Cell from, Cell to)

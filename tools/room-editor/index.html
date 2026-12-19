@@ -76,7 +76,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .t-door-off { fill: #56616c; stroke: #8b97a3; stroke-width: .04; stroke-dasharray: .1 .1; }
 .t-exit { fill: var(--exit); }
 .m-spawn { fill: var(--snake); }
-.m-key { fill: var(--keycard); }
+.m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
 .vision { fill: rgba(229, 72, 77, .28); pointer-events: none; }
 .route { fill: none; stroke: var(--guard); stroke-width: .06; stroke-dasharray: .14 .16; opacity: .7; pointer-events: none; }
 .route.sel { stroke: #fff; opacity: .9; }
@@ -211,7 +211,7 @@ const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
   { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
-  { id: "k", label: "Keycard", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="var(--keycard)" transform="rotate(45 .5 .5)"/>' },
+  { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "P", label: "Guard path", icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
@@ -366,7 +366,7 @@ function validate(room, pool) {
     const need = [];
     if (room.type === "start") spawns.forEach(c => need.push(["The spawn", c]));
     if (room.type === "exit") exits.forEach(c => need.push(["The exit", c]));
-    findAll(room, "k").forEach(c => need.push(["A keycard", c]));
+    findAll(room, "k").forEach(c => need.push(["A keycard spot", c]));
     for (const [what, c] of need) if (!bfs(room, origin, c, isDoor)) errs.push(`${what} at ${c[0]},${c[1]} cannot be reached from the doors.`);
   }
   room.guards.forEach((g, i) => {
@@ -398,7 +398,7 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false };
 let pool = [], poolLoaded = false;
 const preview = { tick: 0 };
-const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard" };
+const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot" };
 
 function touch() { state.dirty = true; preview.tick = 0; render(); }
 const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guards[state.sel.i] : null;
@@ -551,7 +551,7 @@ function renderBoard() {
     if (side) svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: side }));
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .24, class: "m-spawn" }));
-    if (ch === "k") svg.append(sv("rect", { x: x + .3, y: y + .3, width: .4, height: .4, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
+    if (ch === "k") svg.append(sv("rect", { x: x + .32, y: y + .32, width: .36, height: .36, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
     if (ch === "S" || ch === "X") svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: ch }));
   }
   const live = [];

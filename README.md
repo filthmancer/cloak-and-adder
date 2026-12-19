@@ -10,7 +10,8 @@ see your **head**, never your tail. Reach the exit of each level without being s
 - A guard that walks into your tail is stunned for 5 turns and sees nothing meanwhile.
 - Move your head into a guard from its side or back to eat it and grow a tail segment. Head-on,
   you are caught.
-- Keycards are optional pickups.
+- Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
+  that colour opens them. A keycard is always reachable before its door.
 - Levels are generated from a pool of 11x11 rooms, rotated and joined by doors.
 
 ## Run it
@@ -48,7 +49,7 @@ the middle of each side.
 | `.` | Floor |
 | `S` | Snake spawn (start rooms) |
 | `X` | Level exit (exit rooms) |
-| `k` | Keycard |
+| `k` | Keycard spot: a place a keycard may appear |
 
 ```json
 {
@@ -66,6 +67,11 @@ the middle of each side.
   steps or, with `loop`, walks back to the first node. A single node is a standing guard that
   looks along `facing` and turns if `spin` is `1` or `-1`.
 - `guards[].speed`: turns the guard takes to walk one cell. Defaults to 2.
+
+Each level locks a few doors between rooms on the main route (one on level 1, up to four later)
+and puts each door's keycard on a keycard spot the snake can reach while that door is still shut.
+Spots that are not needed stay empty, and a door with no free spot before it is left unlocked, so
+rooms with spots are what make locked doors possible.
 
 ### Adding rooms
 

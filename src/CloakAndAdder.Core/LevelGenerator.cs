@@ -2,11 +2,13 @@ namespace CloakAndAdder.Core;
 
 /// <summary>
 /// Builds a level from the room pool: a winding main path from a start room to an exit room,
-/// plus a few dead-end side rooms. Rooms may be rotated to fit the doors a slot needs.
+/// plus a few dead-end side rooms. Rooms may be rotated to fit the doors a slot needs. Some doors
+/// along the main path are locked, each with a keycard of its colour placed where the snake can
+/// reach it first.
 /// </summary>
 public static class LevelGenerator
 {
-    public static Level Generate(RoomPool pool, int seed, int mainPathRooms)
+    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int maxLockedDoors = 2)
     {
         var rng = new Random(seed);
         mainPathRooms = Math.Max(2, mainPathRooms);
@@ -39,12 +41,14 @@ public static class LevelGenerator
         var level = new Level((maxX - minX + 1) * n, (maxY - minY + 1) * n) { Seed = seed };
 
         var used = new HashSet<string>();
+        var origins = new Dictionary<Cell, Cell>();
         var pendingGuards = new List<(GuardDef def, Cell origin)>();
         foreach (var slot in doors.Keys.OrderBy(c => c.Y).ThenBy(c => c.X))
         {
             var room = PickRoom(pool, rng, types[slot], doors[slot], used);
             used.Add(room.Id);
             var origin = new Cell((slot.X - minX) * n, (slot.Y - minY) * n);
+            origins[slot] = origin;
             Stamp(level, room, origin, doors[slot]);
             pendingGuards.AddRange(room.Guards.Select(g => (g, origin)));
         }
@@ -55,6 +59,9 @@ public static class LevelGenerator
             var spawn = BuildRoute(level, def, origin);
             if (spawn != null) level.Guards.Add(spawn);
         }
+
+        // 4. Lock some doors on the way to the exit and hide their keycards.
+        PlaceLocks(level, rng, path, origins, Math.Min(maxLockedDoors, Level.KeyColors));
         return level;
     }
 
@@ -121,9 +128,35 @@ public static class LevelGenerator
                     _ => Tile.Floor,
                 };
                 if (ch == 'S' && room.Type == RoomType.Start) level.Spawn = world;
-                if (ch == 'k') level.Pickups.Add(world);
+                if (ch == 'k') level.KeycardSpots.Add(world);
             }
         level.Rooms.Add(new PlacedRoom(room, origin));
+    }
+
+    /// <summary>
+    /// Locks doors between consecutive main-path rooms. Working from the start towards the exit,
+    /// each door's keycard goes on a keycard spot the snake can reach with that door still shut,
+    /// so a key is always obtainable before its door. A door with no free spot stays unlocked.
+    /// </summary>
+    private static void PlaceLocks(Level level, Random rng, List<Cell> path, Dictionary<Cell, Cell> origins, int maxLocks)
+    {
+        var connections = Enumerable.Range(0, path.Count - 1).OrderBy(_ => rng.Next()).Take(maxLocks).OrderBy(i => i);
+        var earlier = new HashSet<Cell>();
+        foreach (int i in connections)
+        {
+            var door = origins[path[i]] + RoomDef.DoorCell(DirExtensions.Between(path[i], path[i + 1]));
+            // Doors nearer the start are open by now: their keys are inside what was reachable then.
+            var reach = level.Reachable(level.Spawn, c => c == door);
+            var spots = level.KeycardSpots.Where(s => reach.Contains(s) && !level.Keycards.ContainsKey(s)).ToList();
+            if (spots.Count == 0) continue;
+            // Prefer a spot past the previous locked door, so keys are spread along the route.
+            var fresh = spots.Where(s => !earlier.Contains(s)).ToList();
+            if (fresh.Count > 0) spots = fresh;
+            int color = level.LockedDoors.Count;
+            level.LockedDoors[door] = color;
+            level.Keycards[spots[rng.Next(spots.Count)]] = color;
+            earlier = reach;
+        }
     }
 
     private static GuardSpawn? BuildRoute(Level level, GuardDef def, Cell origin)

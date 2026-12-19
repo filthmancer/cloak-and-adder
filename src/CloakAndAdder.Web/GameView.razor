@@ -29,9 +29,15 @@
                 {
                     <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="vision" />
                 }
-                @foreach (var cell in game.Pickups)
+                @foreach (var (cell, color) in game.LockedDoors)
                 {
-                    <rect x="@(cell.X).3" y="@(cell.Y).3" width=".4" height=".4" class="keycard"
+                    <rect x="@cell.X" y="@cell.Y" width="1" height="1" fill="@KeyColors[color]" />
+                    <rect x="@(cell.X).34" y="@(cell.Y).44" width=".32" height=".28" class="lock-body" />
+                    <path d="M@(cell.X).4 @(cell.Y).44v-.08a.1 .1 0 0 1 .2 0v.08" class="lock-shackle" />
+                }
+                @foreach (var (cell, color) in game.Keycards)
+                {
+                    <rect x="@(cell.X).3" y="@(cell.Y).3" width=".4" height=".4" class="keycard" fill="@KeyColors[color]"
                           transform="rotate(45 @(cell.X).5 @(cell.Y).5)" />
                 }
 
@@ -71,7 +77,18 @@
         </svg>
 
         <div class="hud">
-            <span class="hud-stats">Level @_levelNumber · Moves @game.Moves · Keycards @game.Keycards · Eaten @game.GuardsEaten</span>
+            <span class="hud-stats">
+                Level @_levelNumber · Moves @game.Moves · Eaten @game.GuardsEaten
+                @if (game.Level.LockedDoors.Count > 0)
+                {
+                    <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
+                        @foreach (int color in game.Level.LockedDoors.Values)
+                        {
+                            <span class="key @(game.KeysHeld.Contains(color) ? "held" : "")" style="--key: @KeyColors[color]"></span>
+                        }
+                    </span>
+                }
+            </span>
             <span class="hud-buttons">
                 <button @onclick="Restart">Restart</button>
                 <button @onclick="ToggleMode">@(_config.TurnBased ? "Turn-based" : "Real-time")</button>
@@ -90,7 +107,7 @@
         }
         else if (_levelNumber == 1 && game.Moves == 0 && !_roomsOpen)
         {
-            <p class="hint">Swipe or use the arrow keys, and hold to keep moving. Guards only see your head. Bite them from the side or behind.</p>
+            <p class="hint">Swipe or use the arrow keys, and hold to keep moving. Guards only see your head. Coloured doors need the keycard of the same colour.</p>
         }
     }
 
@@ -119,7 +136,13 @@
 @code {
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const double SwipeThreshold = 24;
+    /// <summary>Distance a held swipe must travel sideways before it counts as a turn.</summary>
+    private const double TurnThreshold = 40;
     private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(250);
+    /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
+    private static readonly TimeSpan MinMoveGap = TimeSpan.FromMilliseconds(140);
+    /// <summary>Keycard and door colours, by colour number.</summary>
+    private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
     private readonly GameConfig _config = new();
     private readonly int _runSeed = Random.Shared.Next();
@@ -138,7 +161,11 @@
     private string _poolDraft = "";
     private string? _poolError;
 
-    private CancellationTokenSource? _hold;
+    private const int MaxQueuedInputs = 3;
+    private readonly List<Hold> _inputs = new();
+    private bool _pumping;
+    private Hold? _hold;
+    private DateTime _lastMove;
     private string? _heldKey;
     private Dir _swipeDir;
     private bool _swipeActive;
@@ -195,13 +222,14 @@
     {
         // Same seed per level number, so a retry replays the same layout.
         int rooms = Math.Min(2 + _levelNumber, 8);
-        _level = LevelGenerator.Generate(_pool!, unchecked(_runSeed + _levelNumber * 7919), rooms);
+        int locks = Math.Min(1 + _levelNumber / 2, Level.KeyColors);
+        _level = LevelGenerator.Generate(_pool!, unchecked(_runSeed + _levelNumber * 7919), rooms, locks);
         _game = new Game(_level, _config);
     }
 
     private void Restart()
     {
-        StopHold();
+        CancelHold();
         if (_level is not null) _game = new Game(_level, _config);
     }
 
@@ -247,33 +275,81 @@
 
     // ---- Input ----
 
-    /// <summary>Moves once now, then again every quarter second for as long as the input is held.</summary>
+    /// <summary>One press of a direction: a single step, repeated while it stays held.</summary>
+    private sealed class Hold
+    {
+        public Dir Dir;
+        public bool Released;
+        /// <summary>Cancelled to cut the repeat delay short when the input is released or superseded.</summary>
+        public readonly CancellationTokenSource Wake = new();
+    }
+
+    /// <summary>
+    /// The one place moves come from. Inputs queue up and are applied one at a time, each a single
+    /// cardinal step, with a short gap so a step always finishes before the next starts. Only the
+    /// newest input repeats, every quarter second while held. Two directions are never applied
+    /// together, so a diagonal always takes two inputs and shows as two steps.
+    /// </summary>
     private void StartHold(Dir dir)
     {
-        StopHold();
-        if (_game is null || !_game.TryMove(dir) || _game.Status != GameStatus.Playing) return;
-        var hold = _hold = new CancellationTokenSource();
-        _ = Repeat();
+        foreach (var earlier in _inputs) Release(earlier);
+        if (_inputs.Count >= MaxQueuedInputs) _inputs.RemoveAt(1);
+        _hold = new Hold { Dir = dir };
+        _inputs.Add(_hold);
+        if (!_pumping) _ = Pump();
+    }
 
-        async Task Repeat()
+    private async Task Pump()
+    {
+        _pumping = true;
+        try
         {
-            try
+            while (_inputs.Count > 0)
             {
-                while (true)
+                var input = _inputs[0];
+                var wait = MinMoveGap - (DateTime.UtcNow - _lastMove);
+                if (wait > TimeSpan.Zero) await Task.Delay(wait);
+
+                while (_inputs.Contains(input))
                 {
-                    await Task.Delay(HoldInterval, hold.Token);
-                    if (_roomsOpen || _game is not { Status: GameStatus.Playing }) break;
-                    _game.TryMove(dir);
+                    if (_roomsOpen || _game is not { Status: GameStatus.Playing } game)
+                    {
+                        _inputs.Clear();
+                        break;
+                    }
+                    if (game.TryMove(input.Dir)) _lastMove = DateTime.UtcNow;
                     StateHasChanged();
+                    if (input.Released) break;
+                    try { await Task.Delay(HoldInterval, input.Wake.Token); }
+                    catch (OperationCanceledException) { }
+                    if (input.Released) break;
                 }
+                _inputs.Remove(input);
             }
-            catch (OperationCanceledException) { }
+        }
+        finally
+        {
+            _pumping = false;
         }
     }
 
+    private static void Release(Hold hold)
+    {
+        hold.Released = true;
+        hold.Wake.Cancel();
+    }
+
+    /// <summary>The key or finger was lifted: the step already asked for still happens, repeats stop.</summary>
     private void StopHold()
     {
-        _hold?.Cancel();
+        if (_hold is not null) Release(_hold);
+    }
+
+    /// <summary>Drops every pending or repeating move outright.</summary>
+    private void CancelHold()
+    {
+        foreach (var input in _inputs) Release(input);
+        _inputs.Clear();
         _hold = null;
     }
 
@@ -333,22 +409,27 @@
         // A swipe moves as soon as the finger has travelled far enough, and keeps moving while the
         // finger stays down. Dragging on in another direction turns.
         double dx = e.ClientX - _startX, dy = e.ClientY - _startY;
-        if (!_pointerDown || Math.Max(Math.Abs(dx), Math.Abs(dy)) < SwipeThreshold)
-        {
-            _skipRender = true;
-            return;
-        }
-        _startX = e.ClientX;
-        _startY = e.ClientY;
-        var dir = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? Dir.E : Dir.W) : (dy > 0 ? Dir.S : Dir.N);
-        // A long swipe keeps crossing the threshold. Only a change of direction counts as new input.
+        double ax = Math.Abs(dx), ay = Math.Abs(dy), major = Math.Max(ax, ay), minor = Math.Min(ax, ay);
+        _skipRender = true;
+        if (!_pointerDown || major < SwipeThreshold) return;
+
+        var dir = ax > ay ? (dx > 0 ? Dir.E : Dir.W) : (dy > 0 ? Dir.S : Dir.N);
         if (_swipeActive && dir == _swipeDir)
         {
-            _skipRender = true;
+            // Still heading the same way: follow the finger so a later turn is measured from here.
+            _startX = e.ClientX;
+            _startY = e.ClientY;
             return;
         }
+        // A drag has to be clearly along one axis, and a turn mid-swipe has to be deliberate.
+        // A finger drifting off-axis while held is not a second direction.
+        if (major < minor * 2 || (_swipeActive && major < TurnThreshold)) return;
+
+        _startX = e.ClientX;
+        _startY = e.ClientY;
         _swipeActive = true;
         _swipeDir = dir;
+        _skipRender = false;
         StartHold(dir);
     }
 
@@ -403,7 +484,7 @@
 
     public void Dispose()
     {
-        StopHold();
+        CancelHold();
         _cts.Cancel();
         _cts.Dispose();
     }

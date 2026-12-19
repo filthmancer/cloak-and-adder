@@ -48,7 +48,9 @@ html, body {
 .exit-mark { fill: none; stroke: #fff; stroke-width: .08; }
 .vision { fill: var(--vision); }
 .route { fill: none; stroke: var(--guard); stroke-width: .05; stroke-dasharray: .12 .2; opacity: .45; }
-.keycard { fill: var(--keycard); }
+.keycard { stroke: #0d1014; stroke-width: .04; }
+.lock-body { fill: #0d1014; }
+.lock-shackle { fill: none; stroke: #0d1014; stroke-width: .07; }
 .snake-head { fill: var(--snake); }
 .snake-body { fill: var(--snake-body); }
 .snake-eye { fill: #0d1014; }
@@ -71,6 +73,10 @@ html, body {
     font-size: 14px;
     font-variant-numeric: tabular-nums;
 }
+
+.keys { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: -1px; }
+.key { width: 11px; height: 11px; border: 2px solid var(--key); border-radius: 2px; transform: rotate(45deg); }
+.key.held { background: var(--key); }
 
 .hud-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 

@@ -46,7 +46,7 @@ public sealed class Guard
 /// Rules: the snake moves one cell per input, never backwards and never onto its own body.
 /// Guards only detect the head. A guard that walks into the tail is stunned. Moving the head into a
 /// guard from its side or back eats it and grows the snake; from the front, the snake is caught.
-/// Reaching the exit tile wins the level.
+/// Picking up a keycard opens the locked doors of its colour. Reaching the exit tile wins the level.
 /// </summary>
 public sealed class Game
 {
@@ -62,10 +62,14 @@ public sealed class Game
     public bool HasMoved { get; private set; }
     public int Length { get; private set; }
     public int Moves { get; private set; }
-    public int Keycards { get; private set; }
+    /// <summary>Colours of the keycards collected so far.</summary>
+    public HashSet<int> KeysHeld { get; } = new();
     public int GuardsEaten { get; private set; }
     public List<Guard> Guards { get; }
-    public HashSet<Cell> Pickups { get; }
+    /// <summary>Keycards still lying in the level, with their colour.</summary>
+    public Dictionary<Cell, int> Keycards { get; }
+    /// <summary>Doors that are still locked, with the colour of keycard that opens them.</summary>
+    public Dictionary<Cell, int> LockedDoors { get; }
     /// <summary>Every cell a guard can currently see.</summary>
     public IReadOnlySet<Cell> Vision => _vision;
     /// <summary>The guard that spotted the snake, once caught.</summary>
@@ -78,17 +82,21 @@ public sealed class Game
         Length = Config.SnakeLength;
         _snake.Add(level.Spawn);
         Guards = level.Guards.Select(g => new Guard(g)).ToList();
-        Pickups = new HashSet<Cell>(level.Pickups);
+        Keycards = new Dictionary<Cell, int>(level.Keycards);
+        LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
         UpdateVision();
         CheckDetection();
     }
+
+    /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
+    public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c);
 
     public bool CanMove(Dir dir)
     {
         if (Status != GameStatus.Playing) return false;
         if (HasMoved && dir == Heading.Opposite()) return false;
         var target = Head.Step(dir);
-        if (!Level.IsWalkable(target)) return false;
+        if (!IsOpen(target)) return false;
         // The tail tip moves out of the way this turn unless the snake is still growing.
         int solid = _snake.Count < Length ? _snake.Count : _snake.Count - 1;
         for (int i = 0; i < solid; i++)
@@ -118,7 +126,14 @@ public sealed class Game
         HasMoved = true;
         Moves++;
 
-        if (Pickups.Remove(Head)) Keycards++;
+        if (Keycards.Remove(Head, out int color))
+        {
+            // A keycard opens every door of its colour straight away.
+            KeysHeld.Add(color);
+            foreach (var door in LockedDoors.Where(d => d.Value == color).Select(d => d.Key).ToList())
+                LockedDoors.Remove(door);
+            UpdateVision();
+        }
 
         if (CheckDetection()) return true;
         if (Level[Head] == Tile.Exit)
@@ -180,7 +195,7 @@ public sealed class Game
             {
                 // Sideways axis is the facing direction rotated a quarter turn.
                 var c = new Cell(g.Position.X + fx * forward - fy * side, g.Position.Y + fy * forward + fx * side);
-                if (Level.IsWalkable(c) && HasLineOfSight(g.Position, c)) yield return c;
+                if (IsOpen(c) && HasLineOfSight(g.Position, c)) yield return c;
             }
     }
 
@@ -194,7 +209,7 @@ public sealed class Game
             int e2 = 2 * err;
             if (e2 > -dy) { err -= dy; x += sx; }
             if (e2 < dx) { err += dx; y += sy; }
-            if (!Level.IsWalkable(new Cell(x, y))) return false;
+            if (!IsOpen(new Cell(x, y))) return false;
         }
         return true;
     }
