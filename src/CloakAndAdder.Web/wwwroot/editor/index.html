@@ -192,7 +192,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
           <div class="row">
             <button id="copy-pool" type="button">Copy pool as rooms.json</button>
             <button id="download-pool" type="button" hidden>Download rooms.json</button>
+            <button class="primary" id="push-live" type="button" hidden>Push to live</button>
           </div>
+          <p class="muted" id="push-status" role="status" hidden></p>
           <p class="muted ship-note">To ship the pool, replace <code>src/CloakAndAdder.Web/wwwroot/rooms.json</code> in the repo with this file. To try it straight away, paste it into the game's Rooms panel.</p>
           <label>Add rooms from JSON (a rooms.json file or a single room)
             <textarea id="import-json" spellcheck="false" placeholder='{ "rooms": [ ... ] }'></textarea>
@@ -914,6 +916,31 @@ async function connect() {
         .then(() => toast("Saved rooms.json."), e => { if (e && e.code !== "declined") toast("The download did not go through. Use Copy instead.", true); }));
     }
   } catch { }
+  connectPush();
+}
+// Push to live: fires a Claude Code task that copies this pool into rooms.json in the repo.
+const PUSH_SERVER = "Claude Code Remote", PUSH_TOOL = "fire_trigger", PUSH_TASK = "trig_01JNVGVaxAqXc3b8MPSWR6H3";
+async function connectPush() {
+  let mcp = null;
+  try { mcp = window.claude && window.claude.use ? await window.claude.use("mcp") : null; } catch { }
+  if (!mcp) return;
+  const button = $("push-live"), status = $("push-status");
+  const say = (msg, isErr) => { status.hidden = false; status.textContent = msg; status.style.color = isErr ? "#ff9ea1" : ""; };
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    if (!pool.some(r => r.type === "start") || !pool.some(r => r.type === "exit")) return say("The pool needs at least one start room and one exit room before it can go live.", true);
+    if (state.dirty) say("Note: the room you are editing has unsaved changes, which are not in the pool.");
+    button.disabled = true;
+    try {
+      await mcp.callTool(PUSH_SERVER, PUSH_TOOL, { trigger_id: PUSH_TASK });
+      say(`Sent ${pool.length} rooms at ${new Date().toLocaleTimeString()}. Claude checks the pool and pushes it; the live game picks it up a few minutes after that.`);
+    } catch (e) {
+      const code = e && e.code;
+      say(code === "consent_declined" || code === "declined" || code === "cancelled" ? "Not sent."
+        : code === "tool_error" ? "The push task refused: " + (e.message || "unknown error")
+        : "Push to live is not available here (" + (code || (e && e.message) || "unknown") + "). Copy rooms.json and ask Claude to sync it.", true);
+    } finally { button.disabled = false; }
+  });
 }
 
 // ---------- Boot: keep the room being edited across page updates ----------
