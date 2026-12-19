@@ -6,7 +6,7 @@ public enum Tile : byte { Void, Wall, Floor, Exit }
 /// A guard placed in a level. <see cref="Route"/> is a closed cycle of adjacent cells and
 /// <see cref="Waits"/> the turns to stand at each of them before moving on.
 /// </summary>
-public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, Dir Facing, int Spin, int Speed);
+public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, Dir Facing, int Spin, int Speed, int Sight);
 
 public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 

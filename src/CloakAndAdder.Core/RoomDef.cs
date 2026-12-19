@@ -6,11 +6,15 @@ public enum RoomType { Normal, Start, Exit }
 
 /// <summary>
 /// A guard in a room template. <see cref="Waits"/> has one entry per waypoint: the turns the guard
-/// stands there before moving on. <see cref="Speed"/> is the turns it takes to walk one cell.
+/// stands there before moving on. <see cref="Speed"/> is the ticks it takes to walk one cell.
+/// A waypoint with no wait given waits as long as one step, so guards pause at every node.
+/// <see cref="Sight"/> is how many cells ahead the guard sees.
 /// </summary>
-public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, bool Loop, Dir Facing, int Spin, int Speed)
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, bool Loop, Dir Facing, int Spin, int Speed, int Sight)
 {
     public const int DefaultSpeed = 8;
+    public const int DefaultSight = 4;
+    public const int MaxSight = 10;
 }
 
 /// <summary>
@@ -182,6 +186,11 @@ public sealed class RoomDef
         {
             foreach (var g in guardsEl.EnumerateArray())
             {
+                // Speed first: a waypoint without its own wait pauses for one step.
+                int speed = g.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number
+                    ? Math.Clamp(sp.GetInt32() * scale, 1, MaxTicks) : GuardDef.DefaultSpeed;
+                int sight = g.TryGetProperty("sight", out var si) && si.ValueKind == JsonValueKind.Number
+                    ? Math.Clamp(si.GetInt32(), 1, GuardDef.MaxSight) : GuardDef.DefaultSight;
                 var path = new List<Cell>();
                 var waits = new List<int>();
                 if (g.TryGetProperty("path", out var pathEl) && pathEl.ValueKind == JsonValueKind.Array)
@@ -192,15 +201,13 @@ public sealed class RoomDef
                             throw Bad($"guard waypoint [{c.X},{c.Y}] is not on a floor tile inside the room.");
                         path.Add(c);
                         // Optional third number: ticks to wait at this waypoint.
-                        waits.Add(p.GetArrayLength() > 2 ? Math.Clamp(p[2].GetInt32() * scale, 0, MaxTicks) : 0);
+                        waits.Add(p.GetArrayLength() > 2 ? Math.Clamp(p[2].GetInt32() * scale, 0, MaxTicks) : speed);
                     }
                 if (path.Count == 0) throw Bad("a guard has an empty path.");
                 bool loop = g.TryGetProperty("loop", out var l) && l.ValueKind == JsonValueKind.True;
                 var facing = DirExtensions.Parse((Str(g, "facing") ?? "S")[0]) ?? Dir.S;
                 int spin = g.TryGetProperty("spin", out var s) && s.ValueKind == JsonValueKind.Number ? Math.Sign(s.GetInt32()) : 0;
-                int speed = g.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number
-                    ? Math.Clamp(sp.GetInt32() * scale, 1, MaxTicks) : GuardDef.DefaultSpeed;
-                guards.Add(new GuardDef(path, waits, loop, facing, spin, speed));
+                guards.Add(new GuardDef(path, waits, loop, facing, spin, speed, sight));
             }
         }
 

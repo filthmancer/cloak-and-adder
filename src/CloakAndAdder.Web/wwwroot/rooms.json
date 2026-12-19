@@ -2,7 +2,7 @@
   "version": 1,
   "rooms": [
     {
-      "id": "drop-point", "v": 2, "name": "Drop point", "type": "start", "doors": "NESW",
+      "id": "drop-point", "v": 2, "type": "start", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -25,7 +25,7 @@
       "guards": []
     },
     {
-      "id": "vent", "v": 2, "name": "Vent", "type": "start", "doors": "S",
+      "id": "vent", "v": 2, "type": "start", "doors": "S",
       "tiles": [
         "###########",
         "#.........#",
@@ -48,7 +48,7 @@
       "guards": []
     },
     {
-      "id": "checkpoint", "v": 2, "name": "Checkpoint", "type": "normal", "doors": "NESW",
+      "id": "checkpoint", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -69,10 +69,10 @@
         "###########"
       ],
       "grates": [{"at":[5,7],"on":8,"off":12,"delay":0}, {"at":[5,9],"on":8,"off":12,"delay":0}],
-      "guards": [{"path":[[4,4],[4,12,4]],"loop":false,"facing":"S","spin":0,"speed":8}, {"path":[[6,12],[6,4,4]],"loop":false,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[4,4,8],[4,12,8]],"loop":false,"facing":"S","spin":0,"speed":8,"sight":4}, {"path":[[6,12,8],[6,4,8]],"loop":false,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "crossfire", "v": 2, "name": "Crossfire", "type": "normal", "doors": "NESW",
+      "id": "crossfire", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -92,10 +92,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[2,5],[2,11]],"loop":false,"facing":"S","spin":0,"speed":8}, {"path":[[8,11],[8,5]],"loop":false,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[2,5,8],[2,11,8]],"loop":false,"facing":"S","spin":0,"speed":8,"sight":4}, {"path":[[8,11,8],[8,5,8]],"loop":false,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "furnace", "v": 2, "name": "Furnace", "type": "normal", "doors": "NESW",
+      "id": "furnace", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -116,10 +116,10 @@
         "###########"
       ],
       "grates": [{"at":[5,5],"on":8,"off":8,"delay":0}, {"at":[2,8],"on":8,"off":8,"delay":8}, {"at":[8,8],"on":8,"off":8,"delay":8}, {"at":[5,11],"on":8,"off":8,"delay":0}],
-      "guards": [{"path":[[1,4],[9,4],[9,12],[1,12]],"loop":true,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[1,4,8],[9,4,8],[9,12,8],[1,12,8]],"loop":true,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "inner-ring", "v": 2, "name": "Inner ring", "type": "normal", "doors": "NESW",
+      "id": "inner-ring", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -139,10 +139,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[3,6],[7,6],[7,10],[3,10]],"loop":true,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[3,6,8],[7,6,8],[7,10,8],[3,10,8]],"loop":true,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "lab-2", "v": 2, "name": "Lab 2", "type": "normal", "doors": "NESW",
+      "id": "lab-2", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -162,10 +162,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[3,5]],"loop":false,"facing":"S","spin":1,"speed":8}, {"path":[[4,9]],"loop":false,"facing":"E","spin":1,"speed":12}, {"path":[[8,12]],"loop":false,"facing":"N","spin":0,"speed":8}]
+      "guards": [{"path":[[3,5,8]],"loop":false,"facing":"S","spin":1,"speed":8,"sight":4}, {"path":[[4,9,12]],"loop":false,"facing":"E","spin":1,"speed":12,"sight":4}, {"path":[[8,12,8]],"loop":false,"facing":"N","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "lockers", "v": 2, "name": "Lockers", "type": "normal", "doors": "NESW",
+      "id": "lockers", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -185,10 +185,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[1,6],[9,6],[9,10],[1,10]],"loop":true,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[1,6,8],[9,6,8],[9,10,8],[1,10,8]],"loop":true,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "sentry-hall", "v": 2, "name": "Sentry hall", "type": "normal", "doors": "NESW",
+      "id": "sentry-hall", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -208,10 +208,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[5,8]],"loop":false,"facing":"N","spin":1,"speed":8}]
+      "guards": [{"path":[[5,8,8]],"loop":false,"facing":"N","spin":1,"speed":8,"sight":4}]
     },
     {
-      "id": "server-racks", "v": 2, "name": "Server racks", "type": "normal", "doors": "NS",
+      "id": "server-racks", "v": 2, "type": "normal", "doors": "NS",
       "tiles": [
         "###########",
         "#.........#",
@@ -232,10 +232,10 @@
         "###########"
       ],
       "grates": [{"at":[7,5],"on":4,"off":20,"delay":0}, {"at":[3,11],"on":4,"off":20,"delay":0}],
-      "guards": [{"path":[[1,8],[9,8]],"loop":false,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[1,8,8],[9,8,8]],"loop":false,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "vault", "v": 2, "name": "Vault", "type": "normal", "doors": "NESW",
+      "id": "vault", "v": 2, "type": "normal", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -255,10 +255,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[1,4],[9,4],[9,12],[1,12]],"loop":true,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[1,4,8],[9,4,8],[9,12,8],[1,12,8]],"loop":true,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "elevator", "v": 2, "name": "Elevator", "type": "exit", "doors": "ESW",
+      "id": "elevator", "v": 2, "type": "exit", "doors": "ESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -278,10 +278,10 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[1,7],[9,7]],"loop":false,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[1,7,8],[9,7,8]],"loop":false,"facing":"S","spin":0,"speed":8,"sight":4}]
     },
     {
-      "id": "extraction", "v": 2, "name": "Extraction", "type": "exit", "doors": "NESW",
+      "id": "extraction", "v": 2, "type": "exit", "doors": "NESW",
       "tiles": [
         "###########",
         "#.........#",
@@ -301,7 +301,7 @@
         "#.........#",
         "###########"
       ],
-      "guards": [{"path":[[2,5],[8,5],[8,11],[2,11]],"loop":true,"facing":"S","spin":0,"speed":8}]
+      "guards": [{"path":[[2,5,8],[8,5,8],[8,11,8],[2,11,8]],"loop":true,"facing":"S","spin":0,"speed":8,"sight":4}]
     }
   ]
 }

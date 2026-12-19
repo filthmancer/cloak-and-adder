@@ -18,13 +18,6 @@
             <g class="camera" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
 
-                @foreach (var guard in game.Guards)
-                {
-                    @if (guard.Route.Count > 1)
-                    {
-                        <polygon class="route" points="@RoutePoints(guard)" />
-                    }
-                }
                 @foreach (var cell in game.Vision)
                 {
                     <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="vision" />
@@ -147,7 +140,7 @@
         }
         else if (_levelNumber == 1 && game.Moves == 0 && !_roomsOpen)
         {
-            <p class="hint">Swipe or use the arrow keys, and hold to keep moving. Guards only see your head. Coloured doors need the keycard of the same colour.</p>
+            <p class="hint">Swipe or use the arrow keys to set off. You keep moving until you hit a wall. Guards only see your head. Coloured doors need the keycard of the same colour.</p>
         }
     }
 
@@ -187,13 +180,14 @@
     private const double AxisRatio = 1.5;
     /// <summary>Real time of one tick when guards run on a timer.</summary>
     private static readonly TimeSpan TickTime = TimeSpan.FromMilliseconds(130);
-    private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(250);
+    /// <summary>In step movement, how often a held direction repeats: one snake move's worth of ticks.</summary>
+    private static readonly TimeSpan HoldInterval = TickTime * new GameConfig().TicksPerMove;
     /// <summary>Shortest time between two moves, so one step always finishes before the next starts.</summary>
     private static readonly TimeSpan MinMoveGap = TimeSpan.FromMilliseconds(140);
     /// <summary>Keycard and door colours, by colour number.</summary>
     private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
-    private readonly GameConfig _config = new();
+    private readonly GameConfig _config = new() { TurnBased = false };
     private readonly int _runSeed = Random.Shared.Next();
     private readonly CancellationTokenSource _cts = new();
 
@@ -275,7 +269,7 @@
         catch { /* storage unavailable or stale data: keep the built-in pool */ }
 
         StartLevel();
-        _ = RunRealTimeGuards();
+        _ = RunClock();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -297,6 +291,7 @@
         int locks = Math.Min(1 + _levelNumber / 2, Level.KeyColors);
         _level = LevelGenerator.Generate(_pool!, unchecked(_runSeed + _levelNumber * 7919), rooms, locks);
         _game = new Game(_level, _config);
+        CancelHold();
     }
 
     private void Restart()
@@ -318,27 +313,78 @@
 
     private void ToggleMode() => _config.TurnBased = !_config.TurnBased;
 
-    /// <summary>Real-time movement: one input sets the snake going, and it keeps going until something blocks it.</summary>
-    private bool _autoRun;
+    /// <summary>
+    /// Real-time movement: one input sets the snake going, and it keeps going until it runs head-first
+    /// into something. It steps on the same clock as the guards, once every <see cref="GameConfig.TicksPerMove"/> ticks.
+    /// </summary>
+    private bool _autoRun = true;
+    /// <summary>Turns asked for since the last step, applied one per step.</summary>
+    private readonly Queue<Dir> _turns = new();
+    private const int MaxQueuedTurns = 2;
+    /// <summary>The direction held down right now, tried at every step so a held turn takes the next opening.</summary>
+    private Dir? _heldDir;
+    /// <summary>Whether the snake is moving on its own. It stops when it runs head-first into something.</summary>
+    private bool _running;
+    private int _ticksSinceStep;
     private void ToggleAutoRun()
     {
         CancelHold();
         _autoRun = !_autoRun;
     }
 
-    private async Task RunRealTimeGuards()
+    /// <summary>
+    /// The one clock. Every tick the guards take a tick, and every <see cref="GameConfig.TicksPerMove"/>
+    /// ticks a running snake takes a step. A stopped snake sets off on the next tick after an input.
+    /// </summary>
+    private async Task RunClock()
     {
         using var timer = new PeriodicTimer(TickTime);
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                if (_config.TurnBased || Paused || _game is not { Status: GameStatus.Playing }) continue;
-                _game.TickGuards();
-                StateHasChanged();
+                if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
+                bool changed = false;
+                if (_autoRun)
+                {
+                    _ticksSinceStep++;
+                    bool setOff = !_running && (_turns.Count > 0 || _heldDir is not null);
+                    if (setOff || _ticksSinceStep >= _config.TicksPerMove) changed = StepSnake(game);
+                }
+                if (!_config.TurnBased && game.Status == GameStatus.Playing)
+                {
+                    game.TickGuards();
+                    changed = true;
+                }
+                if (changed) StateHasChanged();
             }
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// One step of a running snake. A turn that is blocked is ignored and the snake carries straight on,
+    /// so pressing into a wall you are sliding along does nothing. Running head-first into something stops it.
+    /// </summary>
+    private bool StepSnake(Game game)
+    {
+        Dir? pick = null;
+        while (pick is null && _turns.Count > 0)
+        {
+            var d = _turns.Dequeue();
+            if (game.CanMove(d)) pick = d;
+        }
+        if (pick is null && _heldDir is { } held && game.CanMove(held)) pick = held;
+        if (pick is null && _running && game.CanMove(game.Heading)) pick = game.Heading;
+        if (pick is not { } dir)
+        {
+            _running = false;
+            return false;
+        }
+        game.TryMove(dir);
+        _running = true;
+        _ticksSinceStep = 0;
+        return true;
     }
 
     private static string Headline(GameStatus status) => status switch
@@ -350,9 +396,6 @@
     };
 
     private static string Pip(int index) => FormattableString.Invariant($"{0.5 + (index - 2) * 0.2:0.##}");
-
-    private static string RoutePoints(Guard guard) =>
-        string.Join(' ', guard.Route.Select(c => $"{c.X}.5,{c.Y}.5"));
 
     // ---- Input ----
 
@@ -373,8 +416,14 @@
     /// </summary>
     private void StartHold(Dir dir)
     {
-        // A running snake cannot reverse, so that input would only stop it. Ignore it instead.
-        if (_autoRun && _game is { HasMoved: true } g && dir == g.Heading.Opposite()) return;
+        if (_autoRun)
+        {
+            // The snake cannot reverse, so that input could never apply.
+            if (_game is { HasMoved: true } g && dir == g.Heading.Opposite()) return;
+            if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
+            _heldDir = dir;
+            return;
+        }
         foreach (var earlier in _inputs) Release(earlier);
         if (_inputs.Count >= MaxQueuedInputs) _inputs.RemoveAt(1);
         _hold = new Hold { Dir = dir };
@@ -428,7 +477,11 @@
     /// <summary>The key or finger was lifted: the step already asked for still happens, repeats stop.</summary>
     private void StopHold()
     {
-        if (_autoRun) return;
+        if (_autoRun)
+        {
+            _heldDir = null;
+            return;
+        }
         if (_hold is not null) Release(_hold);
     }
 
@@ -438,6 +491,10 @@
         foreach (var input in _inputs) Release(input);
         _inputs.Clear();
         _hold = null;
+        _turns.Clear();
+        _heldDir = null;
+        _running = false;
+        _ticksSinceStep = 0;
     }
 
     private void OnKeyUp(KeyboardEventArgs e)
@@ -453,7 +510,6 @@
     private void OnBlur()
     {
         _heldKey = null;
-        if (_autoRun) CancelHold();
         StopHold();
         _skipRender = true;
     }

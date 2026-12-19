@@ -230,7 +230,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 
 <script>
 "use strict";
-const W = 11, H = 17, RANGE = 3;
+const W = 11, H = 17;
+// How many cells ahead a guard sees, unless it says otherwise. Mirrors GuardDef in the game.
+const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
 const TICKS_PER_MOVE = 4, SPIN_EVERY = 8, MAX_TICKS = 400, FORMAT = 2;
 const edgeLen = side => side === "N" || side === "S" ? W : H;
@@ -350,9 +352,11 @@ function normalizeRoom(raw) {
     room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_TICKS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_TICKS), delay: clamp(g.delay | 0, 0, MAX_TICKS) };
   }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
-    // A node is [x, y] or [x, y, turns to wait there].
-    const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0, clamp(p[2] | 0, 0, MAX_TICKS)]).filter(p => inside(p[0], p[1]));
-    if (path.length) room.guards.push({ path, loop: !!g.loop, facing: SIDES.includes(g.facing) ? g.facing : "S", spin: Math.sign(g.spin | 0), speed: clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, MAX_TICKS) });
+    // A node is [x, y] or [x, y, ticks to wait there]. With no wait given, the guard pauses for one step.
+    const speed = clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, MAX_TICKS);
+    const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0, clamp(p.length > 2 ? p[2] | 0 : speed, 0, MAX_TICKS)]).filter(p => inside(p[0], p[1]));
+    const sight = clamp(g.sight == null ? DEFAULT_SIGHT : g.sight | 0, 1, MAX_SIGHT);
+    if (path.length) room.guards.push({ path, loop: !!g.loop, facing: SIDES.includes(g.facing) ? g.facing : "S", spin: Math.sign(g.spin | 0), speed, sight });
   }
   return room;
 }
@@ -415,9 +419,9 @@ function guardAt(g, route, tick) {
   return { pos: cells[0], facing: SIDES[((SIDES.indexOf(g.facing) + turns) % 4 + 4) % 4] };
 }
 // Mirrors Game.VisibleCells in the game.
-function visionCells(room, pos, facing) {
+function visionCells(room, pos, facing, range) {
   const [fx, fy] = DELTA[facing], out = [];
-  for (let f = 1; f <= RANGE; f++) {
+  for (let f = 1; f <= range; f++) {
     const half = Math.floor(f / 2);
     for (let s = -half; s <= half; s++) {
       const c = [pos[0] + fx * f - fy * s, pos[1] + fy * f + fx * s];
@@ -473,7 +477,7 @@ function validate(room, pool) {
     const route = buildRoute(room, g);
     if (route && room.type === "start" && spawns.length) {
       const start = guardAt(g, route, 0), sp = spawns[0];
-      if (visionCells(room, start.pos, start.facing).concat([start.pos]).some(c => c[0] === sp[0] && c[1] === sp[1]))
+      if (visionCells(room, start.pos, start.facing, g.sight).concat([start.pos]).some(c => c[0] === sp[0] && c[1] === sp[1]))
         errs.push(`${label} sees the spawn tile on the first turn.`);
     }
   });
@@ -482,7 +486,7 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
+  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => [p[0], p[1], p[2]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed, sight: g.sight })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -620,6 +624,7 @@ function renderSettings() {
   if (g && (!state.tool || state.tool === "P")) {
     const row = el("div", { class: "row" });
     row.append(number("g-speed", `Walk speed (ticks per cell, a snake move is ${TICKS_PER_MOVE})`, g.speed, 1, MAX_TICKS, v => g.speed = v));
+    row.append(number("g-sight", "Sight range (cells)", g.sight, 1, MAX_SIGHT, v => g.sight = v));
     if (g.path.length > 1) row.append(pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
     else {
       row.append(pick("g-facing", "Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v));
@@ -694,7 +699,7 @@ function renderBoard() {
     const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
     const now = guardAt(g, route, preview.tick);
-    for (const c of visionCells(room, now.pos, now.facing)) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: "vision" }));
+    for (const c of visionCells(room, now.pos, now.facing, g.sight)) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: "vision" }));
     live.push({ now, on });
   });
   for (const { now, on } of live) {
@@ -859,7 +864,7 @@ function applyAt(tool, x, y, first, dropped) {
     if (tileAt(room, x, y) === "#") return toast("Guards need a floor cell.", true);
     const g = tool === "P" ? selGuard() : null;
     if (!g) {
-      room.guards.push({ path: [[x, y, 0]], loop: false, facing: "S", spin: 0, speed: DEFAULT_SPEED });
+      room.guards.push({ path: [[x, y, DEFAULT_SPEED]], loop: false, facing: "S", spin: 0, speed: DEFAULT_SPEED, sight: DEFAULT_SIGHT });
       state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 };
       state.tool = "P";
     } else {
@@ -868,7 +873,7 @@ function applyAt(tool, x, y, first, dropped) {
       // Tapping another guard's node switches to that guard instead of stacking a node on it.
       const other = room.guards.findIndex(o => o !== g && o.path.some(at));
       if (other >= 0) { state.sel = { kind: "guard", i: other, node: room.guards[other].path.findIndex(at) }; return render(); }
-      g.path.push([x, y, 0]);
+      g.path.push([x, y, g.speed]);
       state.sel.node = g.path.length - 1;
     }
   } else {

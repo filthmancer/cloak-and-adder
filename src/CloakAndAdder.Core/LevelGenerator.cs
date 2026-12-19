@@ -233,6 +233,6 @@ public static class LevelGenerator
                 }
             }
         }
-        return new GuardSpawn(route, waits, def.Facing, def.Spin, def.Speed);
+        return new GuardSpawn(route, waits, def.Facing, def.Spin, def.Speed, def.Sight);
     }
 }

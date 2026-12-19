@@ -17,8 +17,11 @@ see your **head**, never your tail. Reach the exit of each level without being s
   segment and the run is over. A grate glows faintly the turn before it lights.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter.
-- The menu has two toggles: **Movement** (Step, or Real-time where one input sets the snake going
-  until something blocks it) and **Guards** (Turn-based, or Real-time on a timer).
+- By default everything runs on one clock: a tick every 130 ms, the snake stepping every 4 ticks.
+  One input sets the snake going and it keeps going until it runs head-first into something,
+  where it waits for you to turn. A turn into a wall you are sliding along is ignored.
+- The menu has two toggles: **Movement** (Real-time, or Step: one cell per input) and **Guards**
+  (Real-time, or Turn-based: guards only move when you do).
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
   rooms share one wall.
 
@@ -71,7 +74,7 @@ can be a door slot.
   "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
   "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
-  "guards": [{ "path": [[1, 5], [9, 5, 3]], "loop": false, "facing": "S", "spin": 0, "speed": 2 }]
+  "guards": [{ "path": [[1, 5, 8], [9, 5, 20]], "loop": false, "facing": "S", "spin": 0, "speed": 8, "sight": 4 }]
 }
 ```
 
@@ -86,11 +89,12 @@ can be a door slot.
   x for north and south, y for east and west), for example `{ "N": [2, 5], "E": [5] }`. The
   generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
   same place, picked at random, and walls up the rest of the edge.
-- `guards[].path`: path nodes as `[x, y]`, or `[x, y, wait]` to make the guard stand at that node
-  for `wait` ticks. The guard walks the shortest route between nodes, then either retraces its
+- `guards[].path`: path nodes as `[x, y, wait]`: the guard stands at the node for `wait` ticks.
+  Left out, the wait is the guard's `speed`, so it pauses for one step at every node. The guard walks the shortest route between nodes, then either retraces its
   steps or, with `loop`, walks back to the first node. A single node is a standing guard that
   looks along `facing` and turns if `spin` is `1` or `-1`.
 - `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 8.
+- `guards[].sight`: how many cells ahead the guard sees, 1 to 10. Defaults to 4.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
   starting on turn `delay`. Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).

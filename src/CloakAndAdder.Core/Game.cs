@@ -6,8 +6,6 @@ public sealed class GameConfig
 {
     /// <summary>Segments in the snake at full length, head included.</summary>
     public int SnakeLength { get; set; } = 3;
-    /// <summary>How many cells ahead a guard sees.</summary>
-    public int VisionRange { get; set; } = 3;
     /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
     public int SpinInterval { get; set; } = 8;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
@@ -29,6 +27,8 @@ public sealed class Guard
     public int Spin { get; }
     /// <summary>Turns it takes to walk one cell.</summary>
     public int Speed { get; }
+    /// <summary>How many cells ahead it sees.</summary>
+    public int Sight { get; }
     internal int SpinClock;
     internal int StepClock;
     /// <summary>Turns left before a stunned guard recovers. A stunned guard neither moves nor sees.</summary>
@@ -44,6 +44,7 @@ public sealed class Guard
         Waits = spawn.Waits;
         Spin = spawn.Spin;
         Speed = Math.Max(1, spawn.Speed);
+        Sight = Math.Max(1, spawn.Sight);
         Facing = Route.Count > 1 ? DirExtensions.Between(Route[0], Route[1]) : spawn.Facing;
     }
 }
@@ -250,7 +251,7 @@ public sealed class Game
         // Stunned guards see nothing, and neither do guards asleep in another room.
         if (g.Stunned > 0 || !IsAwake(g)) yield break;
         int fx = g.Facing.Dx(), fy = g.Facing.Dy();
-        for (int forward = 1; forward <= Config.VisionRange; forward++)
+        for (int forward = 1; forward <= g.Sight; forward++)
             for (int side = -forward / 2; side <= forward / 2; side++)
             {
                 // Sideways axis is the facing direction rotated a quarter turn.
