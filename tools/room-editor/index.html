@@ -84,6 +84,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .nose { fill: #fff; pointer-events: none; }
 .wp { fill: var(--void); stroke: var(--guard); stroke-width: .05; pointer-events: none; }
 .wp.sel { fill: var(--guard); stroke: #fff; }
+.wp.dim, .wp-n.dim { opacity: .55; }
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
 .box { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 64px; }
 .box strong { font-family: var(--display); font-size: 13px; }
@@ -125,8 +126,8 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 <main>
   <div class="col">
     <section>
-      <div class="row" id="tools" role="group" aria-label="Tool"></div>
       <svg id="board" viewBox="0 0 11 11" role="img" aria-label="Room grid"></svg>
+      <div class="row" id="tools" role="group" aria-label="Tool"></div>
       <div class="box" id="settings" aria-live="polite"></div>
       <div class="row">
         <h2>Guard preview</h2>
@@ -198,7 +199,7 @@ const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 const DEFAULT_SPEED = 2;
-const BASE_HELP = "Drag a tool onto the grid to place it, or tap a tool to paint with it. With no tool picked, tap anything on the grid to select it.";
+const BASE_HELP = "Drag a tool onto the grid to place it, or tap a tool to paint with it. With no tool picked, tap anything on the grid to select it, and drag it to move it.";
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>', help: "Drag onto a cell to place a wall. Or tap this tool, then drag across the grid to paint walls." },
@@ -207,7 +208,7 @@ const TOOLS = [
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>', help: "Drag onto a cell to place the level exit. Used in exit rooms." },
   { id: "k", label: "Keycard", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="var(--keycard)" transform="rotate(45 .5 .5)"/>', help: "Drag onto a cell to place a keycard for the snake to collect." },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>', help: "Drag onto a floor cell to place a guard. It becomes selected so you can lay out its path." },
-  { id: "P", label: "Guard path", guardOnly: true, icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>', help: "Tap or drag onto floor cells to add path nodes for the selected guard. It walks the shortest way from node to node. Tap an existing node to select it." },
+  { id: "P", label: "Guard path", icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>', help: "Shows every guard's path nodes. Tap a guard or node to select it, then tap or drag onto floor cells to add nodes to that guard. It walks the shortest way from node to node." },
 ];
 const SVG = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -399,7 +400,6 @@ const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guar
 // ---------- Rendering ----------
 function render() {
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
-  if (state.tool === "P" && !selGuard()) state.tool = null;
   renderBoard(); renderTools(); renderSettings(); renderDoors(); renderChecks(); renderPool();
 }
 function toolIcon(t) {
@@ -411,7 +411,6 @@ function renderTools() {
   const box = $("tools");
   box.replaceChildren();
   for (const t of TOOLS) {
-    if (t.guardOnly && !selGuard()) continue;
     const b = el("button", { type: "button", class: "tool", title: t.label, "aria-label": t.label, "aria-pressed": String(t.id === state.tool) }, toolIcon(t), el("span", { class: "tool-name", text: t.label }));
     b.addEventListener("pointerdown", e => startToolDrag(e, t, b));
     b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTool(t.id); } });
@@ -467,6 +466,7 @@ function startToolDrag(e, t, button) {
 }
 function canDrop(tool, x, y) {
   if (!inside(x, y)) return false;
+  if (tool === "P" && !selGuard()) return false;
   return tool === "G" || tool === "P" ? tileAt(state.room, x, y) !== "#" : true;
 }
 function field(label, input) { return el("label", { class: "grow" }, label, input); }
@@ -562,10 +562,15 @@ function renderBoard() {
     svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .3, class: "guard" + on, transform: rot }));
     svg.append(sv("polygon", { points: `${x + .5},${y + .04} ${x + .7},${y + .3} ${x + .3},${y + .3}`, class: "nose", transform: rot }));
   }
-  const g = selGuard();
-  if (g) g.path.forEach((p, j) => {
-    svg.append(sv("circle", { cx: p[0] + .5, cy: p[1] + .5, r: .2, class: "wp" + (j === sel.node ? " sel" : "") }));
-    svg.append(sv("text", { x: p[0] + .5, y: p[1] + .6, class: "wp-n", text: j + 1 }));
+  // Path nodes: always for the selected guard, and for every guard while the Guard path tool is picked.
+  const picked = selGuard();
+  room.guards.forEach(g => {
+    if (g !== picked && state.tool !== "P") return;
+    const dim = g === picked ? "" : " dim";
+    g.path.forEach((p, j) => {
+      svg.append(sv("circle", { cx: p[0] + .5, cy: p[1] + .5, r: .2, class: "wp" + dim + (g === picked && j === sel.node ? " sel" : "") }));
+      svg.append(sv("text", { x: p[0] + .5, y: p[1] + .6, class: "wp-n" + dim, text: j + 1 }));
+    });
   });
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
@@ -653,6 +658,23 @@ function paint(e, first) {
   }
   applyAt(state.tool, x, y, first, false);
 }
+// Dragging a selected element moves it. A guard is its first path node, so moving one moves the other.
+function moveSelection(x, y) {
+  const sel = state.sel, room = state.room, at = p => p[0] === x && p[1] === y;
+  if (!sel) return;
+  if (sel.kind === "tile") {
+    const ch = tileAt(room, sel.x, sel.y);
+    if (tileAt(room, x, y) !== "." || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
+    setTile(room, sel.x, sel.y, ".");
+    setTile(room, x, y, ch);
+    sel.x = x; sel.y = y;
+  } else {
+    const g = selGuard();
+    if (!g || tileAt(room, x, y) === "#" || g.path.some(at)) return;
+    g.path[sel.node][0] = x; g.path[sel.node][1] = y;
+  }
+  touch();
+}
 // Uses a tool on one cell. `dropped` is true when the tool was dragged here from the palette.
 function applyAt(tool, x, y, first, dropped) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
@@ -661,8 +683,9 @@ function applyAt(tool, x, y, first, dropped) {
     setTile(room, x, y, tool);
     state.sel = dropped && tool === "#" ? { kind: "tile", x, y } : null;
   }
-  else if (!first) return;
-  else if (!tool) {
+  else if (!first) return tool ? undefined : moveSelection(x, y);
+  else if (!tool || (tool === "P" && !selGuard())) {
+    if (tool === "P" && !room.guards.some(g => g.path.some(at))) return toast("Select a guard first, then add its path nodes.", true);
     // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
     const cur = selGuard(), own = cur ? cur.path.findIndex(at) : -1;
     let i = room.guards.findIndex(g => at(g.path[0])), node = 0;
@@ -681,6 +704,9 @@ function applyAt(tool, x, y, first, dropped) {
     } else {
       const existing = g.path.findIndex(at);
       if (existing >= 0) { state.sel.node = existing; return render(); }
+      // Tapping another guard's node switches to that guard instead of stacking a node on it.
+      const other = room.guards.findIndex(o => o !== g && o.path.some(at));
+      if (other >= 0) { state.sel = { kind: "guard", i: other, node: room.guards[other].path.findIndex(at) }; return render(); }
       g.path.push([x, y, 0]);
       state.sel.node = g.path.length - 1;
     }
