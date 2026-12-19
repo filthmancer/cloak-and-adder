@@ -58,11 +58,12 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 
 .tool { display: inline-flex; align-items: center; gap: 8px; padding: 6px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .tool svg { width: 30px; height: 30px; display: block; border-radius: 4px; pointer-events: none; }
-.tool .tool-name { display: none; padding-right: 4px; pointer-events: none; }
-.tool[aria-pressed="true"] .tool-name, .tool.dragging .tool-name, .ghost .tool-name { display: inline; }
+.tool.trash { margin-left: auto; border-color: var(--guard); }
+.tool.trash[aria-pressed="true"] { background: var(--guard); border-color: var(--guard); }
+.tool.trash[aria-pressed="true"] svg g { stroke: #fff; }
 .tool.dragging { opacity: .5; }
 .ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -120%); display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 10px 6px 6px; border-radius: 6px; background: var(--text); color: var(--void); font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  padding: 6px; border-radius: 6px; background: var(--text); color: var(--void); font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
 .ghost svg { width: 30px; height: 30px; display: block; border-radius: 4px; }
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .drop.bad { fill: rgba(229,72,77,.25); stroke: var(--guard); }
@@ -199,16 +200,16 @@ const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 const DEFAULT_SPEED = 2;
-const BASE_HELP = "Drag a tool onto the grid to place it, or tap a tool to paint with it. With no tool picked, tap anything on the grid to select it, and drag it to move it.";
+const BASE_HELP = "Drag a tool onto the grid to place it, or tap a tool to use it as a brush. With no tool picked, tap anything on the grid to select it, drag it to move it, or tap the trash can to delete it.";
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>', help: "Drag onto a cell to place a wall. Or tap this tool, then drag across the grid to paint walls." },
-  { id: ".", label: "Floor", icon: '<rect width="1" height="1" fill="var(--floor)" stroke="var(--muted)" stroke-width=".08"/>', help: "Drag onto a cell to clear it back to floor. Or tap this tool, then drag across the grid to paint floor." },
   { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>', help: "Drag onto a floor cell to set where the snake starts. Used in start rooms." },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>', help: "Drag onto a cell to place the level exit. Used in exit rooms." },
   { id: "k", label: "Keycard", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="var(--keycard)" transform="rotate(45 .5 .5)"/>', help: "Drag onto a cell to place a keycard for the snake to collect." },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>', help: "Drag onto a floor cell to place a guard. It becomes selected so you can lay out its path." },
   { id: "P", label: "Guard path", icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>', help: "Shows every guard's path nodes. Tap a guard or node to select it, then tap or drag onto floor cells to add nodes to that guard. It walks the shortest way from node to node." },
+  { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>', help: "With something selected, tap to delete it. Otherwise tap this tool, then drag across the grid to clear cells back to floor, or drag it onto one cell." },
 ];
 const SVG = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -411,13 +412,15 @@ function renderTools() {
   const box = $("tools");
   box.replaceChildren();
   for (const t of TOOLS) {
-    const b = el("button", { type: "button", class: "tool", title: t.label, "aria-label": t.label, "aria-pressed": String(t.id === state.tool) }, toolIcon(t), el("span", { class: "tool-name", text: t.label }));
+    const b = el("button", { type: "button", class: "tool" + (t.trash ? " trash" : ""), "aria-label": t.label, "aria-pressed": String(t.id === state.tool) }, toolIcon(t));
     b.addEventListener("pointerdown", e => startToolDrag(e, t, b));
     b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTool(t.id); } });
     box.append(b);
   }
 }
 function pickTool(id) {
+  // The trash can deletes the current selection if there is one; otherwise it becomes the brush.
+  if (id === "del" && state.sel) return deleteSelection();
   state.tool = state.tool === id ? null : id;
   render();
 }
@@ -436,7 +439,7 @@ function startToolDrag(e, t, button) {
   const move = ev => {
     if (!ghost) {
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
-      ghost = el("div", { class: "ghost" }, toolIcon(t), el("span", { class: "tool-name", text: t.label }));
+      ghost = el("div", { class: "ghost" }, toolIcon(t));
       document.body.append(ghost);
       button.classList.add("dragging");
     }
@@ -678,10 +681,23 @@ function moveSelection(x, y) {
 // Uses a tool on one cell. `dropped` is true when the tool was dragged here from the palette.
 function applyAt(tool, x, y, first, dropped) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
-  if (tool === "#" || tool === ".") {
+  if (tool === "del") {
+    // Clear the cell: its tile goes back to floor, a guard standing on it is removed, and so is any path node.
+    let changed = tileAt(room, x, y) !== ".";
+    if (changed) setTile(room, x, y, ".");
+    for (let i = room.guards.length - 1; i >= 0; i--) {
+      const g = room.guards[i], before = g.path.length;
+      g.path = at(g.path[0]) ? [] : g.path.filter(p => !at(p));
+      if (g.path.length !== before) changed = true;
+      if (!g.path.length) room.guards.splice(i, 1);
+    }
+    if (!changed) return dropped ? render() : undefined;
+    state.sel = null;
+  }
+  else if (tool === "#") {
     if (tileAt(room, x, y) === tool) return dropped ? render() : undefined;
     setTile(room, x, y, tool);
-    state.sel = dropped && tool === "#" ? { kind: "tile", x, y } : null;
+    state.sel = dropped ? { kind: "tile", x, y } : null;
   }
   else if (!first) return tool ? undefined : moveSelection(x, y);
   else if (!tool || (tool === "P" && !selGuard())) {
