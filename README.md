@@ -42,6 +42,13 @@ is set to "GitHub Actions" in the repository settings.
 Tunables (snake length, vision range, stun length, turn-based or real-time guards) are in `GameConfig` in
 `src/CloakAndAdder.Core/Game.cs`. Colours are CSS variables at the top of `wwwroot/css/app.css`.
 
+## Live room pool
+
+The deployed game loads `src/CloakAndAdder.Web/wwwroot/rooms.json` from the `main` branch on
+GitHub each time it starts, and falls back to the copy built into the site if that fails. A change
+to that file is live within about five minutes (GitHub caches raw files), with no rebuild. A local
+run always uses the local file.
+
 ## Rooms
 
 A room is 11 rows of 11 characters. The outer ring is always wall, apart from one door slot in

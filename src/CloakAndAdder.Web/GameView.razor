@@ -164,6 +164,7 @@
     }
 
     private const string PoolStorageKey = "cloak-and-adder.pool";
+    private const string LivePoolUrl = "https://raw.githubusercontent.com/filthmancer/cloak-and-adder/main/src/CloakAndAdder.Web/wwwroot/rooms.json";
     private const double SwipeThreshold = 24;
     /// <summary>Distance a held swipe must travel sideways before it counts as a turn.</summary>
     private const double TurnThreshold = 40;
@@ -181,6 +182,7 @@
     private RoomPool? _pool;
     private string _builtInJson = "";
     private bool _customPool;
+    private bool _livePool;
     private Game? _game;
     private Level? _level;
     private int _levelNumber = 1;
@@ -203,7 +205,7 @@
     private bool _skipRender;
 
     private string _poolSummary => _pool is null ? "" :
-        $"{(_customPool ? "Custom pool" : "Built-in pool")}: {_pool.Rooms.Count} rooms " +
+        $"{(_customPool ? "Custom pool" : _livePool ? "Live pool from the repo" : "Built-in pool")}: {_pool.Rooms.Count} rooms " +
         $"({_pool.Rooms.Count(r => r.Type == RoomType.Start)} start, {_pool.Rooms.Count(r => r.Type == RoomType.Exit)} exit).";
 
     protected override async Task OnInitializedAsync()
@@ -217,6 +219,25 @@
         {
             _error = "Could not load rooms.json: " + ex.Message;
             return;
+        }
+
+        // The deployed game prefers the pool as it is in the repo right now, so a pool change goes
+        // live without a rebuild. Anything wrong with it and the copy built into the site stays.
+        if (!new Uri(Http.BaseAddress!, ".").IsLoopback)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                var live = await Http.GetStringAsync(LivePoolUrl, timeout.Token);
+                var pool = RoomPool.Parse(live);
+                if (pool.Rooms.Any(r => r.Type == RoomType.Start) && pool.Rooms.Any(r => r.Type == RoomType.Exit))
+                {
+                    _builtInJson = live;
+                    _pool = pool;
+                    _livePool = true;
+                }
+            }
+            catch { /* offline, slow or invalid: keep the built-in pool */ }
         }
 
         // A pool pasted on this device earlier takes priority over the built-in one.
