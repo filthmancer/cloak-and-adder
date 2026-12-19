@@ -169,7 +169,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 
 <script>
 "use strict";
-const N = 11, MID = 5, RANGE = 4, SPIN_EVERY = 2;
+const N = 11, MID = 5, RANGE = 3, SPIN_EVERY = 2;
 const SIDES = "NESW";
 const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
@@ -179,7 +179,7 @@ const TOOLS = [
   { id: ".", label: "Floor", color: "var(--floor)", help: "Drag to paint floor. Also clears spawn, exit and keycards." },
   { id: "S", label: "Spawn", color: "var(--snake)", help: "Tap a floor cell to set where the snake starts. Used in start rooms." },
   { id: "X", label: "Exit", color: "var(--exit)", help: "Tap to place the level exit. Used in exit rooms." },
-  { id: "k", label: "Keycard", color: "var(--keycard)", help: "Tap to place a keycard. Each one makes the snake a segment longer." },
+  { id: "k", label: "Keycard", color: "var(--keycard)", help: "Tap to place a keycard for the snake to collect." },
   { id: "G", label: "Guard path", color: "var(--guard)", help: "Tap floor cells to add waypoints to the selected guard. A guard walks the shortest way between waypoints. One waypoint makes a standing guard." },
 ];
 const SVG = "http://www.w3.org/2000/svg";

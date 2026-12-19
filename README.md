@@ -3,10 +3,14 @@
 A whitebox stealth game: you are a snake sneaking through a secret facility. Guards can only
 see your **head**, never your tail. Reach the exit of each level without being spotted.
 
-- Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop.
+- Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop. Hold the
+  key, or keep your finger down after the swipe, to keep moving every half second.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
-- Keycards are optional pickups that make the snake one segment longer.
+- A guard that walks into your tail is stunned for 5 turns and sees nothing meanwhile.
+- Move your head into a guard from its side or back to eat it and grow a tail segment. Head-on,
+  you are caught.
+- Keycards are optional pickups.
 - Levels are generated from a pool of 11x11 rooms, rotated and joined by doors.
 
 ## Run it
@@ -30,7 +34,7 @@ is set to "GitHub Actions" in the repository settings.
 | `src/CloakAndAdder.Web/wwwroot/rooms.json` | The room pool levels are built from. |
 | `tools/room-editor/index.html` | Source of the room editor page. |
 
-Tunables (snake length, vision range, turn-based or real-time guards) are in `GameConfig` in
+Tunables (snake length, vision range, stun length, turn-based or real-time guards) are in `GameConfig` in
 `src/CloakAndAdder.Core/Game.cs`. Colours are CSS variables at the top of `wwwroot/css/app.css`.
 
 ## Rooms

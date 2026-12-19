@@ -54,6 +54,8 @@ html, body {
 .snake-eye { fill: #0d1014; }
 .guard { fill: var(--guard); }
 .guard.spotter { stroke: #fff; stroke-width: .08; }
+.guard.stunned { fill: #7a5a5c; }
+.stun-pip { fill: var(--keycard); }
 .guard-nose { fill: #fff; }
 
 .hud {

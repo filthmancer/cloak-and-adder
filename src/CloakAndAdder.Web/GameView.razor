@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 
 <div class="game" tabindex="0" @ref="_root"
-     @onkeydown="OnKeyDown"
+     @onkeydown="OnKeyDown" @onkeyup="OnKeyUp" @onblur="OnBlur"
      @onpointerdown="OnPointerDown" @onpointermove="OnPointerMove"
      @onpointerup="OnPointerUp" @onpointercancel="OnPointerUp">
 
@@ -58,16 +58,20 @@
                 {
                     <g @key="guard" class="mover" style="transform: translate(@(guard.Position.X)px, @(guard.Position.Y)px)">
                         <g transform="rotate(@(90 * (int)guard.Facing) .5 .5)">
-                            <circle cx=".5" cy=".5" r=".34" class="@(guard == game.Spotter ? "guard spotter" : "guard")" />
+                            <circle cx=".5" cy=".5" r=".34" class="@(guard == game.Spotter ? "guard spotter" : guard.Stunned > 0 ? "guard stunned" : "guard")" />
                             <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
                         </g>
+                        @for (int pip = 0; pip < guard.Stunned; pip++)
+                        {
+                            <circle cx="@Pip(pip)" cy="-.05" r=".07" class="stun-pip" />
+                        }
                     </g>
                 }
             </g>
         </svg>
 
         <div class="hud">
-            <span class="hud-stats">Level @_levelNumber · Moves @game.Moves · Keycards @game.Keycards</span>
+            <span class="hud-stats">Level @_levelNumber · Moves @game.Moves · Keycards @game.Keycards · Eaten @game.GuardsEaten</span>
             <span class="hud-buttons">
                 <button @onclick="Restart">Restart</button>
                 <button @onclick="ToggleMode">@(_config.TurnBased ? "Turn-based" : "Real-time")</button>
@@ -86,7 +90,7 @@
         }
         else if (_levelNumber == 1 && game.Moves == 0 && !_roomsOpen)
         {
-            <p class="hint">Swipe or use the arrow keys to move. Guards only see your head. Reach the exit.</p>
+            <p class="hint">Swipe or use the arrow keys, and hold to keep moving. Guards only see your head. Bite them from the side or behind.</p>
         }
     }
 
@@ -115,6 +119,7 @@
 @code {
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const double SwipeThreshold = 24;
+    private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(500);
 
     private readonly GameConfig _config = new();
     private readonly int _runSeed = Random.Shared.Next();
@@ -133,6 +138,8 @@
     private string _poolDraft = "";
     private string? _poolError;
 
+    private CancellationTokenSource? _hold;
+    private string? _heldKey;
     private bool _pointerDown;
     private double _startX, _startY;
     private bool _skipRender;
@@ -192,6 +199,7 @@
 
     private void Restart()
     {
+        StopHold();
         if (_level is not null) _game = new Game(_level, _config);
     }
 
@@ -230,13 +238,67 @@
         _ => "Level clear",
     };
 
+    private static string Pip(int index) => FormattableString.Invariant($"{0.5 + (index - 2) * 0.2:0.##}");
+
     private static string RoutePoints(Guard guard) =>
         string.Join(' ', guard.Route.Select(c => $"{c.X}.5,{c.Y}.5"));
 
     // ---- Input ----
 
+    /// <summary>Moves once now, then again every half second for as long as the input is held.</summary>
+    private void StartHold(Dir dir)
+    {
+        StopHold();
+        if (_game is null || !_game.TryMove(dir) || _game.Status != GameStatus.Playing) return;
+        var hold = _hold = new CancellationTokenSource();
+        _ = Repeat();
+
+        async Task Repeat()
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(HoldInterval, hold.Token);
+                    if (_roomsOpen || _game is not { Status: GameStatus.Playing }) break;
+                    _game.TryMove(dir);
+                    StateHasChanged();
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    private void StopHold()
+    {
+        _hold?.Cancel();
+        _hold = null;
+    }
+
+    private void OnKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == _heldKey)
+        {
+            _heldKey = null;
+            StopHold();
+        }
+        _skipRender = true;
+    }
+
+    private void OnBlur()
+    {
+        _heldKey = null;
+        StopHold();
+        _skipRender = true;
+    }
+
     private void OnKeyDown(KeyboardEventArgs e)
     {
+        if (e.Repeat)
+        {
+            _skipRender = true;
+            return;
+        }
         Dir? dir = e.Key switch
         {
             "ArrowUp" or "w" or "W" => Dir.N,
@@ -245,7 +307,11 @@
             "ArrowLeft" or "a" or "A" => Dir.W,
             _ => null,
         };
-        if (dir is { } d) _game?.TryMove(d);
+        if (dir is { } d)
+        {
+            _heldKey = e.Key;
+            StartHold(d);
+        }
         else if (e.Key is "Enter" or " ") Continue();
         else if (e.Key is "r" or "R") Restart();
         else _skipRender = true;
@@ -261,21 +327,24 @@
 
     private void OnPointerMove(PointerEventArgs e)
     {
-        // One move per swipe, fired as soon as the finger has travelled far enough.
+        // A swipe moves as soon as the finger has travelled far enough, and keeps moving while the
+        // finger stays down. Dragging on in another direction turns.
         double dx = e.ClientX - _startX, dy = e.ClientY - _startY;
         if (!_pointerDown || Math.Max(Math.Abs(dx), Math.Abs(dy)) < SwipeThreshold)
         {
             _skipRender = true;
             return;
         }
-        _pointerDown = false;
+        _startX = e.ClientX;
+        _startY = e.ClientY;
         var dir = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? Dir.E : Dir.W) : (dy > 0 ? Dir.S : Dir.N);
-        _game?.TryMove(dir);
+        StartHold(dir);
     }
 
     private void OnPointerUp(PointerEventArgs e)
     {
         _pointerDown = false;
+        StopHold();
         _skipRender = true;
     }
 
@@ -323,6 +392,7 @@
 
     public void Dispose()
     {
+        StopHold();
         _cts.Cancel();
         _cts.Dispose();
     }

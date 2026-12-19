@@ -5,11 +5,13 @@ public enum GameStatus { Playing, Caught, Trapped, Escaped }
 public sealed class GameConfig
 {
     /// <summary>Segments in the snake at full length, head included.</summary>
-    public int SnakeLength { get; set; } = 4;
+    public int SnakeLength { get; set; } = 3;
     /// <summary>How many cells ahead a guard sees.</summary>
-    public int VisionRange { get; set; } = 4;
+    public int VisionRange { get; set; } = 3;
     /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
     public int SpinInterval { get; set; } = 2;
+    /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
+    public int StunTurns { get; set; } = 5;
     /// <summary>When true, guards take a step after every snake move. When false, call <see cref="Game.TickGuards"/> on a timer.</summary>
     public bool TurnBased { get; set; } = true;
 }
@@ -21,6 +23,8 @@ public sealed class Guard
     public Dir Facing { get; internal set; }
     public int Spin { get; }
     internal int SpinClock;
+    /// <summary>Turns left before a stunned guard recovers. A stunned guard neither moves nor sees.</summary>
+    public int Stunned { get; internal set; }
     public Cell Position => Route[RouteIndex];
 
     internal Guard(GuardSpawn spawn)
@@ -34,7 +38,9 @@ public sealed class Guard
 /// <summary>
 /// The whole simulation, free of any rendering or input code.
 /// Rules: the snake moves one cell per input, never backwards and never onto its own body.
-/// Guards only detect the head. Reaching the exit tile wins the level.
+/// Guards only detect the head. A guard that walks into the tail is stunned. Moving the head into a
+/// guard from its side or back eats it and grows the snake; from the front, the snake is caught.
+/// Reaching the exit tile wins the level.
 /// </summary>
 public sealed class Game
 {
@@ -51,6 +57,7 @@ public sealed class Game
     public int Length { get; private set; }
     public int Moves { get; private set; }
     public int Keycards { get; private set; }
+    public int GuardsEaten { get; private set; }
     public List<Guard> Guards { get; }
     public HashSet<Cell> Pickups { get; }
     /// <summary>Every cell a guard can currently see.</summary>
@@ -88,17 +95,24 @@ public sealed class Game
     {
         if (!CanMove(dir)) return false;
 
-        _snake.Insert(0, Head.Step(dir));
+        // Biting a guard from its side or back eats it. Head-on, the guard wins.
+        var target = Head.Step(dir);
+        var bitten = Guards.FirstOrDefault(g => g.Position == target);
+        if (bitten != null && dir != bitten.Facing.Opposite())
+        {
+            Guards.Remove(bitten);
+            GuardsEaten++;
+            Length++;
+            UpdateVision();
+        }
+
+        _snake.Insert(0, target);
         if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
         Heading = dir;
         HasMoved = true;
         Moves++;
 
-        if (Pickups.Remove(Head))
-        {
-            Keycards++;
-            Length++;
-        }
+        if (Pickups.Remove(Head)) Keycards++;
 
         if (CheckDetection()) return true;
         if (Level[Head] == Tile.Exit)
@@ -118,8 +132,20 @@ public sealed class Game
         if (Status != GameStatus.Playing) return;
         foreach (var g in Guards)
         {
+            if (g.Stunned > 0)
+            {
+                g.Stunned--;
+                continue;
+            }
             if (g.Route.Count > 1)
             {
+                // Walking into the snake's body stuns the guard where it stands.
+                var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
+                if (_snake.IndexOf(step) > 0)
+                {
+                    g.Stunned = Config.StunTurns;
+                    continue;
+                }
                 g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
                 // Guards look where they are about to walk, so the cone shows their next step.
                 var next = g.Route[(g.RouteIndex + 1) % g.Route.Count];
@@ -137,6 +163,7 @@ public sealed class Game
 
     public IEnumerable<Cell> VisibleCells(Guard g)
     {
+        if (g.Stunned > 0) yield break;
         int fx = g.Facing.Dx(), fy = g.Facing.Dy();
         for (int forward = 1; forward <= Config.VisionRange; forward++)
             for (int side = -forward / 2; side <= forward / 2; side++)
