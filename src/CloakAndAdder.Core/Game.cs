@@ -21,8 +21,12 @@ public sealed class Guard
     public IReadOnlyList<Cell> Route { get; }
     public int RouteIndex { get; internal set; }
     public Dir Facing { get; internal set; }
+    public IReadOnlyList<int> Waits { get; }
     public int Spin { get; }
+    /// <summary>Turns it takes to walk one cell.</summary>
+    public int Speed { get; }
     internal int SpinClock;
+    internal int StepClock;
     /// <summary>Turns left before a stunned guard recovers. A stunned guard neither moves nor sees.</summary>
     public int Stunned { get; internal set; }
     public Cell Position => Route[RouteIndex];
@@ -30,7 +34,9 @@ public sealed class Guard
     internal Guard(GuardSpawn spawn)
     {
         Route = spawn.Route;
+        Waits = spawn.Waits;
         Spin = spawn.Spin;
+        Speed = Math.Max(1, spawn.Speed);
         Facing = Route.Count > 1 ? DirExtensions.Between(Route[0], Route[1]) : spawn.Facing;
     }
 }
@@ -139,6 +145,10 @@ public sealed class Game
             }
             if (g.Route.Count > 1)
             {
+                // Stand for this cell's wait, then spend Speed turns walking to the next one.
+                if (++g.StepClock < g.Speed + g.Waits[g.RouteIndex]) continue;
+                g.StepClock = 0;
+
                 // Walking into the snake's body stuns the guard where it stands.
                 var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
                 if (_snake.IndexOf(step) > 0)

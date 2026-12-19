@@ -52,8 +52,8 @@ public static class LevelGenerator
         // 3. Turn guard waypoints into walkable patrol cycles.
         foreach (var (def, origin) in pendingGuards)
         {
-            var route = BuildRoute(level, def, origin);
-            if (route != null) level.Guards.Add(new GuardSpawn(route, def.Facing, def.Spin));
+            var spawn = BuildRoute(level, def, origin);
+            if (spawn != null) level.Guards.Add(spawn);
         }
         return level;
     }
@@ -126,30 +126,51 @@ public static class LevelGenerator
         level.Rooms.Add(new PlacedRoom(room, origin));
     }
 
-    private static List<Cell>? BuildRoute(Level level, GuardDef def, Cell origin)
+    private static GuardSpawn? BuildRoute(Level level, GuardDef def, Cell origin)
     {
-        var points = def.Path.Select(p => origin + p).Where(level.IsWalkable).ToList();
+        var points = new List<(Cell Cell, int Wait)>();
+        for (int i = 0; i < def.Path.Count; i++)
+        {
+            var c = origin + def.Path[i];
+            if (level.IsWalkable(c)) points.Add((c, def.Waits[i]));
+        }
         if (points.Count == 0) return null;
 
-        var forward = new List<Cell> { points[0] };
+        var route = new List<Cell> { points[0].Cell };
+        var waits = new List<int> { points[0].Wait };
         for (int i = 1; i < points.Count; i++)
         {
-            var leg = level.FindPath(forward[^1], points[i]);
-            if (leg != null) forward.AddRange(leg.Skip(1));
+            var leg = level.FindPath(route[^1], points[i].Cell);
+            if (leg == null) continue;
+            foreach (var c in leg.Skip(1))
+            {
+                route.Add(c);
+                waits.Add(0);
+            }
+            waits[^1] = points[i].Wait;
         }
-        if (forward.Count == 1) return forward;
 
-        if (def.Loop)
+        if (route.Count > 1)
         {
-            var back = level.FindPath(forward[^1], forward[0]);
+            var back = def.Loop ? level.FindPath(route[^1], route[0]) : null;
             if (back != null && back.Count >= 2)
             {
-                forward.AddRange(back.Skip(1).Take(back.Count - 2));
-                return forward;
+                foreach (var c in back.Skip(1).Take(back.Count - 2))
+                {
+                    route.Add(c);
+                    waits.Add(0);
+                }
+            }
+            else
+            {
+                // Back and forth: walk to the end, then retrace, pausing at the same waypoints.
+                for (int i = route.Count - 2; i >= 1; i--)
+                {
+                    route.Add(route[i]);
+                    waits.Add(waits[i]);
+                }
             }
         }
-        // Back and forth: walk to the end, then retrace.
-        for (int i = forward.Count - 2; i >= 1; i--) forward.Add(forward[i]);
-        return forward;
+        return new GuardSpawn(route, waits, def.Facing, def.Spin, def.Speed);
     }
 }

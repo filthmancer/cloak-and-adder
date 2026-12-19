@@ -119,7 +119,7 @@
 @code {
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const double SwipeThreshold = 24;
-    private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan HoldInterval = TimeSpan.FromMilliseconds(250);
 
     private readonly GameConfig _config = new();
     private readonly int _runSeed = Random.Shared.Next();
@@ -247,7 +247,7 @@
 
     // ---- Input ----
 
-    /// <summary>Moves once now, then again every half second for as long as the input is held.</summary>
+    /// <summary>Moves once now, then again every quarter second for as long as the input is held.</summary>
     private void StartHold(Dir dir)
     {
         StopHold();

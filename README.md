@@ -4,7 +4,7 @@ A whitebox stealth game: you are a snake sneaking through a secret facility. Gua
 see your **head**, never your tail. Reach the exit of each level without being spotted.
 
 - Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop. Hold the
-  key, or keep your finger down after the swipe, to keep moving every half second.
+  key, or keep your finger down after the swipe, to keep moving every quarter second.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
 - A guard that walks into your tail is stunned for 5 turns and sees nothing meanwhile.
@@ -54,16 +54,18 @@ the middle of each side.
 {
   "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
-  "guards": [{ "path": [[1, 5], [9, 5]], "loop": false, "facing": "S", "spin": 0 }]
+  "guards": [{ "path": [[1, 5], [9, 5, 3]], "loop": false, "facing": "S", "spin": 0, "speed": 2 }]
 }
 ```
 
 - `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on. The generator rotates rooms to
   fit, opens the doors it needs and walls up the others.
-- `guards[].path`: waypoints as `[x, y]`. The guard walks the shortest route between them, then
-  either retraces its steps or, with `loop`, walks back to the first waypoint. A single waypoint
-  is a standing guard that looks along `facing` and turns if `spin` is `1` or `-1`.
+- `guards[].path`: path nodes as `[x, y]`, or `[x, y, wait]` to make the guard stand at that node
+  for `wait` turns. The guard walks the shortest route between nodes, then either retraces its
+  steps or, with `loop`, walks back to the first node. A single node is a standing guard that
+  looks along `facing` and turns if `spin` is `1` or `-1`.
+- `guards[].speed`: turns the guard takes to walk one cell. Defaults to 2.
 
 ### Adding rooms
 

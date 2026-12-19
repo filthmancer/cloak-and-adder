@@ -4,7 +4,14 @@ namespace CloakAndAdder.Core;
 
 public enum RoomType { Normal, Start, Exit }
 
-public sealed record GuardDef(IReadOnlyList<Cell> Path, bool Loop, Dir Facing, int Spin);
+/// <summary>
+/// A guard in a room template. <see cref="Waits"/> has one entry per waypoint: the turns the guard
+/// stands there before moving on. <see cref="Speed"/> is the turns it takes to walk one cell.
+/// </summary>
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, bool Loop, Dir Facing, int Spin, int Speed)
+{
+    public const int DefaultSpeed = 2;
+}
 
 /// <summary>
 /// A room template. Every room is a Size x Size grid. The middle cell of each side is a door
@@ -63,7 +70,7 @@ public sealed class RoomDef
             Doors = Doors.Select(d => d.Clockwise()).ToHashSet(),
             Tiles = grid.Select(row => new string(row)).ToArray(),
             Guards = Guards
-                .Select(g => new GuardDef(g.Path.Select(Rot).ToList(), g.Loop, g.Facing.Clockwise(), g.Spin))
+                .Select(g => g with { Path = g.Path.Select(Rot).ToList(), Facing = g.Facing.Clockwise() })
                 .ToList(),
         };
     }
@@ -98,6 +105,7 @@ public sealed class RoomDef
             foreach (var g in guardsEl.EnumerateArray())
             {
                 var path = new List<Cell>();
+                var waits = new List<int>();
                 if (g.TryGetProperty("path", out var pathEl) && pathEl.ValueKind == JsonValueKind.Array)
                     foreach (var p in pathEl.EnumerateArray())
                     {
@@ -105,12 +113,16 @@ public sealed class RoomDef
                         if (c.X < 1 || c.Y < 1 || c.X >= Size - 1 || c.Y >= Size - 1 || tiles[c.Y][c.X] == '#')
                             throw Bad($"guard waypoint [{c.X},{c.Y}] is not on a floor tile inside the room.");
                         path.Add(c);
+                        // Optional third number: turns to wait at this waypoint.
+                        waits.Add(p.GetArrayLength() > 2 ? Math.Clamp(p[2].GetInt32(), 0, 99) : 0);
                     }
                 if (path.Count == 0) throw Bad("a guard has an empty path.");
                 bool loop = g.TryGetProperty("loop", out var l) && l.ValueKind == JsonValueKind.True;
                 var facing = DirExtensions.Parse((Str(g, "facing") ?? "S")[0]) ?? Dir.S;
                 int spin = g.TryGetProperty("spin", out var s) && s.ValueKind == JsonValueKind.Number ? Math.Sign(s.GetInt32()) : 0;
-                guards.Add(new GuardDef(path, loop, facing, spin));
+                int speed = g.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number
+                    ? Math.Clamp(sp.GetInt32(), 1, 20) : GuardDef.DefaultSpeed;
+                guards.Add(new GuardDef(path, waits, loop, facing, spin, speed));
             }
         }
 

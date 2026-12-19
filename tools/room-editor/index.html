@@ -74,6 +74,18 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .guard.sel { stroke: #fff; stroke-width: .08; }
 .nose { fill: #fff; pointer-events: none; }
 .wp { fill: var(--void); stroke: var(--guard); stroke-width: .05; pointer-events: none; }
+.wp.sel { fill: var(--guard); stroke: #fff; }
+.sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
+.box { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 64px; }
+.box strong { font-family: var(--display); font-size: 13px; }
+input[type="number"] { width: 100%; }
+details { display: flex; flex-direction: column; }
+details > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: "▸"; color: var(--muted); }
+details[open] > summary::before { content: "▾"; }
+details[open] > summary { margin-bottom: 10px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
 .wp-n { fill: #fff; font: 600 .26px var(--display); text-anchor: middle; pointer-events: none; }
 .letter { fill: #fff; font: 600 .42px var(--display); text-anchor: middle; pointer-events: none; }
 
@@ -104,9 +116,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 <main>
   <div class="col">
     <section>
-      <div class="row" id="tools" role="group" aria-label="Paint tool"></div>
+      <div class="row" id="tools" role="group" aria-label="Tool"></div>
       <svg id="board" viewBox="0 0 11 11" role="img" aria-label="Room grid"></svg>
-      <p class="muted" id="tool-help"></p>
+      <div class="box" id="settings" aria-live="polite"></div>
       <div class="row">
         <h2>Guard preview</h2>
         <button id="pv-play" type="button">Play</button>
@@ -119,23 +131,27 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 
   <div class="col">
     <section>
-      <h2>Room</h2>
-      <div class="row">
-        <label class="grow">Name <input id="room-name" autocomplete="off"></label>
-        <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
-        <label class="grow">Type
-          <select id="room-type">
-            <option value="normal">Normal</option>
-            <option value="start">Start (has the snake spawn)</option>
-            <option value="exit">Exit (has the level exit)</option>
-          </select>
-        </label>
-      </div>
-      <div class="row">
-        <span class="muted">Doors this room can connect on:</span>
-        <span class="row" id="doors" role="group" aria-label="Door sides"></span>
-      </div>
-      <p class="muted">The game rotates rooms to fit, opens the doors a level needs and walls up the rest.</p>
+      <details id="room-details" open>
+        <summary><h2>Room</h2><span class="muted" id="room-summary"></span></summary>
+        <div class="stack">
+          <div class="row">
+            <label class="grow">Name <input id="room-name" autocomplete="off"></label>
+            <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
+            <label class="grow">Type
+              <select id="room-type">
+                <option value="normal">Normal</option>
+                <option value="start">Start (has the snake spawn)</option>
+                <option value="exit">Exit (has the level exit)</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <span class="muted">Doors this room can connect on:</span>
+            <span class="row" id="doors" role="group" aria-label="Door sides"></span>
+          </div>
+          <p class="muted">The game rotates rooms to fit, opens the doors a level needs and walls up the rest.</p>
+        </div>
+      </details>
       <ul id="checks"></ul>
       <div class="row">
         <button class="primary" id="save" type="button">Save room to pool</button>
@@ -143,12 +159,6 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
         <button id="copy-room" type="button">Copy this room's JSON</button>
       </div>
       <p id="toast" role="status"></p>
-    </section>
-
-    <section>
-      <div class="row"><h2>Guards</h2><button id="guard-add" type="button">Add guard</button></div>
-      <ul id="guards"></ul>
-      <div id="guard-edit" class="row"></div>
     </section>
 
     <section>
@@ -174,13 +184,16 @@ const SIDES = "NESW";
 const DELTA = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DOOR = { N: [MID, 0], E: [N - 1, MID], S: [MID, N - 1], W: [0, MID] };
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
+const DEFAULT_SPEED = 2;
 const TOOLS = [
+  { id: "sel", label: "Select", color: "transparent", help: "Tap a wall, spawn, exit, keycard, guard or path node to change its settings or delete it." },
   { id: "#", label: "Wall", color: "var(--wall)", help: "Drag to paint walls." },
   { id: ".", label: "Floor", color: "var(--floor)", help: "Drag to paint floor. Also clears spawn, exit and keycards." },
   { id: "S", label: "Spawn", color: "var(--snake)", help: "Tap a floor cell to set where the snake starts. Used in start rooms." },
   { id: "X", label: "Exit", color: "var(--exit)", help: "Tap to place the level exit. Used in exit rooms." },
   { id: "k", label: "Keycard", color: "var(--keycard)", help: "Tap to place a keycard for the snake to collect." },
-  { id: "G", label: "Guard path", color: "var(--guard)", help: "Tap floor cells to add waypoints to the selected guard. A guard walks the shortest way between waypoints. One waypoint makes a standing guard." },
+  { id: "G", label: "Guard", color: "var(--guard)", help: "Tap a floor cell to place a guard. It becomes selected so you can lay out its path." },
+  { id: "P", label: "Guard path", color: "var(--guard)", guardOnly: true, help: "Tap floor cells to add path nodes for the selected guard. It walks the shortest way from node to node. Tap an existing node to select it." },
 ];
 const SVG = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -220,11 +233,13 @@ function normalizeRoom(raw) {
     guards: [],
   };
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
-    const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0]).filter(p => inside(p[0], p[1]));
-    if (path.length) room.guards.push({ path, loop: !!g.loop, facing: SIDES.includes(g.facing) ? g.facing : "S", spin: Math.sign(g.spin | 0) });
+    // A node is [x, y] or [x, y, turns to wait there].
+    const path = (Array.isArray(g.path) ? g.path : []).map(p => [p[0] | 0, p[1] | 0, clamp(p[2] | 0, 0, 99)]).filter(p => inside(p[0], p[1]));
+    if (path.length) room.guards.push({ path, loop: !!g.loop, facing: SIDES.includes(g.facing) ? g.facing : "S", spin: Math.sign(g.spin | 0), speed: clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, 20) });
   }
   return room;
 }
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const slug = s => s.toLowerCase().trim().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 const inside = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1;
 const tileAt = (room, x, y) => room.tiles[y][x];
@@ -252,31 +267,35 @@ function bfs(room, from, to, extra) {
   for (let c = to; c; c = prev.get(key(c[0], c[1]))) path.unshift(c);
   return path;
 }
-// Mirrors LevelGenerator.BuildRoute in the game: a closed cycle of adjacent cells.
+// Mirrors LevelGenerator.BuildRoute in the game: a closed cycle of adjacent cells, with the turns to wait at each.
 function buildRoute(room, g) {
   const pts = g.path.filter(p => walkable(room, p[0], p[1]));
   if (!pts.length) return null;
-  const fwd = [pts[0]];
+  const cells = [pts[0]], waits = [pts[0][2] || 0];
   for (let i = 1; i < pts.length; i++) {
-    const leg = bfs(room, fwd[fwd.length - 1], pts[i]);
-    if (leg) fwd.push(...leg.slice(1));
+    const leg = bfs(room, cells[cells.length - 1], pts[i]);
+    if (!leg) continue;
+    for (const c of leg.slice(1)) { cells.push(c); waits.push(0); }
+    waits[waits.length - 1] = pts[i][2] || 0;
   }
-  if (fwd.length === 1) return fwd;
-  if (g.loop) {
-    const back = bfs(room, fwd[fwd.length - 1], fwd[0]);
-    if (back && back.length >= 2) return fwd.concat(back.slice(1, -1));
+  if (cells.length > 1) {
+    const back = g.loop ? bfs(room, cells[cells.length - 1], cells[0]) : null;
+    if (back && back.length >= 2) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); }
+    else for (let i = cells.length - 2; i >= 1; i--) { cells.push(cells[i]); waits.push(waits[i]); }
   }
-  for (let i = fwd.length - 2; i >= 1; i--) fwd.push(fwd[i]);
-  return fwd;
+  return { cells, waits };
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
+// Mirrors Game.TickGuards: stand for the cell's wait, then take `speed` turns to step.
 function guardAt(g, route, tick) {
-  if (route.length > 1) {
-    const i = tick % route.length;
-    return { pos: route[i], facing: between(route[i], route[(i + 1) % route.length]) };
+  const { cells, waits } = route;
+  if (cells.length > 1) {
+    let i = 0, clock = 0;
+    for (let t = 0; t < tick; t++) if (++clock >= g.speed + waits[i]) { clock = 0; i = (i + 1) % cells.length; }
+    return { pos: cells[i], facing: between(cells[i], cells[(i + 1) % cells.length]) };
   }
   const turns = g.spin * Math.floor(tick / SPIN_EVERY);
-  return { pos: route[0], facing: SIDES[((SIDES.indexOf(g.facing) + turns) % 4 + 4) % 4] };
+  return { pos: cells[0], facing: SIDES[((SIDES.indexOf(g.facing) + turns) % 4 + 4) % 4] };
 }
 // Mirrors Game.VisibleCells in the game.
 function visionCells(room, pos, facing) {
@@ -331,9 +350,8 @@ function validate(room, pool) {
   }
   room.guards.forEach((g, i) => {
     const label = `Guard ${i + 1}`;
-    if (!g.path.length) return warns.push(`${label} has no waypoints yet and will not be saved.`);
-    if (g.path.some(p => !walkable(room, p[0], p[1]))) return errs.push(`${label} has a waypoint inside a wall.`);
-    for (let j = 1; j < g.path.length; j++) if (!bfs(room, g.path[j - 1], g.path[j])) errs.push(`${label} cannot walk from waypoint ${j} to ${j + 1}.`);
+    if (g.path.some(p => !walkable(room, p[0], p[1]))) return errs.push(`${label} has a path node inside a wall.`);
+    for (let j = 1; j < g.path.length; j++) if (!bfs(room, g.path[j - 1], g.path[j])) errs.push(`${label} cannot walk from node ${j} to ${j + 1}.`);
     const route = buildRoute(room, g);
     if (route && room.type === "start" && spawns.length) {
       const start = guardAt(g, route, 0), sp = spawns[0];
@@ -345,7 +363,7 @@ function validate(room, pool) {
   return { errs, warns };
 }
 function exportRoom(room) {
-  return { id: room.id, name: room.name, type: room.type, doors: room.doors, tiles: room.tiles.slice(), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path, loop: g.loop, facing: g.facing, spin: g.spin })) };
+  return { id: room.id, name: room.name, type: room.type, doors: room.doors, tiles: room.tiles.slice(), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[2] ? [p[0], p[1], p[2]] : [p[0], p[1]]), loop: g.loop, facing: g.facing, spin: g.spin, speed: g.speed })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -355,26 +373,81 @@ function roomJson(room, indent) {
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
 // ---------- State ----------
-const state = { room: blankRoom(), tool: "#", sel: -1, loadedId: null, dirty: false };
+// sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
+const state = { room: blankRoom(), tool: "#", sel: null, loadedId: null, dirty: false };
 let pool = [], poolLoaded = false;
 const preview = { tick: 0, timer: null };
+const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard" };
 
-function touch() { state.dirty = true; render(); }
+function touch() { state.dirty = true; preview.tick = 0; render(); }
+const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guards[state.sel.i] : null;
 
 // ---------- Rendering ----------
 function render() {
-  renderBoard(); renderTools(); renderDoors(); renderGuards(); renderChecks(); renderPool();
+  if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
+  if (state.tool === "P" && !selGuard()) state.tool = "sel";
+  renderBoard(); renderTools(); renderSettings(); renderDoors(); renderChecks(); renderPool();
 }
 function renderTools() {
   const box = $("tools");
-  if (!box.children.length) {
-    for (const t of TOOLS) {
-      const sw = el("span", { class: "swatch", style: `background:${t.color}` });
-      box.append(el("button", { type: "button", "data-tool": t.id, onclick: () => { state.tool = t.id; if (t.id === "G" && state.sel < 0 && state.room.guards.length) state.sel = 0; render(); } }, sw, t.label));
-    }
+  box.replaceChildren();
+  for (const t of TOOLS) {
+    if (t.guardOnly && !selGuard()) continue;
+    const sw = el("span", { class: "swatch", style: `background:${t.color}` });
+    box.append(el("button", { type: "button", "aria-pressed": String(t.id === state.tool), onclick: () => { state.tool = t.id; render(); } }, sw, t.label));
   }
-  for (const b of box.children) b.setAttribute("aria-pressed", b.dataset.tool === state.tool);
-  $("tool-help").textContent = TOOLS.find(t => t.id === state.tool).help;
+}
+function field(label, input) { return el("label", { class: "grow" }, label, input); }
+function pick(id, label, value, options, apply) {
+  const s = el("select", { id, onchange: e => { apply(e.target.value); touch(); } });
+  for (const [v, t] of options) s.append(el("option", { value: v, text: t, selected: String(v) === String(value) }));
+  return field(label, s);
+}
+function number(id, label, value, min, max, apply) {
+  return field(label, el("input", { id, type: "number", min, max, step: 1, value, inputmode: "numeric", onchange: e => { apply(clamp(Math.round(+e.target.value) || 0, min, max)); touch(); } }));
+}
+// The box under the grid: what the current tool does, plus the settings of whatever is selected.
+function renderSettings() {
+  const box = $("settings"), tool = TOOLS.find(t => t.id === state.tool), room = state.room, sel = state.sel;
+  box.replaceChildren(el("div", {}, el("strong", { text: tool.label + " tool" }), el("p", { class: "muted", text: tool.help })));
+  if (sel && sel.kind === "tile" && state.tool === "sel") {
+    const name = TILE_NAME[tileAt(room, sel.x, sel.y)];
+    box.append(el("div", { class: "row" },
+      el("span", { text: `${name} at ${sel.x},${sel.y}` }),
+      el("button", { type: "button", class: "danger", text: `Delete ${name.toLowerCase()}`, onclick: deleteSelection })));
+  }
+  const g = selGuard();
+  if (g && (state.tool === "sel" || state.tool === "P")) {
+    const row = el("div", { class: "row" });
+    row.append(number("g-speed", "Walk speed (turns per cell)", g.speed, 1, 20, v => g.speed = v));
+    if (g.path.length > 1) row.append(pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
+    else {
+      row.append(pick("g-facing", "Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v));
+      row.append(pick("g-spin", "Spin", g.spin, [[0, "Stands still"], [1, "Turns clockwise"], [-1, "Turns anticlockwise"]], v => g.spin = +v));
+    }
+    const node = g.path[sel.node], nodeRow = el("div", { class: "row" });
+    if (node && g.path.length > 1) nodeRow.append(number("g-wait", `Wait at node ${sel.node + 1} (turns)`, node[2], 0, 99, v => node[2] = v));
+    if (node && g.path.length > 1) nodeRow.append(el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode }));
+    nodeRow.append(el("button", { type: "button", class: "danger", text: "Delete guard", onclick: deleteSelection }));
+    box.append(el("div", {}, el("strong", { text: `Guard ${sel.i + 1} · ${g.path.length} node${g.path.length === 1 ? "" : "s"}` })), row, nodeRow);
+    if (state.tool === "sel") box.append(el("p", { class: "muted", text: "Switch to the Guard path tool to add nodes." }));
+  }
+}
+function deleteSelection() {
+  const sel = state.sel, room = state.room;
+  if (!sel) return;
+  if (sel.kind === "tile") setTile(room, sel.x, sel.y, ".");
+  else room.guards.splice(sel.i, 1);
+  state.sel = null;
+  touch();
+}
+function removeNode() {
+  const g = selGuard();
+  if (!g) return;
+  g.path.splice(state.sel.node, 1);
+  if (!g.path.length) return deleteSelection();
+  state.sel.node = Math.min(state.sel.node, g.path.length - 1);
+  touch();
 }
 function renderDoors() {
   const box = $("doors");
@@ -388,7 +461,7 @@ function toggleDoor(s) {
   touch();
 }
 function renderBoard() {
-  const room = state.room, svg = $("board");
+  const room = state.room, svg = $("board"), sel = state.sel;
   svg.replaceChildren();
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const side = [...SIDES].find(s => DOOR[s][0] === x && DOOR[s][1] === y);
@@ -406,50 +479,28 @@ function renderBoard() {
   room.guards.forEach((g, i) => {
     const route = buildRoute(room, g);
     if (!route) return;
-    const sel = i === state.sel ? " sel" : "";
-    if (route.length > 1) svg.append(sv("polygon", { class: "route" + sel, points: route.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
+    const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
+    if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
     const now = guardAt(g, route, preview.tick);
     for (const c of visionCells(room, now.pos, now.facing)) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: "vision" }));
-    live.push({ g, i, now, sel });
+    live.push({ now, on });
   });
-  room.guards.forEach((g, i) => g.path.forEach((p, j) => {
-    if (i !== state.sel) return;
-    svg.append(sv("circle", { cx: p[0] + .5, cy: p[1] + .5, r: .2, class: "wp" }));
-    svg.append(sv("text", { x: p[0] + .5, y: p[1] + .6, class: "wp-n", text: j + 1 }));
-  }));
-  for (const { now, sel } of live) {
+  for (const { now, on } of live) {
     const [x, y] = now.pos, rot = `rotate(${90 * SIDES.indexOf(now.facing)} ${x + .5} ${y + .5})`;
-    svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .3, class: "guard" + sel, transform: rot }));
+    svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .3, class: "guard" + on, transform: rot }));
     svg.append(sv("polygon", { points: `${x + .5},${y + .04} ${x + .7},${y + .3} ${x + .3},${y + .3}`, class: "nose", transform: rot }));
   }
+  const g = selGuard();
+  if (g) g.path.forEach((p, j) => {
+    svg.append(sv("circle", { cx: p[0] + .5, cy: p[1] + .5, r: .2, class: "wp" + (j === sel.node ? " sel" : "") }));
+    svg.append(sv("text", { x: p[0] + .5, y: p[1] + .6, class: "wp-n", text: j + 1 }));
+  });
+  if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   $("pv-tick").textContent = preview.tick ? `Turn ${preview.tick}` : "Start positions";
   $("pv-play").textContent = preview.timer ? "Pause" : "Play";
 }
-function renderGuards() {
-  const room = state.room, list = $("guards");
-  list.replaceChildren();
-  if (!room.guards.length) list.append(el("li", { class: "muted", text: "No guards. Add one, then tap floor cells to lay out its patrol." }));
-  room.guards.forEach((g, i) => {
-    const kind = g.path.length <= 1 ? (g.path.length ? "standing" : "not placed") : g.loop ? "loop" : "back and forth";
-    list.append(el("li", {}, el("button", { type: "button", "aria-pressed": i === state.sel, text: `Guard ${i + 1} · ${g.path.length} waypoint${g.path.length === 1 ? "" : "s"} · ${kind}`, onclick: () => { state.sel = i; state.tool = "G"; render(); } })));
-  });
-  const box = $("guard-edit"), g = room.guards[state.sel];
-  box.replaceChildren();
-  if (!g) return;
-  const pick = (label, value, options, apply) => {
-    const s = el("select", { id: "g-" + label.toLowerCase().replace(/\W+/g, "-"), onchange: e => { apply(e.target.value); touch(); } });
-    for (const [v, t] of options) s.append(el("option", { value: v, text: t, selected: String(v) === String(value) }));
-    return el("label", { class: "grow" }, label, s);
-  };
-  if (g.path.length > 1) box.append(pick("Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
-  else {
-    box.append(pick("Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v));
-    box.append(pick("Spin", g.spin, [[0, "Stands still"], [1, "Turns clockwise"], [-1, "Turns anticlockwise"]], v => g.spin = +v));
-  }
-  box.append(el("button", { type: "button", text: "Remove last waypoint", disabled: !g.path.length, onclick: () => { g.path.pop(); touch(); } }));
-  box.append(el("button", { type: "button", class: "danger", text: "Delete guard", onclick: () => { room.guards.splice(state.sel, 1); state.sel = Math.min(state.sel, room.guards.length - 1); touch(); } }));
-}
 function renderChecks() {
+  $("room-summary").textContent = `${state.room.name || "Unnamed"} · ${state.room.type} · doors ${state.room.doors || "none"}`;
   const { errs, warns } = validate(state.room, pool), list = $("checks");
   list.replaceChildren();
   for (const e of errs) list.append(el("li", { class: "check err", text: e }));
@@ -504,7 +555,7 @@ const fail = e => toast("That did not save: " + (e && e.message || e), true);
 // ---------- Editing ----------
 function loadRoom(r) {
   state.room = normalizeRoom(JSON.parse(JSON.stringify(r)));
-  state.loadedId = r.id; state.sel = -1; state.dirty = false; preview.tick = 0;
+  state.loadedId = r.id; state.sel = null; state.dirty = false; preview.tick = 0;
   syncFields(); render();
   toast(`Editing "${r.name}".`);
 }
@@ -527,21 +578,35 @@ function paint(e, first) {
     if (side && first) toggleDoor(side);
     return;
   }
-  const tool = state.tool;
-  if (tool === "#" || tool === ".") { if (tileAt(room, x, y) === tool) return; setTile(room, x, y, tool); }
+  const tool = state.tool, at = p => p[0] === x && p[1] === y;
+  if (tool === "#" || tool === ".") { if (tileAt(room, x, y) === tool) return; setTile(room, x, y, tool); state.sel = null; }
   else if (!first) return;
-  else if (tool === "G") {
+  else if (tool === "sel") {
+    // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
+    const cur = selGuard(), own = cur ? cur.path.findIndex(at) : -1;
+    let i = room.guards.findIndex(g => at(g.path[0])), node = 0;
+    if (i < 0) { i = room.guards.findIndex(g => g.path.some(at)); node = i < 0 ? 0 : room.guards[i].path.findIndex(at); }
+    if (own >= 0) state.sel = { kind: "guard", i: state.sel.i, node: own };
+    else if (i >= 0) state.sel = { kind: "guard", i, node };
+    else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
+    return render();
+  } else if (tool === "G" || tool === "P") {
     if (tileAt(room, x, y) === "#") return toast("Guards need a floor cell.", true);
-    let g = room.guards[state.sel];
-    if (!g) { g = { path: [], loop: false, facing: "S", spin: 0 }; room.guards.push(g); state.sel = room.guards.length - 1; }
-    const last = g.path[g.path.length - 1];
-    if (last && last[0] === x && last[1] === y) return;
-    g.path.push([x, y]);
+    const g = tool === "P" ? selGuard() : null;
+    if (!g) {
+      room.guards.push({ path: [[x, y, 0]], loop: false, facing: "S", spin: 0, speed: DEFAULT_SPEED });
+      state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 };
+      state.tool = "P";
+    } else {
+      const existing = g.path.findIndex(at);
+      if (existing >= 0) { state.sel.node = existing; return render(); }
+      g.path.push([x, y, 0]);
+      state.sel.node = g.path.length - 1;
+    }
   } else {
     if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
     setTile(room, x, y, tileAt(room, x, y) === tool ? "." : tool);
   }
-  preview.tick = 0;
   touch();
 }
 $("board").addEventListener("pointerdown", e => { painting = true; lastCell = ""; $("board").setPointerCapture(e.pointerId); paint(e, true); });
@@ -558,13 +623,12 @@ $("room-id").addEventListener("input", e => { state.room.id = slug(e.target.valu
 $("room-id").addEventListener("change", e => { e.target.value = state.room.id; });
 $("room-type").addEventListener("change", e => { state.room.type = e.target.value; touch(); });
 
-$("guard-add").addEventListener("click", () => {
-  state.room.guards.push({ path: [], loop: false, facing: "S", spin: 0 });
-  state.sel = state.room.guards.length - 1; state.tool = "G";
-  touch();
+document.addEventListener("keydown", e => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !state.sel) return;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
 });
 $("new-room").addEventListener("click", () => {
-  state.room = blankRoom(); state.loadedId = null; state.sel = -1; state.dirty = false; preview.tick = 0;
+  state.room = blankRoom(); state.loadedId = null; state.sel = null; state.dirty = false; preview.tick = 0;
   syncFields(); render(); toast("Started a blank room.");
 });
 $("save").addEventListener("click", () => {
