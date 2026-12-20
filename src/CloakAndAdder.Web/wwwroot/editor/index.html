@@ -284,13 +284,6 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
         <ul id="checks"></ul>
         <div class="row">
           <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
-          <label class="grow">Type
-            <select id="room-type">
-              <option value="normal">Normal</option>
-              <option value="start">Start (has the snake spawn)</option>
-              <option value="exit">Exit (has the level exit)</option>
-            </select>
-          </label>
         </div>
         <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
         <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
@@ -359,7 +352,7 @@ const DEFAULT_WAIT = 16;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
-  { id: "S", label: "Spawn", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>' },
+  { id: "S", label: "Start", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
   { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
@@ -394,7 +387,7 @@ function blankRoom() {
   const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
   let id = "new-room";
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
-  return { id, name: id, type: "normal", doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
+  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
 }
 const DEFAULT_GRATE = { on: 16, off: 36, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -438,7 +431,6 @@ function normalizeRoom(raw) {
   const room = {
     id: slug(String(raw.id || "")) || "room",
     name: slug(String(raw.id || "")) || "room",
-    type: ["start", "exit"].includes(raw.type) ? raw.type : "normal",
     doors: [...SIDES].filter(s => String(raw.doors == null ? SIDES : raw.doors).toUpperCase().includes(s)).join(""),
     tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXkf".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
     guards: [],
@@ -608,10 +600,6 @@ function validate(room, pool) {
   if (!room.id) errs.push("Give the room an id.");
   if (!room.doors) errs.push("Turn on at least one door: tap a cell on the room's edge.");
   const spawns = findAll(room, "S"), exits = findAll(room, "X");
-  if (room.type === "start" && spawns.length !== 1) errs.push("A start room needs exactly one spawn tile.");
-  if (room.type === "exit" && !exits.length) errs.push("An exit room needs an exit tile.");
-  if (room.type !== "start" && spawns.length) warns.push("The spawn tile is ignored unless the type is Start.");
-  if (room.type !== "exit" && exits.length) warns.push("The exit tile is ignored unless the type is Exit.");
 
   // Every door must open onto floor, and everything the player needs must be reachable from the first one.
   const doors = doorList(room).map(d => ({ ...d, inner: [d.cell[0] - DELTA[d.side][0], d.cell[1] - DELTA[d.side][1]], label: `The ${SIDE_NAME[d.side]} door at ${d.cell[0]},${d.cell[1]}` }));
@@ -622,8 +610,8 @@ function validate(room, pool) {
     const origin = open[0].inner;
     for (const d of open.slice(1)) if (!bfs(room, origin, d.inner)) errs.push(`${d.label} cannot be reached from ${open[0].label.replace("The", "the")}.`);
     const need = [];
-    if (room.type === "start") spawns.forEach(c => need.push(["The spawn", c]));
-    if (room.type === "exit") exits.forEach(c => need.push(["The exit", c]));
+    spawns.forEach(c => need.push(["The start", c]));
+    exits.forEach(c => need.push(["The exit", c]));
     findAll(room, "k").forEach(c => need.push(["A keycard spot", c]));
     for (const [what, c] of need) if (!bfs(room, origin, c)) errs.push(`${what} at ${c[0]},${c[1]} cannot be reached from the doors.`);
   }
@@ -632,10 +620,10 @@ function validate(room, pool) {
     if (g.path.some(p => !walkable(room, p[0], p[1]))) return errs.push(`${label} has a path node inside a wall.`);
     for (let j = 1; j < g.path.length; j++) if (!bfs(room, g.path[j - 1], g.path[j])) errs.push(`${label} cannot walk from node ${j} to ${j + 1}.`);
     const route = buildRoute(room, g);
-    if (route && room.type === "start" && spawns.length) {
-      const start = guardAt(g, route, 0), sp = spawns[0];
-      if (visionCells(room, start.pos, start.look).concat([start.pos]).some(c => c[0] === sp[0] && c[1] === sp[1]))
-        errs.push(`${label} sees the spawn tile on the first turn.`);
+    if (route && spawns.length) {
+      const start = guardAt(g, route, 0), seen = visionCells(room, start.pos, start.look).concat([start.pos]);
+      for (const sp of spawns) if (seen.some(c => c[0] === sp[0] && c[1] === sp[1]))
+        errs.push(`${label} sees the start tile at ${sp[0]},${sp[1]} on the first turn.`);
     }
   });
   if (pool && pool.some(r => r.id === room.id) && state.loadedId !== room.id) warns.push(`Saving will replace the pool room with id "${room.id}".`);
@@ -643,11 +631,11 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, spin: g.spin, ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, spin: g.spin, ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
-  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "type": ${q(r.type)}, "doors": ${q(r.doors)},\n` +
+  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "doors": ${q(r.doors)},\n` +
     ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side].length ? r.doorCells[side][0] : mid(side)) === mid(side)) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
@@ -668,7 +656,7 @@ function lookTarget(x, y, [dx, dy]) {
 }
 const state = { settingsOpen: false, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
-const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot", f: "Fire grate" };
+const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate" };
 
 function touch() {
   const r = state.room;
@@ -1048,7 +1036,9 @@ function renderPool() {
   for (const r of pool) {
     const meta = el("div", { class: "meta" },
       el("div", { class: "name", text: r.id }),
-      el("div", { class: "row" }, el("span", { class: "badge " + r.type, text: r.type }), el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` })));
+      el("div", { class: "row" }, el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` }),
+        ...(findAll(r, "S").length ? [el("span", { class: "badge start", text: "start" })] : []),
+        ...(findAll(r, "X").length ? [el("span", { class: "badge exit", text: "exit" })] : [])));
     const sure = confirmDelete === r.id;
     const del = el("button", { type: "button", class: "sq danger" + (sure ? " confirm" : ""), "aria-label": sure ? `Confirm deleting ${r.id}` : `Delete ${r.id}`, title: sure ? "Tap again to delete" : "Delete" });
     del.innerHTML = TRASH_ICON;   // fixed markup, never user data
@@ -1085,7 +1075,6 @@ function loadRoom(r) {
 }
 function syncFields() {
   $("room-id").value = state.room.id;
-  $("room-type").value = state.room.type;
 }
 // The grid is drawn as large as fits and centred, so map the pointer through the drawing's own transform.
 function cellFromEvent(e) {
@@ -1208,7 +1197,6 @@ function applyAt(tool, x, y, first, dropped) {
     const b = brush[tool], t = lookTarget(x, y, b.look);
     room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], loop: false, spin: b.spin, tank: tool === "T" });
   } else {
-    if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     setTile(room, x, y, tool);
     if (dropped) { state.sel = { kind: "tile", x, y }; state.settingsOpen = false; }
@@ -1221,7 +1209,6 @@ for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(t
 
 $("room-id").addEventListener("input", e => { state.room.id = state.room.name = slug(e.target.value); state.dirty = true; renderChecks(); renderHead(); });
 $("room-id").addEventListener("change", e => { e.target.value = state.room.id; });
-$("room-type").addEventListener("change", e => { state.room.type = e.target.value; touch(); });
 
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -1308,8 +1295,7 @@ let store = {
   remove: () => Promise.reject(new Error("the pool is still loading. Try again in a moment.")),
 };
 function setPool(rooms) {
-  const order = { start: 0, normal: 1, exit: 2 };
-  pool = rooms.sort((a, b) => order[a.type] - order[b.type] || a.id.localeCompare(b.id));
+  pool = rooms.sort((a, b) => a.id.localeCompare(b.id));
   poolLoaded = true;
   renderPool(); renderChecks();
 }
@@ -1351,7 +1337,7 @@ function useGameStore() {
 function useDbStore(db) {
   const rooms = db.collection("rooms");
   store = {
-    save: room => rooms.doc(room.id).set({ name: room.id, type: room.type, json: JSON.stringify(exportRoom(room)), updatedAt: new Date().toISOString() }),
+    save: room => rooms.doc(room.id).set({ name: room.id, json: JSON.stringify(exportRoom(room)), updatedAt: new Date().toISOString() }),
     remove: id => rooms.doc(id).delete(),
   };
   $("store-status").textContent = "Loading the room pool…";
@@ -1397,7 +1383,7 @@ async function connectPush() {
   const say = (msg, isErr) => { status.hidden = false; status.textContent = msg; status.style.color = isErr ? "#ff9ea1" : ""; };
   button.hidden = false;
   button.addEventListener("click", async () => {
-    if (!pool.some(r => r.type === "start") || !pool.some(r => r.type === "exit")) return say("The pool needs at least one start room and one exit room before it can go live.", true);
+    if (!pool.some(r => findAll(r, "S").length) || !pool.some(r => findAll(r, "X").length)) return say("The pool needs at least one room with a start tile and one with an exit tile before it can go live.", true);
     if (state.dirty) say("Note: the room you are editing has unsaved changes, which are not in the pool.");
     button.disabled = true;
     try {

@@ -30,8 +30,11 @@ public sealed class RoomPool
         }
     }
 
-    /// <summary>A plain open room, used when the pool has nothing that fits a slot.</summary>
-    public static RoomDef Fallback(RoomType type)
+    /// <summary>
+    /// A plain open room, used when the pool has nothing that fits a slot. <paramref name="marker"/>
+    /// ('S' or 'X'), if given, goes in the middle.
+    /// </summary>
+    public static RoomDef Fallback(char marker = '.')
     {
         const int w = RoomDef.Width, h = RoomDef.Height;
         var rows = new string[h];
@@ -40,14 +43,13 @@ public sealed class RoomPool
             var row = new char[w];
             for (int x = 0; x < w; x++)
                 row[x] = x == 0 || y == 0 || x == w - 1 || y == h - 1 ? '#' : '.';
-            if (y == h / 2 && type != RoomType.Normal) row[w / 2] = type == RoomType.Start ? 'S' : 'X';
+            if (y == h / 2) row[w / 2] = marker;
             rows[y] = new string(row);
         }
         return new RoomDef
         {
-            Id = "fallback-" + type.ToString().ToLowerInvariant(),
+            Id = marker switch { 'S' => "fallback-start", 'X' => "fallback-exit", _ => "fallback" },
             Name = "Empty room",
-            Type = type,
             DoorSlots = RoomDef.AllSlots(),
             Tiles = rows,
         };

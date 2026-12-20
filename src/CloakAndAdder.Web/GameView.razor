@@ -257,7 +257,7 @@
 
     private string _poolSummary => _pool is null ? "" :
         $"{(_customPool ? "Custom pool" : _livePool ? "Live pool from the repo" : "Built-in pool")}: {_pool.Rooms.Count} rooms " +
-        $"({_pool.Rooms.Count(r => r.Type == RoomType.Start)} start, {_pool.Rooms.Count(r => r.Type == RoomType.Exit)} exit).";
+        $"({_pool.Rooms.Count(r => r.HasSpawn)} with a start, {_pool.Rooms.Count(r => r.HasExit)} with an exit).";
 
     protected override async Task OnInitializedAsync()
     {
@@ -281,7 +281,7 @@
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
                 var live = await Http.GetStringAsync(LivePoolUrl, timeout.Token);
                 var pool = RoomPool.Parse(live);
-                if (pool.Rooms.Any(r => r.Type == RoomType.Start) && pool.Rooms.Any(r => r.Type == RoomType.Exit))
+                if (pool.Rooms.Any(r => r.HasSpawn) && pool.Rooms.Any(r => r.HasExit))
                 {
                     _builtInJson = live;
                     _pool = pool;

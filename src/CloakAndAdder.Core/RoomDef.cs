@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace CloakAndAdder.Core;
 
-public enum RoomType { Normal, Start, Exit }
 
 /// <summary>
 /// A guard in a room template. <see cref="Waits"/>, <see cref="Looks"/> and <see cref="BackLooks"/> have
@@ -39,7 +38,7 @@ public sealed record GrateDef(Cell At, int On, int Off, int Delay)
 /// can be a door slot; <see cref="DoorSlots"/> lists them per side. Where two rooms meet, the level
 /// generator opens one slot they both have and walls up the rest of the border.
 ///
-/// Tile characters: '#' wall, '.' floor, 'S' snake spawn (start rooms), 'X' exit (exit rooms),
+/// Tile characters: '#' wall, '.' floor, 'S' possible snake spawn, 'X' possible exit,
 /// 'k' keycard spot. Guards and fire grates are listed separately and sit on floor tiles.
 ///
 /// Times (guard speed and waits, grate cycles) are in ticks. One snake move is
@@ -58,7 +57,9 @@ public sealed class RoomDef
 
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
-    public RoomType Type { get; init; } = RoomType.Normal;
+    /// <summary>Whether the room has a spawn tile. A level uses one spawn and one exit; the rest are plain floor.</summary>
+    public bool HasSpawn => Tiles.Any(r => r.Contains('S'));
+    public bool HasExit => Tiles.Any(r => r.Contains('X'));
     /// <summary>Door slots per side, as positions along that edge: x for north and south, y for east and west.</summary>
     public IReadOnlyDictionary<Dir, IReadOnlyList<int>> DoorSlots { get; init; } = new Dictionary<Dir, IReadOnlyList<int>>();
     /// <summary>The sides the room can connect on.</summary>
@@ -120,7 +121,6 @@ public sealed class RoomDef
         {
             Id = Id,
             Name = Name,
-            Type = Type,
             DoorSlots = DoorSlots.ToDictionary(
                 s => MapDir(s.Key),
                 s => (IReadOnlyList<int>)((s.Key is Dir.N or Dir.S ? flipX : flipY)
@@ -165,15 +165,6 @@ public sealed class RoomDef
         // long as today's.
         int version = e.TryGetProperty("v", out var vEl) && vEl.ValueKind == JsonValueKind.Number ? vEl.GetInt32() : 1;
         int scale = version >= 3 ? 1 : version == 2 ? 2 : 8;
-
-        var type = (Str(e, "type") ?? "normal").ToLowerInvariant() switch
-        {
-            "start" => RoomType.Start,
-            "exit" => RoomType.Exit,
-            _ => RoomType.Normal,
-        };
-        if (type == RoomType.Start && !tiles.Any(r => r.Contains('S'))) throw Bad("start rooms need an 'S' spawn tile.");
-        if (type == RoomType.Exit && !tiles.Any(r => r.Contains('X'))) throw Bad("exit rooms need an 'X' exit tile.");
 
         // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
         var doors = new Dictionary<Dir, IReadOnlyList<int>>();
@@ -258,7 +249,6 @@ public sealed class RoomDef
         {
             Id = id,
             Name = Str(e, "name") ?? id,
-            Type = type,
             DoorSlots = doors,
             Tiles = tiles,
             Guards = guards,

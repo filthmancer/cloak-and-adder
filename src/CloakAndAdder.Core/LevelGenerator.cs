@@ -1,8 +1,9 @@
 namespace CloakAndAdder.Core;
 
 /// <summary>
-/// Builds a level from the room pool: a winding main path from a start room to an exit room,
-/// plus a few dead-end side rooms. Rooms may be rotated to fit the doors a slot needs. Some doors
+/// Builds a level from the room pool: a winding main path from a room with a spawn tile to a room
+/// with an exit tile, plus a few dead-end side rooms. One spawn tile in the first room and one exit
+/// tile in the last become the real ones; every other spawn and exit tile is plain floor. Rooms may be rotated to fit the doors a slot needs. Some doors
 /// along the main path are locked, each with a keycard of its colour placed where the snake can
 /// reach it first.
 /// </summary>
@@ -16,10 +17,9 @@ public static class LevelGenerator
         // 1. Lay out room slots on a coarse grid.
         var path = WalkPath(rng, mainPathRooms);
         var doors = new Dictionary<Cell, HashSet<Dir>>();
-        var types = new Dictionary<Cell, RoomType>();
-        foreach (var c in path) { doors[c] = new(); types[c] = RoomType.Normal; }
-        types[path[0]] = RoomType.Start;
-        types[path[^1]] = RoomType.Exit;
+        foreach (var c in path) doors[c] = new();
+        // The first room must have a spawn tile and the last an exit tile.
+        var needs = new Dictionary<Cell, char> { [path[0]] = 'S', [path[^1]] = 'X' };
         for (int i = 0; i + 1 < path.Count; i++) Connect(doors, path[i], path[i + 1]);
 
         int branches = path.Count > 2 ? mainPathRooms / 3 : 0;
@@ -30,7 +30,6 @@ public static class LevelGenerator
             if (free.Count == 0) continue;
             var side = free[rng.Next(free.Count)];
             doors[side] = new();
-            types[side] = RoomType.Normal;
             Connect(doors, from, side);
         }
 
@@ -46,7 +45,7 @@ public static class LevelGenerator
         var slots = doors.Keys.OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
         foreach (var slot in slots)
         {
-            picked[slot] = PickRoom(pool, rng, types[slot], slot, doors[slot], picked, used);
+            picked[slot] = PickRoom(pool, rng, needs.GetValueOrDefault(slot, '.'), slot, doors[slot], picked, used);
             used.Add(picked[slot].Id);
         }
 
@@ -64,14 +63,21 @@ public static class LevelGenerator
 
         var origins = new Dictionary<Cell, Cell>();
         var pendingGuards = new List<(GuardDef def, Cell origin)>();
+        var marks = new Dictionary<Cell, List<(char Mark, Cell At)>>();
         foreach (var slot in slots)
         {
             var room = picked[slot];
             var origin = new Cell((slot.X - minX) * strideX, (slot.Y - minY) * strideY);
             origins[slot] = origin;
-            Stamp(level, room, origin, doors[slot].Select(d => RoomDef.EdgeCell(d, doorAt[(slot, d)])).ToHashSet());
+            marks[slot] = Stamp(level, room, origin, doors[slot].Select(d => RoomDef.EdgeCell(d, doorAt[(slot, d)])).ToHashSet());
             pendingGuards.AddRange(room.Guards.Select(g => (g, origin)));
         }
+
+        // One of the first room's spawn tiles and one of the last room's exit tiles are the real ones.
+        var spawns = marks[path[0]].Where(m => m.Mark == 'S').Select(m => m.At).ToList();
+        var exits = marks[path[^1]].Where(m => m.Mark == 'X').Select(m => m.At).ToList();
+        level.Spawn = spawns[rng.Next(spawns.Count)];
+        level[exits[rng.Next(exits.Count)]] = Tile.Exit;
 
         // 3. Turn guard waypoints into walkable patrol cycles.
         foreach (var (def, origin) in pendingGuards)
@@ -112,9 +118,10 @@ public static class LevelGenerator
 
     /// <summary>
     /// A room, in some rotation, with a door slot on every side the slot connects on. Next to a room
-    /// that is already chosen, the two must have at least one slot in the same place.
+    /// that is already chosen, the two must have at least one slot in the same place. With
+    /// <paramref name="need"/> 'S' or 'X', the room must also have that tile.
     /// </summary>
-    private static RoomDef PickRoom(RoomPool pool, Random rng, RoomType type, Cell slot, HashSet<Dir> needed,
+    private static RoomDef PickRoom(RoomPool pool, Random rng, char need, Cell slot, HashSet<Dir> needed,
         Dictionary<Cell, RoomDef> picked, HashSet<string> used)
     {
         bool Fits(RoomDef room) => needed.All(side =>
@@ -125,16 +132,18 @@ public static class LevelGenerator
         });
 
         var fits = new List<RoomDef>();
-        foreach (var room in pool.Rooms.Where(r => r.Type == type))
+        foreach (var room in pool.Rooms.Where(r => need == '.' || r.Tiles.Any(row => row.Contains(need))))
             fits.AddRange(room.Variants().Where(Fits));
-        if (fits.Count == 0) return RoomPool.Fallback(type);
+        if (fits.Count == 0) return RoomPool.Fallback(need);
         var fresh = fits.Where(r => !used.Contains(r.Id)).ToList();
         if (fresh.Count > 0) fits = fresh;
         return fits[rng.Next(fits.Count)];
     }
 
-    private static void Stamp(Level level, RoomDef room, Cell origin, HashSet<Cell> doorCells)
+    /// <summary>Copies a room into the level. Returns its spawn and exit tiles, which are stamped as floor.</summary>
+    private static List<(char Mark, Cell At)> Stamp(Level level, RoomDef room, Cell origin, HashSet<Cell> doorCells)
     {
+        var marks = new List<(char, Cell)>();
         for (int y = 0; y < RoomDef.Height; y++)
             for (int x = 0; x < RoomDef.Width; x++)
             {
@@ -150,14 +159,14 @@ public static class LevelGenerator
                 level[world] = ch switch
                 {
                     '#' => Tile.Wall,
-                    'X' when room.Type == RoomType.Exit => Tile.Exit,
                     _ => Tile.Floor,
                 };
-                if (ch == 'S' && room.Type == RoomType.Start) level.Spawn = world;
+                if (ch is 'S' or 'X') marks.Add((ch, world));
                 if (ch == 'k') level.KeycardSpots.Add(world);
             }
         level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
         level.Rooms.Add(new PlacedRoom(room, origin));
+        return marks;
     }
 
     /// <summary>

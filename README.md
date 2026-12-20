@@ -83,13 +83,13 @@ can be a door slot.
 | --- | --- |
 | `#` | Wall |
 | `.` | Floor |
-| `S` | Snake spawn (start rooms) |
-| `X` | Level exit (exit rooms) |
+| `S` | Possible snake spawn |
+| `X` | Possible level exit |
 | `k` | Keycard spot: a place a keycard may appear |
 
 ```json
 {
-  "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
+  "id": "server-racks", "name": "Server racks", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
   "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
   "guards": [{ "path": [[1, 5, 8, 5, 5], [5, 5, 8, 5, 9, 5, 1], [9, 5, 20, 5, 5]], "loop": false, "spin": 0 }]
@@ -106,7 +106,7 @@ can be a door slot.
   inside the room; format 2 counted in ticks twice as long
   (times are doubled), and rooms without `v` are 11 rows tall with times in moves (times ×8, three
   floor rows added at the top and bottom).
-- `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
+- Any room can have any number of `S` and `X` tiles. A level's main path starts in a room with an `S` and ends in a room with an `X`; one `S` in the first room becomes the spawn and one `X` in the last room the exit. Every other `S` and `X` in the level is plain floor. (Older files may still have a `type` field; it is ignored.)
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
   middle of the side.
 - `doorCells`: optional, replaces `doors`. Door slots per side as positions along the edge (1 to 9,
