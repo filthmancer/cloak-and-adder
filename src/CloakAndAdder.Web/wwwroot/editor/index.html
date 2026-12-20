@@ -120,6 +120,11 @@ body.room-mode main { max-width: none; height: 100%; }
 .pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 6); overflow: auto;
   padding: 6px; gap: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); overscroll-behavior: contain; }
 .pop label { font-size: 11px; gap: 2px; }
+/* A selected entity's name, copy and delete, held at the top while the rest scrolls. */
+.pop-head { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 4px; margin: -6px -6px 0; padding: 6px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+.pop-head span { flex: 1; font-size: 12px; font-weight: 600; }
+.pop-head .sq { width: 30px; height: 30px; }
 .pop .row { flex-wrap: nowrap; gap: 6px; align-items: flex-end; }
 .pop .grow { flex: 1 1 0; }
 .pop select { height: 30px; padding: 0 6px; font-size: 12px; }
@@ -278,6 +283,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 .pool-item > svg { width: 33px; height: 51px; flex: none; background: var(--floor); border-radius: 3px; }
 .pool-item .meta { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .pool-item .name { font-weight: 600; }
+.pool-item .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .badge { font: 11px var(--display); text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .badge.start { color: var(--snake); border-color: var(--snake); }
 .badge.exit { color: #8fb8ff; border-color: var(--exit); }
@@ -930,7 +936,7 @@ function pickTool(id) {
   if (state.tool === id) {
     if (toolHasSettings(id)) state.brushOpen = !state.brushOpen;
     else state.tool = null;
-  } else { state.tool = id; state.brushOpen = true; }
+  } else { state.tool = id; state.brushOpen = true; if (brush[id] && brush[id].copy) delete brush[id].copy; }
   render();
 }
 // A tool can be tapped (pick it as the brush) or dragged from the palette and dropped on a cell.
@@ -1043,6 +1049,8 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "d") return { gate: gateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "b") return { button: buttonAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "k") return { reward: rewardAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  // Entities with no settings of their own still get the popup, for its copy and delete buttons.
+  if (!tool && sel && sel.kind === "tile" && "SXc".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
 const toolHasSettings = id => id === "f" || id === "d" || id === "k";
@@ -1108,6 +1116,7 @@ function renderSettings() {
   box.replaceChildren();
   box.hidden = !what;
   if (!what) return;
+  if (!what.brush) box.append(popHead(what));
   if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
   else if (what.brush === "d") box.append(...gateFields("bd", brush.d, render));
   else if (what.brush === "k") box.append(...rewardFields("bk", brush.k, render));
@@ -1115,14 +1124,47 @@ function renderSettings() {
   else if (what.grate) box.append(...grateFields("f", what.grate));
   else if (what.gate) box.append(...gateFields("d", what.gate));
   else if (what.button) box.append(...buttonFields(what.button));
+  else if (what.tile) {}
   else {
     const g = what.guard;
     box.append(nodeList(g), ...guardFields(g));
   }
   const NAMES = { f: "fire grate", d: "door", k: "reward" };
-  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : "Fire grate settings");
+  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
+}
+// The top of a selected entity's popup: its name, then copy and delete.
+const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+function popHead(what) {
+  const name = what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[tileAt(state.room, what.cell[0], what.cell[1])];
+  const copyB = el("button", { type: "button", class: "sq", id: "pop-copy", "aria-label": `Copy this ${name.toLowerCase()}`, title: "Copy: paint more like this", onclick: copySelection });
+  copyB.innerHTML = COPY_ICON;   // fixed markup
+  const delB = el("button", { type: "button", class: "sq danger", id: "pop-delete", "aria-label": `Delete this ${name.toLowerCase()}`, title: "Delete", onclick: deleteSelection });
+  delB.innerHTML = TRASH_ICON;   // fixed markup
+  return el("div", { class: "pop-head" }, el("span", { text: name }), copyB, delB);
+}
+// Copy: the tool for the selected entity becomes the brush, with the entity's settings. A copied guard
+// brings its whole patrol, moved to wherever it is painted.
+function copySelection() {
+  const sel = state.sel, room = state.room;
+  if (!sel) return;
+  let tool;
+  if (sel.kind === "guard") {
+    const g = room.guards[sel.i], n0 = g.path[0];
+    tool = g.tank ? "T" : "G";
+    const { path, ...rest } = g;
+    brush[tool] = { look: lookOf(n0), copy: { ...JSON.parse(JSON.stringify(rest)), path: path.map(n => n.map((v, k) => k === 2 ? v : v - ([0, 3, 5].includes(k) ? n0[0] : n0[1]))) } };
+  } else {
+    tool = tileAt(room, sel.x, sel.y);
+    const key = sel.x + "," + sel.y;
+    if (tool === "f") brush.f = { ...room.grates[key] };
+    if (tool === "d") brush.d = { ...room.gates[key] };
+    if (tool === "k") brush.k = { ...room.rewards[key] };
+  }
+  state.tool = tool; state.brushOpen = true; state.sel = null;
+  toast(`Painting copies of this ${(tool === "G" ? "Guard" : tool === "T" ? "Tank" : TILE_NAME[tool]).toLowerCase()}.`);
+  render();
 }
 // Beside the thing, never over its cell, and always wholly on screen; or just above the tools for a held tool.
 function placeSettings(what = settingsFor()) {
@@ -1238,7 +1280,6 @@ function renderBoard() {
     let cls = inside(x, y) ? (ch === "#" ? "t-wall" : ch === "X" ? "t-exit" : "t-floor") : "t-border";
     if (edge) cls = door ? "t-door" : "t-door-off";
     svg.append(sv("rect", { x, y, width: 1, height: 1, class: cls }));
-    if (door) svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: edge[0] }));
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .126, y: y + .126, width: .748, height: .748, rx: .238, class: "m-spawn" }));
     if (ch === "f") {
@@ -1355,12 +1396,12 @@ function renderPool() {
   else if (!pool.length) list.append(el("li", { class: "muted", text: "The pool is empty. Save a room, or add rooms from JSON below." }));
   for (const r of pool) {
     const meta = el("div", { class: "meta" },
-      el("div", { class: "name", text: r.id }),
-      el("div", { class: "row" }, el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` }),
+      el("div", { class: "name-row" }, el("span", { class: "name", text: r.id }),
         ...(findAll(r, "S").length ? [el("span", { class: "badge start", text: r.startOnly ? "start only" : "start", title: r.startOnly ? "Only ever the first room of a level" : "" })] : []),
         ...(findAll(r, "X").length ? [el("span", { class: "badge exit", text: "exit" })] : []),
         ...(state.source === "remote" ? (editedRemote(r) ? [el("span", { class: "badge changed", text: "local changes", title: "Changed on this device since the remote pool was loaded" })] : [])
-          : tokenPush && changed.local.has(r.id) ? [el("span", { class: "badge changed", text: "changed", title: "Saved here since it was last pushed" })] : [])));
+          : tokenPush && changed.local.has(r.id) ? [el("span", { class: "badge changed", text: "changed", title: "Saved here since it was last pushed" })] : [])),
+      el("div", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` }));
     const sure = confirmDelete === r.id;
     const del = el("button", { type: "button", class: "sq danger" + (sure ? " confirm" : ""), "aria-label": sure ? `Confirm deleting ${r.id}` : `Delete ${r.id}`, title: sure ? "Tap again to delete" : "Delete" });
     del.innerHTML = TRASH_ICON;   // fixed markup, never user data
@@ -1537,7 +1578,13 @@ function applyAt(tool, x, y, first, dropped) {
   } else if (tool === "G" || tool === "T") {
     if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
-    room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], tank: tool === "T" });
+    // A copied patrol is moved here, if every node lands on floor; otherwise only its first node is placed.
+    const moved = b.copy && b.copy.path.map(n => n.map((v, k) => k < 2 ? v + (k ? y : x) : k > 2 ? clamp(v + (k % 2 ? x : y), 0, (k % 2 ? W : H) - 1) : v));
+    if (moved && moved.every(n => walkable(room, n[0], n[1]))) room.guards.push({ ...JSON.parse(JSON.stringify(b.copy)), path: moved });
+    else {
+      if (moved && moved.length > 1) toast("The copied patrol doesn't fit here, so only its first node was placed.", true);
+      room.guards.push(b.copy ? { ...JSON.parse(JSON.stringify(b.copy)), path: [moved[0]] } : { path: [[x, y, DEFAULT_WAIT, ...t, ...t]], tank: tool === "T" });
+    }
     // Placed by pressing on the grid: keep dragging and its first node's look node follows the cursor.
     if (first && !dropped) { state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 }; lookDrag = 3; }
   } else {
