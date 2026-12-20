@@ -8,8 +8,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
 - A guard that sees your head stops with a yellow **?** over it while it susses you out (a step later it turns to look at the cell it spotted you on): once it has
-  seen your head for 2 steps, a red **!** takes its place and it chases you. If your head slips out of
-  its sight while it susses, it stands where it is looking at where it last saw you, and after 8 steps
+  seen your head for 3 steps, a red **!** takes its place and it chases you. If your head slips out of
+  its sight while it susses, it stands where it is looking at where it last saw you, and after 2 steps
   (`GameConfig.SussLoseSightSteps`, counted from the step after it lost you) without seeing you again it heads back to its route. A sussing guard looks straight at where it saw you, diagonals included;
   a chasing guard can look diagonally too. Either turns to keep your head in view: on the step your head
   slips out of its sight it turns to where the head went, and after that heads for that spot. A chasing guard keeps its facing while your
@@ -39,7 +39,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   guards see nothing, until you enter. Leaving a room sends its living guards back to where they
   started, patrolling and unhurt.
 - Everything runs on one clock, counted in **steps**, the game's one unit of time: a step every
-  100 ms ("Step, ms" in the menu, in 10 ms steps). Every speed and duration is a whole number of
+  90 ms ("Step, ms" in the menu, in 10 ms steps). Every speed and duration is a whole number of
   steps, never less than one. A move from one cell to the next takes the snake 2 steps
   (`GameConfig.SnakeSpeed`) and can start on any step, so the snake sets off on the very next step
   after you swipe. Guards walk the same way, taking 2 steps per cell (`GameConfig.GuardSpeed`), and
@@ -50,7 +50,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
-- **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 0.4): how long the snake and
+- **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 0.6): how long the snake and
   guards take to glide into the cell they count as being in, as a share of the time that move takes (step
   length times the steps it needs). At 1 the snake glides for its whole 2-step move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.

@@ -315,7 +315,7 @@
     private const double AxisRatio = 1.5;
     /// <summary>Real time of one step, the game's one unit of time. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
     private int _stepMs = DefaultStepMs;
-    private const int DefaultStepMs = 100, MinStepMs = 20, MaxStepMs = 2000, StepMsStride = 10;
+    private const int DefaultStepMs = 90, MinStepMs = 20, MaxStepMs = 2000, StepMsStride = 10;
     private const string StepMsStorageKey = "cloak-and-adder.step-ms";
     /// <summary>The tick length saved when a step was four ticks. Four of them keep the game at the same pace.</summary>
     private const string OldTickStorageKey = "cloak-and-adder.tick-ms-fine";
@@ -425,7 +425,7 @@
     /// snaps. In the menu and saved on the device.
     /// </summary>
     private int _motionTenths = DefaultMotionTenths;
-    private const int DefaultMotionTenths = 4;
+    private const int DefaultMotionTenths = 6;
     /// <summary>The glide into a new cell for a move of <paramref name="moveSteps"/> steps.</summary>
     private string Glide(int moveSteps) => _motionTenths == 0 ? "; transition: none"
         : FormattableString.Invariant($"; transition-duration: {_motionTenths * _stepMs * Math.Max(1, moveSteps) / 10}ms; transition-timing-function: ease-out");

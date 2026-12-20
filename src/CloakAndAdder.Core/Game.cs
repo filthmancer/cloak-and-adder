@@ -31,12 +31,12 @@ public sealed class GameConfig
     /// <summary>Tail segments lost each time a guard runs into the snake's head.</summary>
     public int GuardDamage { get; set; } = 1;
     /// <summary>Steps a guard that spots the head stands sussing it out, showing "?", before it gives chase.</summary>
-    public int SussSteps { get; set; } = 2;
+    public int SussSteps { get; set; } = 3;
     /// <summary>
     /// Steps a sussing guard that lost sight of the head stands watching where it last saw it, counted from
     /// the step after it lost it, before it gives up and heads back to its route.
     /// </summary>
-    public int SussLoseSightSteps { get; set; } = 8;
+    public int SussLoseSightSteps { get; set; } = 2;
     /// <summary>Steps a chasing guard stands still after running into the snake's head.</summary>
     public int HitWaitSteps { get; set; } = 6;
     /// <summary>Steps the head must stay out of a chasing guard's sight before the guard gives up.</summary>
