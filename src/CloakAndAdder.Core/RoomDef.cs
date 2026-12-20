@@ -12,10 +12,13 @@ namespace CloakAndAdder.Core;
 /// Its walking speed is global: <see cref="GameConfig.GuardSpeed"/>, or <see cref="GameConfig.TankSpeed"/> for a tank,
 /// a guard that cannot be eaten.
 /// A waypoint with no wait given waits as long as one step, so guards pause at every node.
-/// A guard with one waypoint that spins turns its look a quarter every <see cref="GameConfig.SpinInterval"/> ticks.
+/// Waypoints can share a cell: a guard that loops over four waypoints on one cell, each looking another
+/// way, stands and turns. Rooms that gave a standing guard a "spin" get such a path when read.
 /// </summary>
-public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, int Spin, bool IsTank)
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, bool IsTank)
 {
+    /// <summary>Ticks between quarter turns of a standing guard that spun, in rooms from before spins were paths.</summary>
+    public const int OldSpinInterval = 16;
     /// <summary>Ticks a guard waits at a waypoint that does not say. Rooms that gave a guard a speed wait that long instead.</summary>
     public const int DefaultWait = 16;
     /// <summary>How far away an old room's guard looked when it did not say: the distance given to its converted look targets.</summary>
@@ -115,8 +118,6 @@ public sealed class RoomDef
                 var m = Map(new Cell(x, y));
                 grid[m.Y][m.X] = Tiles[y][x];
             }
-        // One mirror reverses which way a spinning guard turns; two cancel out.
-        int spinSign = flipX ^ flipY ? -1 : 1;
         return new RoomDef
         {
             Id = Id,
@@ -133,7 +134,6 @@ public sealed class RoomDef
                     Path = g.Path.Select(Map).ToList(),
                     Looks = g.Looks.Select(l => new Cell(flipX ? -l.X : l.X, flipY ? -l.Y : l.Y)).ToList(),
                     BackLooks = g.BackLooks.Select(l => new Cell(flipX ? -l.X : l.X, flipY ? -l.Y : l.Y)).ToList(),
-                    Spin = g.Spin * spinSign,
                 })
                 .ToList(),
             Grates = Grates.Select(g => g with { At = Map(g.At) }).ToList(),
@@ -226,7 +226,19 @@ public sealed class RoomDef
                 var backs = path.Select((c, i) => backTargets[i] is { } t && t != c ? t - c
                     : targets[i] is { } u && u != c ? looks[i] : oldBacks[i]).ToList();
                 bool tank = g.TryGetProperty("tank", out var tk) && tk.ValueKind == JsonValueKind.True;
-                guards.Add(new GuardDef(path, waits, looks, backs, loop, spin, tank));
+                if (spin != 0 && path.Count == 1)
+                {
+                    // A standing guard that spun: four waypoints on its cell, looping, each looking a quarter
+                    // turn on in the way it spun. It starts looking the way it faced (the last waypoint's look,
+                    // which it arrives at the first with) and turns every 16 ticks, as it used to.
+                    var face = Cardinal(looks[0]);
+                    path = Enumerable.Repeat(path[0], 4).ToList();
+                    waits = Enumerable.Repeat(GuardDef.OldSpinInterval, 4).ToList();
+                    looks = Enumerable.Range(1, 4).Select(k => face.Clockwise(spin * (k % 4)) * GuardDef.DefaultSight).ToList();
+                    backs = looks.ToList();
+                    loop = true;
+                }
+                guards.Add(new GuardDef(path, waits, looks, backs, loop, tank));
             }
         }
 
@@ -284,6 +296,9 @@ public sealed class RoomDef
         }
         return (path.Select((c, i) => Reach(c, outs[i])).ToList(), path.Select((c, i) => Reach(c, backs[i])).ToList());
     }
+
+    /// <summary>The nearest of the four compass steps to an offset (ties go north or south).</summary>
+    private static Cell Cardinal(Cell c) => Math.Abs(c.X) > Math.Abs(c.Y) ? new Cell(Math.Sign(c.X), 0) : new Cell(0, c.Y < 0 ? -1 : 1);
 
     private static bool InRoom(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
 

@@ -12,8 +12,6 @@ public sealed class GameConfig
     public int GuardSpeed { get; set; } = 8;
     /// <summary>Ticks a tank takes to walk one cell.</summary>
     public int TankSpeed { get; set; } = 16;
-    /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
-    public int SpinInterval { get; set; } = 16;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
     public int StunTurns { get; set; } = 40;
     /// <summary>Ticks the snake takes to move one cell: the snake's speed. Guard and grate times are in ticks.</summary>
@@ -38,12 +36,10 @@ public sealed class Guard
     public Cell Look { get; internal set; }
     /// <summary>The way the guard faces, in degrees clockwise from north, to the nearest eighth of a turn.</summary>
     public int FacingAngle => Look.EighthAngle;
-    public int Spin { get; }
     /// <summary>A tank: a guard that cannot be eaten, which walks at <see cref="GameConfig.TankSpeed"/>.</summary>
     public bool IsTank { get; }
     /// <summary>Ticks it takes to walk one cell.</summary>
     public int Speed { get; }
-    internal int SpinClock;
     internal int StepClock;
     /// <summary>Whether the guard has crossed into the next cell on the walk it is on.</summary>
     internal bool Crossed;
@@ -63,10 +59,11 @@ public sealed class Guard
         Room = Level.RoomOriginOf(Route[0]);
         Waits = spawn.Waits;
         Looks = spawn.Looks;
-        Spin = spawn.Spin;
         IsTank = spawn.IsTank;
         Speed = Math.Max(1, spawn.IsTank ? config.TankSpeed : config.GuardSpeed);
-        Look = Looks[0];
+        // A guard starts as if it had just walked in to its first waypoint, looking the way it would have
+        // arrived: it turns to the waypoint's own look once it has waited there.
+        Look = Looks[^1];
         WalkFrom = WalkTo = Route[0];
     }
 }
@@ -274,19 +271,19 @@ public sealed class Game
                 g.Stunned--;
                 continue;
             }
-            if (g.Route.Count > 1)
+            if (g.Route.Count < 2) continue;
+            // Stand for this cell's wait, then spend Speed ticks walking to the next one, crossing into
+            // it halfway. The next waypoint can be on the same cell: then the guard turns without walking.
+            int wait = g.Crossed ? g.Waits[(g.RouteIndex - 1 + g.Route.Count) % g.Route.Count] : g.Waits[g.RouteIndex];
+            int walked = ++g.StepClock - wait;
+            if (walked > 0 && (g.Crossed || NextCell(g) != g.Position))
             {
-                // Stand for this cell's wait, then spend Speed ticks walking to the next one,
-                // crossing into it halfway.
-                int wait = g.Crossed ? g.Waits[(g.RouteIndex - 1 + g.Route.Count) % g.Route.Count] : g.Waits[g.RouteIndex];
-                int walked = ++g.StepClock - wait;
-                if (walked <= 0) continue;
                 if (!g.Crossed)
                 {
                     // Done waiting: turn to this cell's look and set off. A guard arriving at a
                     // waypoint keeps the look it walked in with until its wait there is over.
                     if (walked == 1) g.Look = g.Looks[g.RouteIndex];
-                    var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
+                    var step = NextCell(g);
                     g.WalkFrom = g.Position;
                     g.WalkTo = step;
                     if (walked * 2 >= g.Speed)
@@ -313,11 +310,25 @@ public sealed class Game
                     g.WalkProgress = 0;
                 }
             }
-            else if (g.Spin != 0 && ++g.SpinClock >= Config.SpinInterval)
-            {
-                g.SpinClock = 0;
-                g.Look = g.Look.Clockwise(g.Spin);
-            }
+            TurnInPlace(g);
+        }
+    }
+
+    private static Cell NextCell(Guard g) => g.Route[(g.RouteIndex + 1) % g.Route.Count];
+
+    /// <summary>
+    /// Moves a standing guard on to its next waypoints for as long as they are on its own cell and
+    /// it has waited out the one it is at. Each takes the look of the one it leaves, so a waypoint's
+    /// wait is spent looking the way the one before pointed. A wait of 16 ticks lasts 16 ticks.
+    /// </summary>
+    private static void TurnInPlace(Guard g)
+    {
+        for (int n = 0; n < g.Route.Count; n++)
+        {
+            if (g.Crossed || g.StepClock < g.Waits[g.RouteIndex] || NextCell(g) != g.Position) return;
+            g.Look = g.Looks[g.RouteIndex];
+            g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
+            g.StepClock = 0;
         }
     }
 

@@ -116,6 +116,8 @@ body.room-mode main { max-width: none; height: 100%; }
 .node-row .sq { width: 30px; height: 30px; }
 .node-row .stepper { flex: 1 1 auto; width: auto; min-width: 56px; }
 .pop .add-node { width: 100%; }
+.quick { display: flex; gap: 4px; }
+.pop .quick button { flex: 1 1 0; }
 #tools-toggle .chev { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle .chev { transform: none; }
 /* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
@@ -325,7 +327,7 @@ const GUARD_SIGHT = 4;
 // How far old rooms' guards looked when they did not say, and the most they could. Mirrors GuardDef.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
-const TICKS_PER_MOVE = 8, SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 5;
+const TICKS_PER_MOVE = 8, OLD_SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 5;
 const edgeLen = side => side === "N" || side === "S" ? W : H;
 const mid = side => Math.floor(edgeLen(side) / 2);
 const SIDES = "NESW";
@@ -464,7 +466,11 @@ function normalizeRoom(raw) {
       const look = usable(p, t) ? t : [p[0] + old.looks[i][0], p[1] + old.looks[i][1]];
       p.push(...look, ...(usable(p, b) ? b : usable(p, t) ? t : [p[0] + old.backs[i][0], p[1] + old.backs[i][1]]));
     });
-    room.guards.push({ path, loop: !!g.loop, spin: Math.sign(g.spin | 0), tank: g.tank === true });
+    const guard = { path, loop: !!g.loop, tank: g.tank === true };
+    // A standing guard that spun becomes a spin path: mirrors the conversion in RoomDef.FromJson.
+    const spin = Math.sign(g.spin | 0);
+    if (spin && path.length === 1) spinPath(guard, path[0], cardinal(lookOf(path[0])), spin, OLD_SPIN_EVERY);
+    room.guards.push(guard);
   }
   return room;
 }
@@ -488,6 +494,15 @@ function oldLooks(room, path, loop, facing, sight) {
   return { looks: path.map((c, i) => reach(c, outs[i])), backs: path.map((c, i) => reach(c, backs[i])) };
 }
 const inRoom = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+// The nearest compass step to an offset (ties go north or south). Mirrors RoomDef.Cardinal.
+const cardinal = ([x, y]) => Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, y < 0 ? -1 : 1];
+// Turns a guard into one that stands at `at` and turns a quarter (clockwise for spin 1) every `wait`
+// ticks: four looping nodes on that cell. It arrives at the first with the last node's look, so the last
+// node looks the way it starts, `face`, and each other node a quarter on from the one before.
+function spinPath(g, at, face, spin, wait) {
+  g.path = [1, 2, 3, 0].map(k => { const d = turnLook(face, spin * k), t = lookTarget(at[0], at[1], [d[0] * DEFAULT_SIGHT, d[1] * DEFAULT_SIGHT]); return [at[0], at[1], wait, ...t, ...t]; });
+  g.loop = true;
+}
 // Where a node looks, as an offset from the node, and where it looks on a back-and-forth guard's way back.
 const lookOf = p => [p[3] - p[0], p[4] - p[1]];
 const backOf = p => [p[5] - p[0], p[6] - p[1]];
@@ -537,13 +552,14 @@ function buildRoute(room, g) {
     if (!leg) continue;
     const from = lookOf(pts[last]);
     last = i;
-    for (const c of leg.slice(1)) { cells.push(c); waits.push(0); looks.push(from); point.push(i); }
+    // A node on the same cell as the one before is one more stop there, with no walk between.
+    for (const c of leg.length === 1 ? leg : leg.slice(1)) { cells.push(c); waits.push(0); looks.push(from); point.push(i); }
     waits[waits.length - 1] = pts[i][2] || 0;
     looks[looks.length - 1] = lookOf(pts[i]);
   }
   if (cells.length > 1) {
     const back = g.loop ? bfs(room, cells[cells.length - 1], cells[0]) : null;
-    if (back && back.length >= 2) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[last])); }
+    if (back) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[last])); }
     else for (let i = cells.length - 2; i >= 1; i--) {
       cells.push(cells[i]); waits.push(waits[i]);
       looks.push(point[i] === last ? lookOf(pts[last]) : backOf(pts[point[i]]));
@@ -553,18 +569,23 @@ function buildRoute(room, g) {
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
 // Mirrors the guards in Game.TickWorld: stand for the cell's wait, then take `speed` ticks to step.
-// A guard takes a cell's look when it reaches the cell.
+// A guard keeps the look it walked in with until its wait at a cell is over, then turns to that cell's
+// look and sets off. When the next cell is the same cell it turns there at once, without a step. It
+// starts as if it had just arrived at its first node, with the look of the last cell of its route.
 function guardAt(g, route, tick) {
-  const { cells, waits, looks } = route;
-  if (cells.length > 1) {
-    // Mirrors the game: a guard keeps the look it walked in with until its wait at a cell is over,
-    // then turns to that cell's look and sets off. At the start it already has node 0's look.
-    let i = 0, clock = 0, moved = false;
-    for (let t = 0; t < tick; t++) if (++clock >= speedOf(g) + waits[i]) { clock = 0; i = (i + 1) % cells.length; moved = true; }
-    const waiting = moved && clock <= waits[i];
-    return { pos: cells[i], look: waiting ? looks[(i - 1 + cells.length) % cells.length] : looks[i] };
+  const { cells, waits, looks } = route, n = cells.length;
+  if (n < 2) return { pos: cells[0], look: looks[0] };
+  const same = i => cells[(i + 1) % n][0] === cells[i][0] && cells[(i + 1) % n][1] === cells[i][1];
+  let i = 0, clock = 0, look = looks[n - 1];
+  for (let t = 0; t < tick; t++) {
+    clock++;
+    if (!same(i)) {
+      if (clock === waits[i] + 1) look = looks[i];
+      if (clock >= waits[i] + speedOf(g)) { clock = 0; i = (i + 1) % n; }
+    }
+    for (let k = 0; k < n && clock >= waits[i] && same(i); k++) { look = looks[i]; i = (i + 1) % n; clock = 0; }
   }
-  return { pos: cells[0], look: turnLook(looks[0], g.spin * Math.floor(tick / SPIN_EVERY)) };
+  return { pos: cells[i], look };
 }
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to GUARD_SIGHT,
 // and no further to the side than half the distance ahead.
@@ -634,7 +655,7 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, spin: g.spin, ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -651,7 +672,7 @@ let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
-const brush = { G: { spin: 0, look: [0, DEFAULT_SIGHT] }, T: { spin: 0, look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE } };
+const brush = { G: { look: [0, DEFAULT_SIGHT] }, T: { look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -818,7 +839,7 @@ function number(id, label, value, min, max, apply, commit = touch, stacked = fal
 function settingsFor() {
   if (!state.settingsOpen || state.view !== "room") return null;
   const room = state.room, sel = state.sel, tool = state.tool;
-  if (tool === "G" || tool === "T" || tool === "f") return { brush: tool };
+  if (toolHasSettings(tool)) return { brush: tool };
   const g = selGuard();
   if (g && !tool) {
     const route = buildRoute(room, g);
@@ -827,19 +848,49 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
-const toolHasSettings = id => id === "G" || id === "T" || id === "f";
-const SPINS = [[0, "Still"], [1, "Clockwise"], [-1, "Anticlockwise"]];
+const toolHasSettings = id => id === "f";
 function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
       number(prefix + "-on", "Lit (ticks)", g.on, 1, MAX_TICKS, v => g.on = v, commit, true),
       number(prefix + "-off", "Off (ticks)", g.off, 1, MAX_TICKS, v => g.off = v, commit, true)),
     number(prefix + "-delay", "First lit after", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
 }
-function guardFields(prefix, g, commit, many) {
-  const out = [];
-  if (many) out.push(pick(prefix + "-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1", commit));
-  else out.push(pick(prefix + "-spin", "Spin", g.spin, SPINS, v => g.spin = +v, commit));
-  return out;
+function guardFields(g) {
+  return [pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1"),
+    el("div", { class: "quick" },
+      el("button", { type: "button", id: "quick-spin", text: "Spin", title: "Stand on this node and turn a quarter every 16 ticks", onclick: quickSpin }),
+      el("button", { type: "button", id: "quick-loop", text: "4 loop", title: "Walk a square loop through four corners, starting here", onclick: quickLoop }))];
+}
+// The quick paths start from the selected node.
+const quickFrom = g => g.path[state.sel.node] || g.path[0];
+function quickSpin() {
+  const g = selGuard();
+  if (!g) return;
+  const n = quickFrom(g);
+  spinPath(g, n, cardinal(lookOf(n)), 1, DEFAULT_WAIT);
+  state.sel.node = 0;
+  touch();
+}
+// A square, as big as fits (3 cells a side down to 1), with corners on floor and the guard walking
+// straight along its sides if it can, or else any way round between the corners.
+function quickLoop() {
+  const g = selGuard(), room = state.room;
+  if (!g) return;
+  const [x, y] = quickFrom(g);
+  const straight = (a, b) => { const p = bfs(room, a, b); return p && p.length === Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + 1; };
+  for (const strict of [true, false])
+    for (let size = 3; size >= 1; size--)
+      for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const c = [[x, y], [x + size * dx, y], [x + size * dx, y + size * dy], [x, y + size * dy]];
+        if (c.some(p => !walkable(room, p[0], p[1]))) continue;
+        if (!c.every((p, k) => strict ? straight(p, c[(k + 1) % 4]) : bfs(room, p, c[(k + 1) % 4]))) continue;
+        // Each corner looks along the side to the next one, the way it walks on.
+        g.path = c.map((p, k) => { const q = c[(k + 1) % 4], t = lookTarget(p[0], p[1], [q[0] - p[0], q[1] - p[1]]); return [p[0], p[1], DEFAULT_WAIT, ...t, ...t]; });
+        g.loop = true;
+        state.sel.node = 0;
+        return touch();
+      }
+  toast("There is no room for a square loop from this node.", true);
 }
 function renderSettings() {
   const box = $("settings"), what = settingsFor(), scroll = box.scrollTop;
@@ -847,13 +898,12 @@ function renderSettings() {
   box.hidden = !what;
   if (!what) return;
   if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
-  else if (what.brush === "G" || what.brush === "T") box.append(...guardFields("b" + what.brush.toLowerCase(), brush[what.brush], render, false));
   else if (what.grate) box.append(...grateFields("f", what.grate));
   else {
     const g = what.guard;
-    box.append(...guardFields("g", g, touch, g.path.length > 1), nodeList(g));
+    box.append(...guardFields(g), nodeList(g));
   }
-  const NAMES = { G: "guard", T: "tank", f: "fire grate" };
+  const NAMES = { f: "fire grate" };
   box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
@@ -907,9 +957,11 @@ function addNode() {
   const last = g.path[g.path.length - 1], prev = g.path[g.path.length - 2];
   const ahead = prev ? between(prev, last) : null;
   const order = (ahead && prev && Math.abs(last[0] - prev[0]) + Math.abs(last[1] - prev[1]) ? [ahead] : []).concat([...SIDES]);
-  for (const d of order) {
-    const x = last[0] + DELTA[d][0], y = last[1] + DELTA[d][1];
-    if (!walkable(room, x, y) || g.path.some(p => p[0] === x && p[1] === y)) continue;
+  // Free cells first, then cells the path already uses (nodes can share a cell).
+  for (const d of order.concat(order).map((d, k) => [d, k < order.length]))
+  {
+    const x = last[0] + DELTA[d[0]][0], y = last[1] + DELTA[d[0]][1];
+    if (!walkable(room, x, y) || (d[1] && g.path.some(p => p[0] === x && p[1] === y))) continue;
     // It looks the same way as the node before it.
     const t = lookTarget(x, y, lookOf(last));
     g.path.push([x, y, DEFAULT_WAIT, ...t, ...t]);
@@ -1130,7 +1182,8 @@ function moveSelection(x, y) {
     sel.x = x; sel.y = y;
   } else {
     const g = selGuard();
-    if (!g || tileAt(room, x, y) === "#" || g.path.some(at)) return;
+    // Nodes may share a cell, with each other or with the guard's other nodes.
+    if (!g || tileAt(room, x, y) === "#") return;
     // The look node moves with its node.
     const n = g.path[sel.node], t = lookTarget(x, y, lookOf(n)), b = lookTarget(x, y, backOf(n));
     n[0] = x; n[1] = y; n[3] = t[0]; n[4] = t[1]; n[5] = b[0]; n[6] = b[1];
@@ -1186,22 +1239,25 @@ function applyAt(tool, x, y, first, dropped) {
     setTile(room, x, y, tool);
     state.sel = dropped ? { kind: "tile", x, y } : null;
   }
-  else if (!first) return tool ? undefined : moveSelection(x, y);
+  else if (!first) { pendingToggle = false; return tool ? undefined : moveSelection(x, y); }
   else if (!tool) {
     const before = JSON.stringify(state.sel);
     // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
-    const cur = selGuard(), own = cur ? cur.path.findIndex(at) : -1;
+    // The selected node first: a node picked in the node list can be dragged even where others share its cell.
+    const cur = selGuard(), own = !cur ? -1 : cur.path[state.sel.node] && at(cur.path[state.sel.node]) ? state.sel.node : cur.path.findIndex(at);
     let i = room.guards.findIndex(g => at(g.path[0])), node = 0;
     if (i < 0) { i = room.guards.findIndex(g => g.path.some(at)); node = i < 0 ? 0 : room.guards[i].path.findIndex(at); }
     if (own >= 0) state.sel = { kind: "guard", i: state.sel.i, node: own };
     else if (i >= 0) state.sel = { kind: "guard", i, node };
     else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
-    state.settingsOpen = state.sel && JSON.stringify(state.sel) === before ? !state.settingsOpen : true;
+    // Tapping the selection again toggles its settings, but only once the finger lifts without dragging it.
+    if (state.sel && JSON.stringify(state.sel) === before) pendingToggle = true;
+    else state.settingsOpen = true;
     return render();
   } else if (tool === "G" || tool === "T") {
     if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
-    room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], loop: false, spin: b.spin, tank: tool === "T" });
+    room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], loop: false, tank: tool === "T" });
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     setTile(room, x, y, tool);
@@ -1211,7 +1267,12 @@ function applyAt(tool, x, y, first, dropped) {
 }
 $("board").addEventListener("pointerdown", e => { painting = true; lastCell = ""; $("board").setPointerCapture(e.pointerId); paint(e, true); });
 $("board").addEventListener("pointermove", e => { if (painting) paint(e, false); });
-for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, () => { painting = false; });
+let pendingToggle = false;
+for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, e => {
+  painting = false;
+  if (pendingToggle && e.type === "pointerup") { state.settingsOpen = !state.settingsOpen; render(); }
+  pendingToggle = false;
+});
 
 $("room-id").addEventListener("input", e => { state.room.id = state.room.name = slug(e.target.value); state.dirty = true; renderChecks(); renderHead(); });
 $("room-id").addEventListener("change", e => { e.target.value = state.room.id; });

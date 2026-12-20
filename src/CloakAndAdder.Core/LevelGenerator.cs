@@ -222,7 +222,8 @@ public static class LevelGenerator
             if (leg == null) continue;
             var from = points[last].Look;
             last = i;
-            foreach (var c in leg.Skip(1))
+            // A waypoint on the same cell as the one before is one more stop there, with no walk between.
+            foreach (var c in leg.Count == 1 ? leg : leg.Skip(1))
             {
                 route.Add(c);
                 waits.Add(0);
@@ -238,8 +239,9 @@ public static class LevelGenerator
         if (route.Count > 1)
         {
             var back = def.Loop ? level.FindPath(route[^1], route[0]) : null;
-            if (back != null && back.Count >= 2)
+            if (back != null)
             {
+                // Looping: walk from the last waypoint back to the first (nothing to add if they share a cell).
                 foreach (var c in back.Skip(1).Take(back.Count - 2))
                 {
                     route.Add(c);
@@ -261,6 +263,6 @@ public static class LevelGenerator
                 }
             }
         }
-        return new GuardSpawn(route, waits, looks, def.Spin, def.IsTank);
+        return new GuardSpawn(route, waits, looks, def.IsTank);
     }
 }

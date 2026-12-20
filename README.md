@@ -92,7 +92,7 @@ can be a door slot.
   "id": "server-racks", "name": "Server racks", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
   "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
-  "guards": [{ "path": [[1, 5, 8, 5, 5], [5, 5, 8, 5, 9, 5, 1], [9, 5, 20, 5, 5]], "loop": false, "spin": 0 }]
+  "guards": [{ "path": [[1, 5, 8, 5, 5], [5, 5, 8, 5, 9, 5, 1], [9, 5, 20, 5, 5]], "loop": false }]
 }
 ```
 
@@ -115,8 +115,12 @@ can be a door slot.
   same place, picked at random, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y, wait, lookX, lookY, backX, backY]`: the guard stands at the
   node for `wait` ticks, still looking the way it arrived, then turns to look at the cell
-  `lookX, lookY` and keeps that look until it has waited at the next node. (A guard starts out
-  already looking at its first node's target.) Left out, the wait is 16
+  `lookX, lookY` and keeps that look until it has waited at the next node. A guard starts as if it
+  had just walked in to its first node, looking the way it would have arrived. Nodes can share a
+  cell: going from one to the next on the same cell is a turn on the spot with no walk, so four
+  looping nodes on one cell, each looking another way, make a guard that stands and turns every
+  `wait` ticks. Rooms that gave a standing guard `spin` (`1` clockwise, `-1` anticlockwise) get
+  such a path when read, turning every 16 ticks as before. Left out, the wait is 16
   ticks (or the guard's `speed`, in rooms from before speeds were global). The guard walks the shortest route
   between nodes, then either retraces its steps or, with `loop`, walks back to the first node. A
   back-and-forth guard looks at `backX, backY` instead from the nodes between the two ends on its way
@@ -124,9 +128,7 @@ can be a door slot.
 - Looking: only the look target's direction from the guard counts, in any of eight directions or
   in between, not how far away it is. Every guard sees a cone that way, out to
   `GameConfig.GuardSight` cells (4), as wide on each side as half the distance ahead; walls and locked doors block
-  it. A guard takes a node's look when it reaches the node, keeps it while waiting there and walking
-  on to the next node, and takes that node's look when it gets there. A single node is a standing
-  guard that turns its look a quarter every 16 ticks if `spin` is `1` (clockwise) or `-1`. Biting a
+  it. A single node is a guard that stands looking one way. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
   and cannot be eaten: moving into one gets the snake caught from any side. Otherwise it is a guard.
