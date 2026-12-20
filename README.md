@@ -31,9 +31,10 @@ see your **head**, never your tail. Reach the exit of each level without being s
   (they are drawn in the cell they count as being in). Only the drawing changes. Saved on the device.
 - The restart button rolls a new layout for the current level. Retrying after being caught keeps
   the same layout.
-- **Movement** in the menu: Real-time (default; one input sets the snake going and the world keeps
-  running) or Step (one cell per input, or one after another while held, and the guards and grates
-  only move while the snake does). Settings change without closing the menu and, like the tick and
+- **Movement** in the menu: Step (default; one cell per input, or one after another while held, and
+  the guards and grates only move while the snake does) or Real-time (one input sets the snake going
+  and the world keeps running). In Step, an input ticks the game at once instead of waiting for the
+  clock, and the clock restarts from that moment, so held input carries on at the tick rate. Settings change without closing the menu and, like the tick and
   Motion, are saved on the device.
 - The header shows the level and moves, the keycards, and the name of the room you are in. The **i**
   button at the bottom left shows and hides how to play.

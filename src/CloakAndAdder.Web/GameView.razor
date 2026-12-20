@@ -226,7 +226,7 @@
     /// <summary>Keycard and door colours, by colour number.</summary>
     private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
-    private readonly GameConfig _config = new() { TurnBased = false };
+    private readonly GameConfig _config = new() { TurnBased = true };
     /// <summary>Seed of the current layout. A retry after failing keeps it; the restart button rolls a new one.</summary>
     private int _levelSeed = Random.Shared.Next();
     private readonly CancellationTokenSource _cts = new();
@@ -315,7 +315,8 @@
         try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) != "0"; }
         catch { /* storage unavailable: keep the default */ }
 
-        try { SetMovement(await JS.InvokeAsync<string?>("localStorage.getItem", MovementStorageKey) != "step"); }
+        // Step is the default; Real-time only if this device chose it.
+        try { SetMovement(await JS.InvokeAsync<string?>("localStorage.getItem", MovementStorageKey) == "realtime"); }
         catch { /* storage unavailable: keep the default */ }
 
         StartLevel();
@@ -391,7 +392,7 @@
     /// Real-time movement: one input sets the snake going, and it keeps going until it runs head-first
     /// into something. Step movement: it moves one cell per input, or keeps moving while one is held.
     /// </summary>
-    private bool _autoRun = true;
+    private bool _autoRun = false;
     /// <summary>Directions asked for, applied one per move as each move ends.</summary>
     private readonly Queue<Dir> _turns = new();
     private const int MaxQueuedTurns = 2;
@@ -440,15 +441,40 @@
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                if (Paused || _game is not { Status: GameStatus.Playing } game) continue;
-                var dir = game.IsMoving ? null : PickStep(game);
-                // Turn-based guards: nothing happens while the snake stands still.
-                if (_config.TurnBased && !game.IsMoving && dir is null) continue;
-                game.Tick(dir);
-                StateHasChanged();
+                // A tick already signalled just before an input ran its own tick is dropped, so the next
+                // one comes a whole tick after the input.
+                if (Environment.TickCount64 - _lastTickAt < _tickMs / 2) continue;
+                if (TickOnce()) StateHasChanged();
             }
         }
         catch (OperationCanceledException) { }
+    }
+
+    private long _lastTickAt;
+
+    /// <summary>One tick of the game, if anything is to happen. Returns whether it ticked.</summary>
+    private bool TickOnce()
+    {
+        if (Paused || _game is not { Status: GameStatus.Playing } game) return false;
+        var dir = game.IsMoving ? null : PickStep(game);
+        // Turn-based guards: nothing happens while the snake stands still.
+        if (_config.TurnBased && !game.IsMoving && dir is null) return false;
+        game.Tick(dir);
+        _lastTickAt = Environment.TickCount64;
+        return true;
+    }
+
+    /// <summary>
+    /// In Step movement the world waits for the snake, so an input does not wait for the clock: it
+    /// ticks at once, and the clock starts again from that moment, so while the input is held the
+    /// ticks that follow come at the usual rate.
+    /// </summary>
+    private void TickOnInput()
+    {
+        if (_autoRun || _game is not { Status: GameStatus.Playing, IsMoving: false }) return;
+        if (!TickOnce()) return;
+        // Setting the period restarts the timer's count from now.
+        if (_clock is not null) _clock.Period = TickTime;
     }
 
     /// <summary>
@@ -492,6 +518,7 @@
         if (_game is { } g && (g.HasMoved || g.IsMoving) && dir == g.Heading.Opposite()) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
         _heldDir = dir;
+        TickOnInput();
     }
 
     /// <summary>The key or finger was lifted: the move already asked for still happens, repeats stop.</summary>
