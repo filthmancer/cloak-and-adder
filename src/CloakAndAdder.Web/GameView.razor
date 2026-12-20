@@ -174,15 +174,6 @@
         {
             <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1" hidden="@(!_editorOpen)"></iframe>
         }
-        @if (_editorOpen)
-        {
-            @* The editor's pool header has a settings button that opens the same menu over the frame. *@
-            @if (_menuOpen)
-            {
-                <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
-                <div class="frame-menu">@MenuList</div>
-            }
-        }
 
         @* While the editor is open it has the whole screen; its own header has the way back to the game. *@
         <div class="hud" hidden="@_editorOpen" @onpointerdown:stopPropagation>
@@ -360,10 +351,7 @@
     {
         <div class="menu-list" role="menu">
             @* Settings change in place and the menu stays open; only Room pool, which opens a panel, closes it. *@
-            @if (!_editorOpen)
-            {
-                <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
-            }
+            <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
             @foreach (var group in Sections)
             {
                 bool open = _openSections.Contains(group);
@@ -899,15 +887,6 @@
     {
         if (!_editorOpen) return;
         await CloseEditor();
-        StateHasChanged();
-    }
-
-    /// <summary>The settings button in the editor's pool header, sent from inside its frame.</summary>
-    [JSInvokable]
-    public void ToggleMenuFromFrame()
-    {
-        if (!_editorOpen) return;
-        _menuOpen = !_menuOpen;
         StateHasChanged();
     }
 

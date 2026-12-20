@@ -194,6 +194,8 @@ button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--exit); border-color: var(--exit); color: #fff; font-weight: 600; }
 button.play { background: var(--snake); border-color: var(--snake); color: var(--void); }
+/* Play is for the room on the grid, so it goes while the pool covers it. */
+body.pool-open #play-room { display: none; }
 button.danger { color: #ff9ea1; }
 button[aria-pressed="true"] { background: var(--text); color: var(--void); border-color: var(--text); font-weight: 600; }
 :focus-visible { outline: 2px solid var(--exit); outline-offset: 2px; }
@@ -376,9 +378,6 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       </button>
       <button class="sq play" id="play-room" type="button" aria-label="Play this room in the game" title="Play this room" hidden>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z" fill="currentColor"/></svg>
-      </button>
-      <button class="sq" id="game-settings" type="button" aria-label="Game settings" hidden>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>
       </button>
       <button class="sq" id="back-to-game" type="button" aria-label="Close the editor and go back to the game" hidden>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -1869,8 +1868,6 @@ async function connect() {
     document.body.classList.add("embedded");
     $("back-to-game").hidden = false;
     $("back-to-game").addEventListener("click", () => parent.postMessage("cloak-and-adder:close-editor", location.origin));
-    // The game's settings menu, the same one as its header's, opens over this frame.
-    $("game-settings").hidden = false;
     // Play: the game builds a level of just this room, as it is now (saved or not), and drops the snake in.
     $("play-room").hidden = false;
     $("play-room").addEventListener("click", () => {
@@ -1878,7 +1875,6 @@ async function connect() {
       if (errs.length) return toast(errs[0], true);
       parent.postMessage({ type: "cloak-and-adder:play-room", room: JSON.stringify(exportRoom(state.room)) }, location.origin);
     });
-    $("game-settings").addEventListener("click", () => parent.postMessage("cloak-and-adder:settings", location.origin));
     useGameStore();
     return connectPush();
   }

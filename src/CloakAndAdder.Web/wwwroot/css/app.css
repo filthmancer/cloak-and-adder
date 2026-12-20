@@ -170,9 +170,6 @@ button.icon svg { width: 16px; height: 16px; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 5; }
 .menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: 4px; padding: 6px; min-width: 240px; max-height: calc(100dvh - 70px); overflow-y: auto; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
 .menu-list button { text-align: left; white-space: nowrap; }
-/* The same menu over the room editor, under the settings button in its pool header. */
-.frame-menu { position: fixed; top: calc(env(safe-area-inset-top) + 44px); right: 8px; z-index: 6; }
-.frame-menu .menu-list { position: static; }
 /* Collapsible groups of settings, headed like the room editor's sections. */
 .menu-list .menu-section { background: none; border-color: transparent; padding: 6px 8px; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9aa6b2; }
 .menu-section::before { content: "▸ "; }
