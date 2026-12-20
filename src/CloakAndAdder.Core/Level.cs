@@ -42,6 +42,8 @@ public sealed class Level
     public HashSet<Cell> HoldGates { get; } = new();
     /// <summary>Where the pushable crates start.</summary>
     public HashSet<Cell> Crates { get; } = new();
+    /// <summary>Where the coins lie: the rooms' own, topped up at random to the level's count.</summary>
+    public HashSet<Cell> Coins { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 

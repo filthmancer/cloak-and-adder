@@ -74,6 +74,10 @@
                     <rect x="@(cell.X).34" y="@(cell.Y).44" width=".32" height=".28" class="lock-body" />
                     <path d="M@(cell.X).4 @(cell.Y).44v-.08a.1 .1 0 0 1 .2 0v.08" class="lock-shackle" />
                 }
+                @foreach (var coin in game.Coins)
+                {
+                    <circle cx="@(coin.X).5" cy="@(coin.Y).5" r=".2" class="coin" />
+                }
                 @foreach (var (cell, color) in game.Keycards)
                 {
                     <rect x="@(cell.X).3" y="@(cell.Y).3" width=".4" height=".4" class="keycard" fill="@KeyColors[color]"
@@ -92,7 +96,7 @@
 
                 @foreach (var guard in game.Guards)
                 {
-                    <g @key="guard" class="mover" style="@((_motion == Motion.Smooth ? Translate(guard.WalkFrom, guard.WalkTo, guard.WalkProgress) : Translate(guard.Position)) + Glide)">
+                    <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed))">
                         @* For one step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
                         <g class="@(game.Turn - guard.HitTurn < _config.StepsPerMove ? "attack" : null)" style="@AttackDir(guard)">
                             <g transform="rotate(@guard.FacingAngle .5 .5)">
@@ -187,6 +191,7 @@
             <span class="hud-stats">
                 <span class="hud-line">
                     LVL @_levelNumber - Moves @game.Moves
+                    <span class="coins" aria-label="Coins: @(_bankedCoins + game.CoinsCollected)"><span class="coin-icon" aria-hidden="true"></span>@(_bankedCoins + game.CoinsCollected)</span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -314,7 +319,7 @@
     private const string StepMsStorageKey = "cloak-and-adder.step-ms";
     /// <summary>The tick length saved when a step was four ticks. Four of them keep the game at the same pace.</summary>
     private const string OldTickStorageKey = "cloak-and-adder.tick-ms-fine";
-    private const string MotionStorageKey = "cloak-and-adder.motion";
+    private const string MotionStorageKey = "cloak-and-adder.motion-time";
     private const string MovementStorageKey = "cloak-and-adder.movement";
     // Settings saved before they were counted in steps held ticks, so they are left behind under the old key.
     private const string ConfigStorageKey = "cloak-and-adder.config-steps";
@@ -347,6 +352,8 @@
         new(AlertSection, "Hits to kill", c => c.GuardHitPoints, (c, v) => c.GuardHitPoints = v, 1, 10, 1),
         new(AlertSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
         new(OtherSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
+        new(OtherSection, "Coin base", c => c.CoinBase, (c, v) => c.CoinBase = v, 0, 50, 1),
+        new(OtherSection, "Level coin multiplier", c => c.LevelCoinMultiplier, (c, v) => c.LevelCoinMultiplier = v, 0, 20, 1),
     };
 
     private RenderFragment MenuList => __builder =>
@@ -381,9 +388,8 @@
                         @if (group == OtherSection)
                         {
                             <button role="menuitem" @onclick="ToggleMovement">Update: @(_autoRun ? "Real-time" : "Step")</button>
-                            <button role="menuitem" @onclick="NextMotion">Motion: @_motion</button>
                             @Num("Step, ms", _stepMs, MinStepMs, MaxStepMs, by => ChangeStepMs(by * StepMsStride))
-                            @Num("Quick glide, ms", _quickMs, MinQuickMs, MaxQuickMs, by => ChangeQuick(by * QuickStepMs))
+                            @Num("Motion time", _motionTenths, 0, 10, ChangeMotion, FormattableString.Invariant($"{_motionTenths / 10.0:0.0}"))
                         }
                     </div>
                 }
@@ -393,18 +399,18 @@
     };
 
     /// <summary>A label and the room editor's stepper: minus and plus buttons flush together, the value over the seam.</summary>
-    private RenderFragment Num(string label, int value, int min, int max, Func<int, Task> step) => __builder =>
+    private RenderFragment Num(string label, int value, int min, int max, Func<int, Task> step, string? shown = null) => __builder =>
     {
         <div class="num">
             <span>@label</span>
             <div class="stepper" role="group" aria-label="@label">
-                <button class="dec" @onclick="() => step(-1)" disabled="@(value <= min)" aria-label="Lower @label, now @value">
+                <button class="dec" @onclick="() => step(-1)" disabled="@(value <= min)" aria-label="Lower @label, now @(shown ?? value.ToString())">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
                 </button>
-                <button class="inc" @onclick="() => step(1)" disabled="@(value >= max)" aria-label="Raise @label, now @value">
+                <button class="inc" @onclick="() => step(1)" disabled="@(value >= max)" aria-label="Raise @label, now @(shown ?? value.ToString())">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
                 </button>
-                <span class="val" aria-hidden="true">@value</span>
+                <span class="val" aria-hidden="true">@(shown ?? value.ToString())</span>
             </div>
         </div>
     };
@@ -414,35 +420,18 @@
     /// <summary>The food level carried into the next level with the tail.</summary>
     private int _startFood;
     /// <summary>
-    /// How the snake and guards are drawn moving. Quick: in the cell the rules have them in, darting into
-    /// each new cell over <see cref="_quickMs"/>. Smooth: partway along the move they are making, step by
-    /// step, gliding between steps. Snap: in the cell the rules have them in, with no glide.
+    /// Motion time, in tenths: how long the snake and guards take to glide into a new cell, as a share of the
+    /// time their move takes (step length times the steps the move needs). 10 glides for the whole move, 0
+    /// snaps. In the menu and saved on the device.
     /// </summary>
-    private enum Motion { Quick, Smooth, Snap }
-    private Motion _motion = Motion.Quick;
-    /// <summary>How long a Quick glide into a new cell takes. In the menu and saved on the device.</summary>
-    private int _quickMs = DefaultQuickMs;
-    private const int DefaultQuickMs = 80, MinQuickMs = 10, MaxQuickMs = 300, QuickStepMs = 10;
-    private const string QuickStorageKey = "cloak-and-adder.quick-ms";
-    private string Glide => _motion switch
-    {
-        Motion.Smooth => FormattableString.Invariant($"; transition-duration: {_stepMs}ms"),
-        // Never longer than a whole snake move, so a dart always lands before the next one starts.
-        Motion.Quick => FormattableString.Invariant($"; transition-duration: {Math.Min(_quickMs, _stepMs * _config.StepsPerMove)}ms; transition-timing-function: ease-out"),
-        _ => "; transition: none",
-    };
-    /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn, for the motion setting.</summary>
-    private string SegmentStyle(Game game, int i)
-    {
-        var to = game.SnakeTo; var from = game.SnakeFrom;
-        var at = _motion == Motion.Smooth
-            ? Translate(i < from.Count ? from[i] : to[i], to[i], game.MoveProgress)
-            : Translate(game.Snake[Math.Min(i, game.Snake.Count - 1)]);
-        return at + Glide;
-    }
+    private int _motionTenths = DefaultMotionTenths;
+    private const int DefaultMotionTenths = 4;
+    /// <summary>The glide into a new cell for a move of <paramref name="moveSteps"/> steps.</summary>
+    private string Glide(int moveSteps) => _motionTenths == 0 ? "; transition: none"
+        : FormattableString.Invariant($"; transition-duration: {_motionTenths * _stepMs * Math.Max(1, moveSteps) / 10}ms; transition-timing-function: ease-out");
+    /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there.</summary>
+    private string SegmentStyle(Game game, int i) => Translate(game.Snake[Math.Min(i, game.Snake.Count - 1)]) + Glide(game.Config.StepsPerMove);
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
-    private static string Translate(Cell from, Cell to, double t) =>
-        FormattableString.Invariant($"transform: translate({from.X + (to.X - from.X) * t:0.###}px, {from.Y + (to.Y - from.Y) * t:0.###}px)");
     private PeriodicTimer? _clock;
     private TimeSpan StepTime => TimeSpan.FromMilliseconds(_stepMs);
     /// <summary>Keycard and door colours, by colour number.</summary>
@@ -461,6 +450,8 @@
     private Game? _game;
     private Level? _level;
     private int _levelNumber = 1;
+    /// <summary>Coins collected in the levels already escaped this run; the header adds this level's.</summary>
+    private int _bankedCoins;
     private string? _error;
 
     private bool _roomsOpen;
@@ -524,7 +515,7 @@
         }
         catch { /* storage unavailable: keep the default */ }
 
-        try { if (Enum.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", MotionStorageKey), out Motion m)) _motion = m; }
+        try { if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", MotionStorageKey), out int m)) _motionTenths = Math.Clamp(m, 0, 10); }
         catch { /* storage unavailable: keep the default */ }
 
         try
@@ -535,8 +526,6 @@
         }
         catch { /* storage unavailable or stale data: keep the defaults */ }
 
-        try { if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", QuickStorageKey), out int q)) _quickMs = Math.Clamp(q, MinQuickMs, MaxQuickMs); }
-        catch { /* storage unavailable: keep the default */ }
 
         try { _showTargets = await JS.InvokeAsync<string?>("localStorage.getItem", TargetsStorageKey) == "1"; }
         catch { /* storage unavailable: keep the default */ }
@@ -577,7 +566,7 @@
     {
         int rooms = Math.Min(2 + _levelNumber, 8);
         int locks = Math.Min(1 + _levelNumber / 2, Level.KeyColors);
-        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, locks);
+        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, locks, _config.CoinsForLevel(_levelNumber));
         _game = new Game(_level, _config, _startLength, _startFood);
         CancelHold();
     }
@@ -617,23 +606,16 @@
         try { await JS.InvokeVoidAsync("localStorage.setItem", ConfigStorageKey, System.Text.Json.JsonSerializer.Serialize(_config)); } catch { }
     }
 
-    private async Task ChangeQuick(int by)
+    private async Task ChangeMotion(int by)
     {
-        _quickMs = Math.Clamp(_quickMs + by, MinQuickMs, MaxQuickMs);
-        try { await JS.InvokeVoidAsync("localStorage.setItem", QuickStorageKey, _quickMs.ToString()); } catch { }
+        _motionTenths = Math.Clamp(_motionTenths + by, 0, 10);
+        try { await JS.InvokeVoidAsync("localStorage.setItem", MotionStorageKey, _motionTenths.ToString()); } catch { }
     }
 
     private async Task ToggleTargets()
     {
         _showTargets = !_showTargets;
         try { await JS.InvokeVoidAsync("localStorage.setItem", TargetsStorageKey, _showTargets ? "1" : "0"); } catch { }
-    }
-
-    /// <summary>Quick, then Smooth, then Snap, then round again.</summary>
-    private async Task NextMotion()
-    {
-        _motion = (Motion)(((int)_motion + 1) % 3);
-        try { await JS.InvokeVoidAsync("localStorage.setItem", MotionStorageKey, _motion.ToString()); } catch { }
     }
 
     /// <summary>Plays the same layout again from the start.</summary>
@@ -652,6 +634,7 @@
             // The tail carries over to the next level.
             _startLength = _game.Length;
             _startFood = _game.CarriedFood;
+            _bankedCoins += _game.CoinsCollected;
             _levelNumber++;
             Regenerate();
         }
@@ -1026,6 +1009,7 @@
         _levelNumber = 1;
         _startLength = null;
         _startFood = 0;
+        _bankedCoins = 0;
         Regenerate();
         await CloseRooms();
     }
@@ -1040,6 +1024,7 @@
         _levelNumber = 1;
         _startLength = null;
         _startFood = 0;
+        _bankedCoins = 0;
         Regenerate();
         await CloseRooms();
     }

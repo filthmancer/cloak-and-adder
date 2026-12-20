@@ -9,7 +9,7 @@ namespace CloakAndAdder.Core;
 /// </summary>
 public static class LevelGenerator
 {
-    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int maxLockedDoors = 2)
+    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int maxLockedDoors = 2, int coins = 0)
     {
         var rng = new Random(seed);
         mainPathRooms = Math.Max(2, mainPathRooms);
@@ -88,7 +88,38 @@ public static class LevelGenerator
 
         // 4. Lock some doors on the way to the exit and hide their keycards.
         PlaceLocks(level, rng, path, origins, doorAt, Math.Min(maxLockedDoors, Level.KeyColors));
+
+        // 5. Scatter coins on free floor until there are at least as many as asked for.
+        TopUpCoins(level, rng, coins);
         return level;
+    }
+
+    /// <summary>
+    /// Adds coins on random free floor cells until the level has <paramref name="count"/>: floor inside a room
+    /// (not a doorway) with nothing else on it, not the spawn, exit or a guard's starting cell, and only in
+    /// rooms that have no coins of their own.
+    /// </summary>
+    internal static void TopUpCoins(Level level, Random rng, int count)
+    {
+        if (level.Coins.Count >= count) return;
+        var taken = new HashSet<Cell>(level.Crates.Concat(level.Buttons.Keys).Concat(level.Gates.Keys)
+            .Concat(level.Keycards.Keys).Concat(level.KeycardSpots).Concat(level.Grates.Select(g => g.At))
+            .Concat(level.Guards.Select(g => g.Route[0])).Append(level.Spawn));
+        var roomsWithCoins = level.Coins.Select(Level.RoomOriginOf).ToHashSet();
+        var free = new List<Cell>();
+        for (int y = 0; y < level.Height; y++)
+            for (int x = 0; x < level.Width; x++)
+            {
+                var c = new Cell(x, y);
+                if (level[c] == Tile.Floor && !Level.IsOnRoomBorder(c) && !taken.Contains(c) && !roomsWithCoins.Contains(Level.RoomOriginOf(c))) free.Add(c);
+            }
+        while (level.Coins.Count < count && free.Count > 0)
+        {
+            int i = rng.Next(free.Count);
+            level.Coins.Add(free[i]);
+            free[i] = free[^1];
+            free.RemoveAt(free.Count - 1);
+        }
     }
 
     /// <summary>
@@ -197,6 +228,7 @@ public static class LevelGenerator
             if (g.Hold) level.HoldGates.Add(origin + g.At);
         }
         foreach (var c in room.Crates) level.Crates.Add(origin + c);
+        foreach (var c in room.Coins) level.Coins.Add(origin + c);
         level.Rooms.Add(new PlacedRoom(room, origin));
         return marks;
     }

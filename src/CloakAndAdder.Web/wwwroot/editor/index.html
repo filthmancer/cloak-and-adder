@@ -217,6 +217,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
 .m-button { fill: var(--floor); stroke: var(--switch); stroke-width: .08; }
 .m-gate { fill: #3d5c63; }
+.m-coin { fill: #f2c335; stroke: #a8811a; stroke-width: .06; pointer-events: none; }
 .m-crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; pointer-events: none; }
 .m-crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; pointer-events: none; }
 .m-gate-bar { stroke: var(--switch); stroke-width: .1; stroke-linecap: round; pointer-events: none; }
@@ -454,6 +455,7 @@ const TOOLS = [
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".44" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
   { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><path d="M.2 .5H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
+  { id: "o", label: "Coin", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".2" fill="#f2c335" stroke="#a8811a" stroke-width=".06"/>' },
   { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .24L.76 .76M.76 .24L.24 .76" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
@@ -574,6 +576,10 @@ function normalizeRoom(raw) {
   for (const c of Array.isArray(raw.crates) ? raw.crates : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
     if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "c");
+  }
+  for (const c of Array.isArray(raw.coins) ? raw.coins : []) {
+    const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
+    if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "o");
   }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y, steps to wait there, look x, look y, back look x, back look y]: the cells the guard
@@ -788,7 +794,7 @@ function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
   const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
   const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
-  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdc]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdco]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), coins: findAll(room, "o").map(c => ({ at: c })), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -798,7 +804,8 @@ function roomJson(room, indent) {
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.gates.length ? `${p}  "gates": [${r.gates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") +
-    (r.crates.length ? `${p}  "crates": [${r.crates.map(c => q(c)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
+    (r.crates.length ? `${p}  "crates": [${r.crates.map(c => q(c)).join(", ")}],\n` : "") +
+    (r.coins.length ? `${p}  "coins": [${r.coins.map(c => q(c)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
@@ -822,7 +829,7 @@ const SOURCE_KEY = "cloak-and-adder.pool-source";
 const savedSource = (() => { try { return localStorage.getItem(SOURCE_KEY) === "remote" ? "remote" : "local"; } catch { return "local"; } })();
 const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { step: 0 };
-const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door" };
+const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door", c: "Crate", o: "Coin" };
 
 function touch() {
   const r = state.room;
@@ -1223,6 +1230,7 @@ function renderBoard() {
       else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
+    if (ch === "o") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .2, class: "m-coin" }));
     if (ch === "c") {
       svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
       svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));

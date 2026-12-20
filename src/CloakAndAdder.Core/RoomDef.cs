@@ -89,6 +89,8 @@ public sealed class RoomDef
     public IReadOnlyList<GateDef> Gates { get; init; } = Array.Empty<GateDef>();
     /// <summary>Pushable crates, by the floor cell each starts on.</summary>
     public IReadOnlyList<Cell> Crates { get; init; } = Array.Empty<Cell>();
+    /// <summary>Coins for the snake to collect, by the floor cell each lies on.</summary>
+    public IReadOnlyList<Cell> Coins { get; init; } = Array.Empty<Cell>();
 
     public char this[int x, int y] => Tiles[y][x];
 
@@ -158,6 +160,7 @@ public sealed class RoomDef
             Buttons = Buttons.Select(b => new ButtonDef(Map(b.At), b.Links.Select(Map).ToList())).ToList(),
             Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
             Crates = Crates.Select(Map).ToList(),
+            Coins = Coins.Select(Map).ToList(),
         };
     }
 
@@ -308,11 +311,18 @@ public sealed class RoomDef
             foreach (var c in cratesEl.EnumerateArray())
                 crates.Add(FloorCell(c.GetProperty("at"), "crate"));
 
+        // Coins: {"at":[x,y]} on floor cells, one per cell.
+        var coins = new List<Cell>();
+        if (e.TryGetProperty("coins", out var coinsEl) && coinsEl.ValueKind == JsonValueKind.Array)
+            foreach (var c in coinsEl.EnumerateArray())
+                coins.Add(FloorCell(c.GetProperty("at"), "coin"));
+
         return new RoomDef
         {
             Buttons = buttons,
             Gates = gates,
             Crates = crates.Distinct().ToList(),
+            Coins = coins.Distinct().ToList(),
             Id = id,
             Name = Str(e, "name") ?? id,
             DoorSlots = doors,

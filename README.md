@@ -50,8 +50,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
-- **Motion** (under Other in the menu): Quick (default; the snake and guards dart into the cell they count as being
-  in, over at most 80 ms), Smooth (they glide along the whole move) or Snap (they jump straight there).
+- **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 0.4): how long the snake and
+  guards take to glide into the cell they count as being in, as a share of the time that move takes (step
+  length times the steps it needs). At 1 the snake glides for its whole 2-step move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
 - The restart button rolls a new layout for the current level. Retrying after losing keeps
   the same layout.
@@ -59,7 +60,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   the guards and grates only move while the snake does) or Real-time (one input sets the snake going
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
   clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings change without closing the menu and, like the step length and
-  Motion, are saved on the device.
+  motion time, are saved on the device.
 - The header shows the level and moves, the keycards, and the name of the room you are in. The **i**
   button at the bottom left shows and hides how to play.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
@@ -187,6 +188,10 @@ can be a door slot.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
   and cannot be eaten: it blocks the snake from any side. Otherwise it is a guard.
 - `guards[].speed`: no longer used; speeds are global.
+- `coins[]`: coins on floor cells, `{"at":[x,y]}`. The head picks a coin up by moving onto it; the header
+  shows the coins collected this run. After the rooms are chosen, a level that has fewer than
+  `CoinBase + level number × LevelCoinMultiplier` coins (defaults 3 and 1, under Other in the menu) gets more
+  on random free floor cells, only in rooms with no coins of their own, until it has that many.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 9, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).

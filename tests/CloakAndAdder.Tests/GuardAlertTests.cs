@@ -76,14 +76,14 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void ChasingGuardStepsAlongTheLongerAxisFirst()
+    public void ChasingGuardTakesAShortestWay()
     {
-        // Head 6 east and 1 south of the guard: of the equally short ways, the first step should be east.
+        // Head 6 east and 1 south of the guard: its first step is on a shortest way, east or south.
         var game = NewGame(new GameConfig { GuardSight = 10 }, guardAt: new Cell(2, 7), look: new Cell(1, 0), spawn: new Cell(8, 8));
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
         for (int t = 0; t < 100 && guard.Position == new Cell(2, 7); t++) game.Step(null);
-        Assert.Equal(new Cell(3, 7), guard.Position);
+        Assert.Contains(guard.Position, new[] { new Cell(3, 7), new Cell(2, 8) });
     }
 
     /// <summary>An empty room with standing guards at <paramref name="guards"/>, all looking south, and walls at <paramref name="walls"/>.</summary>
@@ -449,6 +449,61 @@ public class GuardAlertTests
                     $"flipped back to {turns[^1].Angle} at tick {turns[^1].Tick}");
         }
         Assert.NotEmpty(turns);
+    }
+
+    [Fact]
+    public void ChasersSplitEvenlyBetweenEquallyShortFirstSteps()
+    {
+        // A sussing guard that sees the head two cells across and two down can head off east or south: both
+        // are on a shortest way. Over many places in the room it should pick each about as often.
+        int across = 0, down = 0;
+        for (int x = 2; x <= 6; x++)
+            for (int y = 2; y <= 11; y++)
+            {
+                var game = NewGame(new GameConfig(), guardAt: new Cell(x, y), look: new Cell(1, 1), spawn: new Cell(x + 2, y + 2));
+                var guard = game.Guards.Single();
+                Assert.Equal(GuardMode.Suss, guard.Mode);
+                var first = game.PathOf(guard)[0];
+                if (first == new Cell(x + 1, y)) across++;
+                else if (first == new Cell(x, y + 1)) down++;
+            }
+        Assert.Equal(50, across + down);
+        Assert.InRange(across, 15, 35);
+    }
+
+    [Fact]
+    public void LevelsAreToppedUpToTheirCoinCountAndTheHeadCollectsCoins()
+    {
+        var pool = RoomPool.Parse(System.IO.File.ReadAllText(RoomsJson()));
+        var config = new GameConfig();
+        Assert.Equal(3 + 4 * 1, config.CoinsForLevel(4));
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var level = LevelGenerator.Generate(pool, seed, 4, 2, config.CoinsForLevel(4));
+            Assert.True(level.Coins.Count >= 7);
+            // Topped-up coins only go in rooms without coins of their own.
+            var roomCoins = level.Rooms.SelectMany(r => r.Room.Coins.Select(c => r.Origin + c)).ToHashSet();
+            var ownRooms = roomCoins.Select(Level.RoomOriginOf).ToHashSet();
+            Assert.All(level.Coins.Where(c => !roomCoins.Contains(c)), c => Assert.DoesNotContain(Level.RoomOriginOf(c), ownRooms));
+            Assert.All(level.Coins, c =>
+            {
+                Assert.Equal(Tile.Floor, level[c]);
+                Assert.False(Level.IsOnRoomBorder(c));
+                Assert.NotEqual(level.Spawn, c);
+                Assert.DoesNotContain(c, level.Crates);
+                Assert.False(level.Keycards.ContainsKey(c));
+            });
+        }
+
+        // A coin right ahead of the head is picked up when the head moves onto it.
+        var game = NewGame(new GameConfig());
+        var level2 = game.Level;
+        var ahead = game.Head.Step(Dir.N);
+        level2.Coins.Add(ahead);
+        game = new Game(level2, new GameConfig { TurnBased = false }, length: 3);
+        for (int t = 0; t < 4; t++) game.Step(Dir.N);
+        Assert.Equal(1, game.CoinsCollected);
+        Assert.Empty(game.Coins);
     }
 
     private static string RoomsJson([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>

@@ -22,6 +22,12 @@ public sealed class GameConfig
     public int StepsPerMove => Math.Max(1, SnakeSpeed);
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
+    /// <summary>Coins every level holds at least, before the per-level coins.</summary>
+    public int CoinBase { get; set; } = 3;
+    /// <summary>Extra coins a level holds at least, per level number: a level has CoinBase + level × this.</summary>
+    public int LevelCoinMultiplier { get; set; } = 1;
+    /// <summary>How many coins level <paramref name="level"/> (1 for the first) holds at least.</summary>
+    public int CoinsForLevel(int level) => Math.Max(0, CoinBase + level * LevelCoinMultiplier);
     /// <summary>Tail segments lost each time a guard runs into the snake's head.</summary>
     public int GuardDamage { get; set; } = 1;
     /// <summary>Steps a guard that spots the head stands sussing it out, showing "?", before it gives chase.</summary>
@@ -104,6 +110,9 @@ public sealed class Guard
     public Cell Position { get; internal set; }
     /// <summary>Origin of the room this guard patrols. It only acts while the snake is in that room.</summary>
     public Cell Room { get; }
+
+    /// <summary>Sets this guard's picks between equally short ways apart from other guards'.</summary>
+    internal int Seed { get; init; }
 
     internal Guard(GuardSpawn spawn, GameConfig config)
     {
@@ -229,10 +238,11 @@ public sealed class Game
         // right or bottom wall would otherwise count as the next room over, which may not exist.
         ActiveRoom = level.Rooms.Select(r => r.Origin).Where(o => level.Spawn.X >= o.X && level.Spawn.X <= o.X + Level.RoomStrideX
             && level.Spawn.Y >= o.Y && level.Spawn.Y <= o.Y + Level.RoomStrideY).DefaultIfEmpty(Level.RoomOriginOf(level.Spawn)).First();
-        Guards = level.Guards.Select(g => new Guard(g, Config)).ToList();
+        Guards = level.Guards.Select((g, i) => new Guard(g, Config) { Seed = i + 1 }).ToList();
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
         _crates.UnionWith(level.Crates);
+        _coins.UnionWith(level.Coins);
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
         UpdateVision();
@@ -243,6 +253,11 @@ public sealed class Game
     public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.Contains(c);
 
     private readonly HashSet<Cell> _crates = new();
+    private readonly HashSet<Cell> _coins = new();
+    /// <summary>Coins still lying in the level. The head picks one up by moving onto it.</summary>
+    public IReadOnlyCollection<Cell> Coins => _coins;
+    /// <summary>Coins picked up this level.</summary>
+    public int CoinsCollected { get; private set; }
     /// <summary>
     /// Where the crates are now. A crate blocks guards and their sight like a wall, presses a button it sits
     /// on, and moves a cell when the head pushes into it.
@@ -487,6 +502,7 @@ public sealed class Game
             ActiveRoom = Level.RoomOriginOf(Head);
         }
 
+        if (_coins.Remove(Head)) CoinsCollected++;
         if (Keycards.Remove(Head, out int color))
         {
             // A keycard opens every door of its colour straight away.
@@ -803,8 +819,8 @@ public sealed class Game
 
     /// <summary>
     /// The first cell of a shortest way from the guard to <paramref name="target"/> (which may be a doorway),
-    /// going around other guards. Of the first steps on a shortest way, the one pointing most straight at the
-    /// target wins, so neither axis is preferred. Null, so the guard waits where it is, if there is no way,
+    /// going around other guards. Of the first steps on a shortest way, one is picked at random
+    /// (<see cref="Pick"/>), so neither axis is preferred. Null, so the guard waits where it is, if there is no way,
     /// or if going around the guards in the way would take it further from the target than it is now.
     /// </summary>
     private Cell? NextStep(Guard g, Cell target)
@@ -813,10 +829,29 @@ public sealed class Game
         var free = Distances(g, target, null);
         var dist = Distances(g, target, OtherGuardCells(g));
         if (!dist.TryGetValue(g.Position, out int d)) return null;
-        var step = DirExtensions.All.Select(dir => (Cell?)g.Position.Step(dir))
-            .Where(n => dist.TryGetValue(n!.Value, out int dn) && dn == d - 1)
-            .MinBy(n => (target - n!.Value).Length);
-        return step is { } s && free[s] <= free[g.Position] ? s : null;
+        var options = DirExtensions.All.Select(g.Position.Step).Where(n => dist.TryGetValue(n, out int dn) && dn == d - 1).ToList();
+        if (options.Count == 0) return null;
+        var s = Pick(g, g.Position, target, options);
+        return free[s] <= free[g.Position] ? s : null;
+    }
+
+    /// <summary>
+    /// One of the first steps of a shortest way from <paramref name="at"/> to <paramref name="target"/>, picked
+    /// at random, so a guard heads off along either axis as often as the other. The pick is a hash of the guard,
+    /// the cell and the target, so it holds still for the same choice (the drawn path matches the walk) and
+    /// changes as the guard moves on.
+    /// </summary>
+    private static Cell Pick(Guard g, Cell at, Cell target, IEnumerable<Cell> options) =>
+        options.MinBy(n => Mix(Mix(g.Seed, Mix(at.X, at.Y)), Mix(Mix(n.X, n.Y), Mix(target.X, target.Y))));
+
+    private static int Mix(int a, int b)
+    {
+        unchecked
+        {
+            uint h = (uint)a * 0x9E3779B1u ^ (uint)b * 0x85EBCA77u;
+            h ^= h >> 15; h *= 0xC2B2AE3Du; h ^= h >> 13;
+            return (int)h;
+        }
     }
 
     /// <summary>The cells other guards are in or walking into.</summary>
@@ -899,7 +934,7 @@ public sealed class Game
         for (var at = g.Position; d > 0; d--)
         {
             var here = at;
-            at = DirExtensions.All.Select(here.Step).Where(n => dist.TryGetValue(n, out int dn) && dn == d - 1).MinBy(n => (target - n).Length);
+            at = Pick(g, here, target, DirExtensions.All.Select(here.Step).Where(n => dist.TryGetValue(n, out int dn) && dn == d - 1));
             path.Add(at);
         }
         return path;
