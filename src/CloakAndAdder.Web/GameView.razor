@@ -203,7 +203,7 @@
     private const double AxisRatio = 1.5;
     /// <summary>Real time of one tick. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
     private int _tickMs = DefaultTickMs;
-    private const int DefaultTickMs = 65, MinTickMs = 5, MaxTickMs = 500, TickStepMs = 5;
+    private const int DefaultTickMs = 25, MinTickMs = 5, MaxTickMs = 500, TickStepMs = 5;
     private const string TickStorageKey = "cloak-and-adder.tick-ms-fine";
     /// <summary>The tick saved before ticks were halved. Half of it keeps the game at the same pace.</summary>
     private const string OldTickStorageKey = "cloak-and-adder.tick-ms";
@@ -216,7 +216,7 @@
     /// Smooth motion: the snake and guards are drawn partway along the move they are making, tick by
     /// tick, and glide between ticks. Snap draws them in the cell the rules have them in.
     /// </summary>
-    private bool _smooth = true;
+    private bool _smooth = false;
     private string Glide => _smooth ? FormattableString.Invariant($"; transition-duration: {_tickMs}ms") : "";
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
     private static string Translate(Cell from, Cell to, double t) =>
@@ -312,7 +312,7 @@
         }
         catch { /* storage unavailable: keep the default */ }
 
-        try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) != "0"; }
+        try { _smooth = await JS.InvokeAsync<string?>("localStorage.getItem", SmoothStorageKey) == "1"; }
         catch { /* storage unavailable: keep the default */ }
 
         // Step is the default; Real-time only if this device chose it.

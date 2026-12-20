@@ -17,7 +17,7 @@ see your **head**, never your tail. Reach the exit of each level without being s
   segment and the run is over. A grate glows faintly the turn before it lights.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter.
-- Everything runs on one clock: a tick every 65 ms (change it in 5 ms steps from the menu). A
+- Everything runs on one clock: a tick every 25 ms (change it in 5 ms steps from the menu). A
   move from one cell to the next takes the snake 8 ticks and can start on any tick, so the snake
   sets off on the very next tick after you swipe. Guards walk the same way, taking 8 ticks per
   cell (`GameConfig.GuardSpeed`), and tanks 16 (`GameConfig.TankSpeed`). Snake and guards count as being in the cell they are moving into from halfway
@@ -27,8 +27,8 @@ see your **head**, never your tail. Reach the exit of each level without being s
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
-- **Motion** in the menu: Smooth (default; the snake and guards glide from cell to cell) or Snap
-  (they are drawn in the cell they count as being in). Only the drawing changes. Saved on the device.
+- **Motion** in the menu: Snap (default; they are drawn in the cell they count as being in) or Smooth
+  (the snake and guards glide from cell to cell). Only the drawing changes. Saved on the device.
 - The restart button rolls a new layout for the current level. Retrying after being caught keeps
   the same layout.
 - **Movement** in the menu: Step (default; one cell per input, or one after another while held, and
