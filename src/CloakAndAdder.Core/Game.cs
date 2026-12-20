@@ -216,12 +216,55 @@ public sealed class Game
         Guards = level.Guards.Select(g => new Guard(g, Config)).ToList();
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
+        foreach (var (gate, open) in level.Gates)
+            if (!open) _shut.Add(gate);
         UpdateVision();
         UpdateAlerts(false);
     }
 
     /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
-    public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c);
+    public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c);
+
+    private readonly HashSet<Cell> _shut = new(), _pressed = new(), _active = new();
+    /// <summary>Whether a button-worked door is open now.</summary>
+    public bool IsGateOpen(Cell c) => Level.Gates.ContainsKey(c) && !_shut.Contains(c);
+    /// <summary>Whether something is lying on a button.</summary>
+    public bool IsPressed(Cell button) => _pressed.Contains(button);
+    /// <summary>Whether a button is triggering its targets: pressed, with every button chained into it pressed too.</summary>
+    public bool IsActive(Cell button) => _active.Contains(button);
+
+    /// <summary>
+    /// Presses the buttons the snake lies on, works out which are triggered through their chains, and opens or
+    /// shuts the doors. A door that would shut on the snake or a guard stays open until its cell is clear.
+    /// </summary>
+    private void UpdateGates()
+    {
+        if (Level.Buttons.Count == 0 && Level.Gates.Count == 0) return;
+        _pressed.Clear();
+        foreach (var b in Level.Buttons.Keys)
+            if (_snake.Contains(b)) _pressed.Add(b);
+        var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (From: b.Key, To: t)))
+            .Where(l => Level.Buttons.ContainsKey(l.To)).ToLookup(l => l.To, l => l.From);
+        var memo = new Dictionary<Cell, bool>();
+        bool Active(Cell b, HashSet<Cell> path)
+        {
+            if (memo.TryGetValue(b, out bool known)) return known;
+            // A button in a loop of links needs the rest of the loop pressed, not itself again.
+            bool on = _pressed.Contains(b) && path.Add(b) && feeds[b].All(f => path.Contains(f) || Active(f, path));
+            path.Remove(b);
+            return memo[b] = on;
+        }
+        _active.Clear();
+        foreach (var b in Level.Buttons.Keys)
+            if (Active(b, new HashSet<Cell>())) _active.Add(b);
+        foreach (var (gate, startsOpen) in Level.Gates)
+        {
+            bool triggered = Level.Buttons.Any(b => _active.Contains(b.Key) && b.Value.Contains(gate));
+            bool shut = startsOpen == triggered;
+            if (shut && (_snake.Contains(gate) || Guards.Any(g => g.Position == gate || g.WalkTo == gate))) shut = false;
+            if (shut) _shut.Add(gate); else _shut.Remove(gate);
+        }
+    }
 
     /// <summary>
     /// Whether the snake can move this way next: now if it is standing, or straight after the move it
@@ -333,6 +376,7 @@ public sealed class Game
             if (_moveTick >= Config.TicksPerMove) _moveDir = null;
         }
         bool world = !Config.TurnBased || moving;
+        UpdateGates();
         if (world) TickWorld();
         UpdateVision();
 
@@ -485,9 +529,9 @@ public sealed class Game
                         return;
                     }
                     if (Bump(g, step)) return;
-                    if (Guards.Any(o => o != g && o.Mode != GuardMode.Patrol && o.Position == step))
+                    if (!IsOpen(step) || Guards.Any(o => o != g && o.Mode != GuardMode.Patrol && o.Position == step))
                     {
-                        // An off-route guard stands in the way: hold here and try again next tick.
+                        // A shut door or an off-route guard in the way: hold here and try again next tick.
                         g.StepClock--;
                         return;
                     }

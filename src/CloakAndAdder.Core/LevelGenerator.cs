@@ -165,6 +165,8 @@ public static class LevelGenerator
                 if (ch == 'k') level.KeycardSpots.Add(world);
             }
         level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
+        foreach (var b in room.Buttons) level.Buttons[origin + b.At] = b.Links.Select(t => origin + t).ToList();
+        foreach (var g in room.Gates) level.Gates[origin + g.At] = g.Open;
         level.Rooms.Add(new PlacedRoom(room, origin));
         return marks;
     }

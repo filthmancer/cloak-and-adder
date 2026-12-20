@@ -37,12 +37,26 @@ public sealed record GrateDef(Cell At, int On, int Off, int Delay)
 }
 
 /// <summary>
+/// A floor button in a room template. The snake presses it by lying on it. It triggers each cell in
+/// <see cref="Links"/>: a door there, or another button. A button linked to another button only chains: the
+/// last button in a chain triggers its targets only while every button leading into it is pressed too.
+/// </summary>
+public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links);
+
+/// <summary>
+/// A door worked by buttons (a "gate" in room data, to keep it apart from the doorways between rooms). It
+/// starts open or shut, and is the other way while a button linked to it is triggered. Shut, it blocks the
+/// snake, guards and sight like a wall.
+/// </summary>
+public sealed record GateDef(Cell At, bool Open);
+
+/// <summary>
 /// A room template. Every room is a Width x Height grid. Any cell of the border except the corners
 /// can be a door slot; <see cref="DoorSlots"/> lists them per side. Where two rooms meet, the level
 /// generator opens one slot they both have and walls up the rest of the border.
 ///
 /// Tile characters: '#' wall, '.' floor, 'S' possible snake spawn, 'X' possible exit,
-/// 'k' keycard spot. Guards and fire grates are listed separately and sit on floor tiles.
+/// 'k' keycard spot. Guards, fire grates, buttons and gates are listed separately and sit on floor tiles.
 ///
 /// Times (guard speed and waits, grate cycles) are in ticks. One snake move is
 /// <see cref="GameConfig.TicksPerMove"/> ticks.
@@ -71,6 +85,8 @@ public sealed class RoomDef
     public string[] Tiles { get; init; } = Array.Empty<string>();
     public IReadOnlyList<GuardDef> Guards { get; init; } = Array.Empty<GuardDef>();
     public IReadOnlyList<GrateDef> Grates { get; init; } = Array.Empty<GrateDef>();
+    public IReadOnlyList<ButtonDef> Buttons { get; init; } = Array.Empty<ButtonDef>();
+    public IReadOnlyList<GateDef> Gates { get; init; } = Array.Empty<GateDef>();
 
     public char this[int x, int y] => Tiles[y][x];
 
@@ -137,6 +153,8 @@ public sealed class RoomDef
                 })
                 .ToList(),
             Grates = Grates.Select(g => g with { At = Map(g.At) }).ToList(),
+            Buttons = Buttons.Select(b => new ButtonDef(Map(b.At), b.Links.Select(Map).ToList())).ToList(),
+            Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
         };
     }
 
@@ -257,8 +275,32 @@ public sealed class RoomDef
             }
         }
 
+        Cell FloorCell(JsonElement at, string what)
+        {
+            var c = new Cell(at[0].GetInt32(), at[1].GetInt32() + shift);
+            if (!IsInterior(c) || tiles[c.Y][c.X] == '#') throw Bad($"{what} [{c.X},{c.Y}] is not on a floor tile inside the room.");
+            return c;
+        }
+        var gates = new List<GateDef>();
+        if (e.TryGetProperty("gates", out var gatesEl) && gatesEl.ValueKind == JsonValueKind.Array)
+            foreach (var g in gatesEl.EnumerateArray())
+                gates.Add(new GateDef(FloorCell(g.GetProperty("at"), "door"), g.TryGetProperty("open", out var o) && o.ValueKind == JsonValueKind.True));
+        var buttons = new List<ButtonDef>();
+        if (e.TryGetProperty("buttons", out var buttonsEl) && buttonsEl.ValueKind == JsonValueKind.Array)
+            foreach (var b in buttonsEl.EnumerateArray())
+            {
+                var links = b.TryGetProperty("links", out var l) && l.ValueKind == JsonValueKind.Array
+                    ? l.EnumerateArray().Select(t => new Cell(t[0].GetInt32(), t[1].GetInt32() + shift)).ToList() : new List<Cell>();
+                buttons.Add(new ButtonDef(FloorCell(b.GetProperty("at"), "button"), links));
+            }
+        // A link only counts if it points at a door or another button.
+        var linkable = gates.Select(g => g.At).Concat(buttons.Select(b => b.At)).ToHashSet();
+        buttons = buttons.Select(b => b with { Links = b.Links.Where(t => t != b.At && linkable.Contains(t)).Distinct().ToList() }).ToList();
+
         return new RoomDef
         {
+            Buttons = buttons,
+            Gates = gates,
             Id = id,
             Name = Str(e, "name") ?? id,
             DoorSlots = doors,

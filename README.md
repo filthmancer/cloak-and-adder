@@ -156,6 +156,15 @@ can be a door slot.
   starting on turn `delay` (defaults: on 4 (1 step), off 36, delay 0). The room editor shows these
   times, and guard node waits, in steps of 4 ticks; rooms still store ticks. Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
+- `gates[]`: doors worked by buttons, on floor cells: `{"at":[x,y]}` starts shut, `"open":true` starts
+  open. While a button linked to it is triggered, a door is the other way. Shut, it blocks the snake,
+  guards and sight like a wall; it never shuts on the snake or a guard, but waits until its cell is clear.
+- `buttons[]`: floor buttons, `{"at":[x,y],"links":[[x,y],...]}`. The snake presses one by lying on it
+  (any segment). Each link is the cell of a door or another button. A button linked to another button
+  chains into it: the button at the end of a chain triggers its doors only while every button leading
+  into it is pressed at the same time. In the editor, place them with the Button and Door tools, then
+  drag from a button onto a door or button to link it (again to unlink); dragging a button onto empty
+  floor moves it.
 
 Each level locks a few doors between rooms on the main route (one on level 1, up to four later)
 and puts each door's keycard on a keycard spot the snake can reach while that door is still shut.

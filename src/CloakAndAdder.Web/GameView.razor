@@ -38,6 +38,30 @@
                           class="@(game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
                     <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
                 }
+                @* Buttons, the doors they work, and a line for each link, lit while the button triggers it. *@
+                @foreach (var (button, links) in game.Level.Buttons)
+                {
+                    foreach (var t in links)
+                    {
+                        <line x1="@(button.X).5" y1="@(button.Y).5" x2="@(t.X).5" y2="@(t.Y).5" class="@(game.IsActive(button) ? "link on" : "link")" />
+                    }
+                }
+                @foreach (var gate in game.Level.Gates.Keys)
+                {
+                    if (game.IsGateOpen(gate))
+                    {
+                        <rect x="@(gate.X).08" y="@(gate.Y).08" width=".84" height=".84" rx=".06" class="gate open" />
+                    }
+                    else
+                    {
+                        <rect x="@gate.X" y="@gate.Y" width="1" height="1" class="gate" />
+                        <path d="M@(gate.X).2 @(gate.Y).5h.6" class="gate-bar" />
+                    }
+                }
+                @foreach (var button in game.Level.Buttons.Keys)
+                {
+                    <circle cx="@(button.X).5" cy="@(button.Y).5" r=".3" class="@(game.IsPressed(button) ? "button pressed" : "button")" />
+                }
                 @foreach (var (cell, color) in game.LockedDoors)
                 {
                     <rect x="@cell.X" y="@cell.Y" width="1" height="1" fill="@KeyColors[color]" />

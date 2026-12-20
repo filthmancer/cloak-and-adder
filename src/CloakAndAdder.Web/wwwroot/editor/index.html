@@ -23,6 +23,7 @@
   --exit: #3b82f6;
   --keycard: #f5c542;
   --fire: #f97316;
+  --switch: #2dd4bf;
   --display: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: dark;
@@ -173,7 +174,15 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .m-grate { fill: #3a3f4d; }
 .m-grate.lit { fill: var(--fire); }
 .m-grate-bars { fill: none; stroke: var(--void); stroke-width: .07; pointer-events: none; }
+.hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.35; max-width: 220px; }
 .m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
+.m-button { fill: var(--floor); stroke: var(--switch); stroke-width: .08; }
+.m-gate { fill: #3d5c63; }
+.m-gate-bar { stroke: var(--switch); stroke-width: .1; stroke-linecap: round; pointer-events: none; }
+.m-gate.open { fill: none; stroke: var(--switch); stroke-width: .06; stroke-dasharray: .12 .1; }
+.m-link { stroke: var(--switch); stroke-width: .05; stroke-dasharray: .1 .12; opacity: .35; pointer-events: none; }
+.m-link.sel, .m-link.drag { opacity: .95; }
+.m-link-end { fill: var(--switch); pointer-events: none; }
 .vision { fill: rgba(229, 72, 77, .28); pointer-events: none; }
 .route { fill: none; stroke: var(--guard); stroke-width: .06; stroke-dasharray: .14 .16; opacity: .7; pointer-events: none; }
 .route.sel { stroke: #fff; opacity: .9; }
@@ -361,6 +370,8 @@ const TOOLS = [
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
   { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
+  { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".3" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/><circle cx=".5" cy=".5" r=".12" fill="var(--switch)"/>' },
+  { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><path d="M.2 .5H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
@@ -392,7 +403,7 @@ function blankRoom() {
   const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
   let id = "new-room";
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
-  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
+  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {} };
 }
 const DEFAULT_GRATE = { on: 4, off: 36, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -400,6 +411,12 @@ function grateAt(room, x, y) {
   const key = x + "," + y;
   return room.grates[key] || (room.grates[key] = { ...DEFAULT_GRATE });
 }
+// A button is a "b" tile and a door a "d" tile while editing. A button's links (the cells of the doors and
+// buttons it triggers) live in room.buttons under "x,y"; whether a door starts open, in room.gates.
+const DEFAULT_GATE = { open: false };
+function buttonAt(room, x, y) { const key = x + "," + y; return room.buttons[key] || (room.buttons[key] = { links: [] }); }
+function gateAt(room, x, y) { const key = x + "," + y; return room.gates[key] || (room.gates[key] = { ...DEFAULT_GATE }); }
+const isLinkTarget = (room, x, y) => "bd".includes(tileAt(room, x, y)) && inside(x, y);
 // Mirrors GrateDef.IsActive in the game.
 const grateLit = (g, tick) => tick >= g.delay && (tick - g.delay) % (g.on + g.off) < g.on;
 // Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
@@ -440,6 +457,8 @@ function normalizeRoom(raw) {
     tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXkf".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
     guards: [],
     grates: {},
+    buttons: {},
+    gates: {},
     doorCells: { N: [], E: [], S: [], W: [] },
   };
   // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
@@ -453,6 +472,20 @@ function normalizeRoom(raw) {
     setTile(room, x, y, "f");
     room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_TICKS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_TICKS), delay: clamp(g.delay | 0, 0, MAX_TICKS) };
   }
+  // Buttons and doors worked by them ("gates" in room data). Mirrors RoomDef.FromJson.
+  for (const g of Array.isArray(raw.gates) ? raw.gates : []) {
+    const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
+    if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
+    setTile(room, x, y, "d");
+    room.gates[x + "," + y] = { open: g.open === true };
+  }
+  for (const b of Array.isArray(raw.buttons) ? raw.buttons : []) {
+    const x = b && b.at ? b.at[0] | 0 : -1, y = b && b.at ? b.at[1] | 0 : -1;
+    if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
+    setTile(room, x, y, "b");
+    room.buttons[x + "," + y] = { links: (Array.isArray(b.links) ? b.links : []).map(t => [t[0] | 0, t[1] | 0]) };
+  }
+  pruneLinks(room);
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y, ticks to wait there, look x, look y, back look x, back look y]: the cells the guard
     // looks at from there, and from there on its way back. With no wait given, the guard pauses for its old
@@ -658,19 +691,29 @@ function validate(room, pool) {
         errs.push(`${label} sees the start tile at ${sp[0]},${sp[1]} on the first turn.`);
     }
   });
+  // Buttons and doors: a door nothing opens, a button that does nothing, or links in a loop.
+  const linked = new Set(allLinks(room).map(([, t]) => t.join()));
+  for (const c of findAll(room, "d")) if (!linked.has(c.join()) && !gateAt(room, c[0], c[1]).open) warns.push(`The door at ${c[0]},${c[1]} starts shut and no button opens it.`);
+  for (const c of findAll(room, "b")) if (!buttonAt(room, c[0], c[1]).links.length) warns.push(`The button at ${c[0]},${c[1]} is not linked to anything.`);
+  const loops = c => { const seen = new Set(); let frontier = [c.join()]; while (frontier.length) { const next = []; for (const k of frontier) for (const t of (room.buttons[k] || { links: [] }).links) { const tk = t.join(); if (tk === c.join()) return true; if (!seen.has(tk)) { seen.add(tk); next.push(tk); } } frontier = next; } return false; };
+  for (const c of findAll(room, "b")) if (loops(c)) { warns.push(`The button at ${c[0]},${c[1]} is in a loop of links.`); break; }
   if (pool && pool.some(r => r.id === room.id) && state.loadedId !== room.id) warns.push(`Saving will replace the pool room with id "${room.id}".`);
   return { errs, warns };
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, ...(g.tank ? { tank: true } : {}) })) };
+  const gates = findAll(room, "d").map(c => ({ at: c, ...(gateAt(room, c[0], c[1]).open ? { open: true } : {}) }));
+  const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
+  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbd]/g, ".")), grates, gates, buttons, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
   return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "doors": ${q(r.doors)},\n` +
     ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side].length ? r.doorCells[side][0] : mid(side)) === mid(side)) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
-    (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
+    (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") +
+    (r.gates.length ? `${p}  "gates": [${r.gates.map(g => q(g)).join(", ")}],\n` : "") +
+    (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
@@ -680,7 +723,7 @@ let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
-const brush = { G: { look: [0, DEFAULT_SIGHT] }, T: { look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE } };
+const brush = { G: { look: [0, DEFAULT_SIGHT] }, T: { look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -688,13 +731,26 @@ function lookTarget(x, y, [dx, dy]) {
 }
 const state = { settingsOpen: false, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
-const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate" };
+const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door" };
 
 function touch() {
   const r = state.room;
   for (const key of Object.keys(r.grates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "f") delete r.grates[key]; }
+  pruneLinks(r);
   state.dirty = true; preview.tick = 0; render();
 }
+// Drops button and door data whose tile has gone, and links that no longer point at a door or another button.
+function pruneLinks(r) {
+  for (const key of Object.keys(r.gates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "d") delete r.gates[key]; }
+  for (const key of Object.keys(r.buttons)) {
+    const [x, y] = key.split(",").map(Number);
+    if (tileAt(r, x, y) !== "b") { delete r.buttons[key]; continue; }
+    const seen = new Set();
+    r.buttons[key].links = r.buttons[key].links.filter(t => (t[0] !== x || t[1] !== y) && isLinkTarget(r, t[0], t[1]) && !seen.has(t.join()) && seen.add(t.join()));
+  }
+}
+// Every link as [button cell, target cell].
+const allLinks = r => Object.keys(r.buttons).flatMap(key => r.buttons[key].links.map(t => [key.split(",").map(Number), t]));
 const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guards[state.sel.i] : null;
 
 // ---------- Rendering ----------
@@ -756,6 +812,9 @@ function pickTool(id) {
 }
 // A tool can be tapped (pick it as the brush) or dragged from the palette and dropped on a cell.
 let drag = null;
+// While dragging from a button: where it started, the cell under the pointer, and whether a drop there links
+// (or unlinks) a door or button, or moves the button to free floor.
+let linkDrag = null;
 function startToolDrag(e, t, button) {
   if (e.button > 0) return;
   e.preventDefault();
@@ -856,9 +915,21 @@ function settingsFor() {
     return { guard: g, cell: route ? guardAt(g, route, preview.tick).pos : g.path[0] };
   }
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "d") return { gate: gateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "b") return { button: buttonAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
-const toolHasSettings = id => id === "f";
+const toolHasSettings = id => id === "f" || id === "d";
+function gateFields(prefix, g, commit = touch) {
+  return [pick(prefix + "-open", "Starts", g.open ? 1 : 0, [[0, "Shut"], [1, "Open"]], v => g.open = v === "1", commit),
+    el("p", { class: "hint", text: "A button linked to it turns it the other way while pressed." })];
+}
+function buttonFields(b) {
+  const n = b.links.length;
+  return [el("p", { class: "hint", text: "Drag from the button onto a door or another button to link it; drag onto a linked one again to unlink. Linked buttons must all be pressed at once." }),
+    el("p", { class: "hint", text: n ? `${n} link${n > 1 ? "s" : ""}.` : "No links yet." }),
+    el("button", { type: "button", class: "add-node", text: "Clear links", disabled: !n, onclick: () => { b.links = []; touch(); } })];
+}
 function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
       number(prefix + "-on", "Lit (steps)", g.on, 1, MAX_TICKS, v => g.on = v, commit, true),
@@ -908,13 +979,16 @@ function renderSettings() {
   box.hidden = !what;
   if (!what) return;
   if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
+  else if (what.brush === "d") box.append(...gateFields("bd", brush.d, render));
   else if (what.grate) box.append(...grateFields("f", what.grate));
+  else if (what.gate) box.append(...gateFields("d", what.gate));
+  else if (what.button) box.append(...buttonFields(what.button));
   else {
     const g = what.guard;
     box.append(...guardFields(g), nodeList(g));
   }
-  const NAMES = { f: "fire grate" };
-  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : "Fire grate settings");
+  const NAMES = { f: "fire grate", d: "door" };
+  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
 }
@@ -1019,7 +1093,25 @@ function renderBoard() {
       svg.append(sv("path", { d: `M${x + .3} ${y + .18}v.64M${x + .5} ${y + .18}v.64M${x + .7} ${y + .18}v.64`, class: "m-grate-bars" }));
     }
     if (ch === "k") svg.append(sv("rect", { x: x + .32, y: y + .32, width: .36, height: .36, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
+    if (ch === "d") {
+      if (gateAt(room, x, y).open) svg.append(sv("rect", { x: x + .1, y: y + .1, width: .8, height: .8, rx: .06, class: "m-gate open" }));
+      else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
+    }
+    if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .3, class: "m-button" }));
     if (ch === "S" || ch === "X") svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: ch }));
+  }
+  // Button links: bright for the selected button, with a dot at each target.
+  for (const [from, t] of allLinks(room)) {
+    const on = sel && sel.kind === "tile" && sel.x === from[0] && sel.y === from[1] ? " sel" : "";
+    svg.append(sv("line", { x1: from[0] + .5, y1: from[1] + .5, x2: t[0] + .5, y2: t[1] + .5, class: "m-link" + on }));
+    svg.append(sv("circle", { cx: t[0] + .5, cy: t[1] + .5, r: .08, class: "m-link-end" }));
+  }
+  if (linkDrag && linkDrag.cell) {
+    const [fx, fy] = linkDrag.from, [cx, cy] = linkDrag.cell;
+    if (cx !== fx || cy !== fy) {
+      svg.append(sv("line", { x1: fx + .5, y1: fy + .5, x2: cx + .5, y2: cy + .5, class: "m-link drag" }));
+      svg.append(sv("rect", { x: cx + .04, y: cy + .04, width: .92, height: .92, class: "drop" + (linkDrag.ok ? "" : " bad") }));
+    }
   }
   const live = [];
   room.guards.forEach((g, i) => {
@@ -1177,6 +1269,15 @@ function paint(e, first) {
   if (first) { doorBrush = null; eraseBrush = null; }
   else if (doorBrush != null) return;   // a door drag that strays inside the room paints nothing
   if (!first && eraseBrush) { if (removeAt(eraseBrush, x, y)) touch(); return; }
+  if (!first && linkDrag) {
+    const t = tileAt(room, x, y), [fx, fy] = linkDrag.from;
+    linkDrag.cell = [x, y];
+    linkDrag.ok = (x !== fx || y !== fy) && ("bd".includes(t) || t === ".");
+    pendingToggle = false;
+    return renderBoard();
+  }
+  // Pressing a button with no tool in hand selects it, and dragging from it draws a link.
+  if (first && !state.tool && tileAt(room, x, y) === "b") linkDrag = { from: [x, y], cell: [x, y], ok: false };
   applyAt(state.tool, x, y, first, false);
 }
 // Dragging a selected element moves it. A guard is its first path node, so moving one moves the other.
@@ -1189,6 +1290,10 @@ function moveSelection(x, y) {
     setTile(room, sel.x, sel.y, ".");
     setTile(room, x, y, ch);
     if (ch === "f") { room.grates[x + "," + y] = grateAt(room, sel.x, sel.y); delete room.grates[sel.x + "," + sel.y]; }
+    if (ch === "d") { room.gates[x + "," + y] = gateAt(room, sel.x, sel.y); delete room.gates[sel.x + "," + sel.y]; }
+    if (ch === "b") { room.buttons[x + "," + y] = buttonAt(room, sel.x, sel.y); delete room.buttons[sel.x + "," + sel.y]; }
+    // Links to a moved door or button follow it.
+    if ("bd".includes(ch)) for (const [, t] of allLinks(room)) if (t[0] === sel.x && t[1] === sel.y) { t[0] = x; t[1] = y; }
     sel.x = x; sel.y = y;
   } else {
     const g = selGuard();
@@ -1211,7 +1316,7 @@ function guardOn(x, y, tank) {
 // Removes what the tool places, if it is on this cell. Returns whether anything went.
 function removeAt(tool, x, y) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
-  if ("#SXkf".includes(tool)) {
+  if ("#SXkfbd".includes(tool)) {
     if (tileAt(room, x, y) !== tool) return false;
     setTile(room, x, y, ".");
     if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
@@ -1270,6 +1375,8 @@ function applyAt(tool, x, y, first, dropped) {
     room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], loop: false, tank: tool === "T" });
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
+    if (tool === "d") room.gates[x + "," + y] = { ...brush.d };
+    if (tool === "b") room.buttons[x + "," + y] = { links: [] };
     setTile(room, x, y, tool);
     if (dropped) { state.sel = { kind: "tile", x, y }; state.settingsOpen = false; }
   }
@@ -1280,6 +1387,24 @@ $("board").addEventListener("pointermove", e => { if (painting) paint(e, false);
 let pendingToggle = false;
 for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, e => {
   painting = false;
+  const ld = linkDrag;
+  linkDrag = null;
+  if (ld) {
+    const [fx, fy] = ld.from, [x, y] = ld.cell, room = state.room;
+    if (e.type === "pointerup" && ld.ok) {
+      if (tileAt(room, x, y) === ".") moveSelection(x, y);
+      else {
+        // Linking a target twice unlinks it.
+        const b = buttonAt(room, fx, fy), i = b.links.findIndex(t => t[0] === x && t[1] === y);
+        if (i >= 0) b.links.splice(i, 1); else b.links.push([x, y]);
+        state.sel = { kind: "tile", x: fx, y: fy };
+        touch();
+      }
+      pendingToggle = false;
+      return;
+    }
+    if (x !== fx || y !== fy) { pendingToggle = false; renderBoard(); }
+  }
   if (pendingToggle && e.type === "pointerup") { state.settingsOpen = !state.settingsOpen; render(); }
   pendingToggle = false;
 });

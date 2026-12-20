@@ -76,6 +76,14 @@ html, body {
 .bite-b { animation: bite-b .2s ease-out; }
 @keyframes bite-a { 35% { transform: translateY(-.45px); } }
 @keyframes bite-b { 35% { transform: translateY(-.45px); } }
+/* Floor buttons, the doors they work, and their links. */
+.button { fill: var(--floor); stroke: #2dd4bf; stroke-width: .08; }
+.button.pressed { fill: #2dd4bf; }
+.gate { fill: #3d5c63; }
+.gate-bar { stroke: #2dd4bf; stroke-width: .1; stroke-linecap: round; }
+.gate.open { fill: none; stroke: #2dd4bf; stroke-width: .05; stroke-dasharray: .12 .1; opacity: .6; }
+.link { stroke: #2dd4bf; stroke-width: .05; stroke-dasharray: .1 .12; opacity: .25; }
+.link.on { opacity: .8; }
 /* Where a guard was eaten. */
 .splatter { fill: var(--guard); opacity: .3; }
 /* The segment on a cell holding a guard being digested. */

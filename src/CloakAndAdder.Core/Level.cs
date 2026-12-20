@@ -33,6 +33,10 @@ public sealed class Level
     public List<GuardSpawn> Guards { get; } = new();
     /// <summary>Fire grates, with cells in level coordinates.</summary>
     public List<GrateDef> Grates { get; } = new();
+    /// <summary>Floor buttons, by cell, with the cells they trigger (doors or other buttons).</summary>
+    public Dictionary<Cell, IReadOnlyList<Cell>> Buttons { get; } = new();
+    /// <summary>Doors worked by buttons, by cell, with whether each starts open.</summary>
+    public Dictionary<Cell, bool> Gates { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 

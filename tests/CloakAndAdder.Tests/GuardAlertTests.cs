@@ -201,4 +201,36 @@ public class GuardAlertTests
         Assert.Equal(new Cell(5, 5), game.Head);
         Assert.Equal(1, game.GuardsEaten);
     }
+
+    [Fact]
+    public void ChainedButtonsOpenADoorOnlyWhileBothArePressed()
+    {
+        // Button A (the spawn) links to button B, which links to a shut door. No guards.
+        var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(5, 7) };
+        for (int x = 0; x < level.Width; x++)
+            for (int y = 0; y < level.Height; y++)
+                level[new Cell(x, y)] = x == 0 || y == 0 || x == level.Width - 1 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
+        Cell a = new(5, 7), b = new(5, 6), door = new(9, 3);
+        level.Buttons[a] = new[] { b };
+        level.Buttons[b] = new[] { door };
+        level.Gates[door] = false;
+        var game = new Game(level, new GameConfig { TurnBased = false }, length: 5);
+        void Move(Dir d) { for (int t = 0; t < game.Config.TicksPerMove; t++) game.Tick(d); }
+
+        game.Tick(null);
+        Assert.True(game.IsPressed(a));
+        Assert.False(game.IsActive(b));   // B, the end of the chain, is not pressed yet
+        Assert.False(game.IsGateOpen(door));
+        Assert.False(game.IsOpen(door));
+
+        Move(Dir.N);   // head on B, tail still on A
+        Assert.True(game.IsActive(b));
+        Assert.True(game.IsGateOpen(door));
+
+        for (int i = 0; i < 3; i++) Move(Dir.N);
+        Move(Dir.E);   // the tail end leaves A
+        Assert.False(game.IsPressed(a));
+        Assert.True(game.IsPressed(b));
+        Assert.False(game.IsGateOpen(door));
+    }
 }
