@@ -5,14 +5,16 @@ namespace CloakAndAdder.Core;
 public enum RoomType { Normal, Start, Exit }
 
 /// <summary>
-/// A guard in a room template. <see cref="Waits"/> and <see cref="Looks"/> have one entry per waypoint:
-/// the ticks the guard stands there before moving on, and where it looks, as an offset from itself,
-/// from the moment it sets off for that waypoint until it sets off for the next. Its sight is a cone
-/// that reaches out to the look offset. <see cref="Speed"/> is the ticks it takes to walk one cell.
+/// A guard in a room template. <see cref="Waits"/>, <see cref="Looks"/> and <see cref="BackLooks"/> have
+/// one entry per waypoint: the ticks the guard stands there before moving on, and where it looks, as an
+/// offset from itself, from the moment it reaches that waypoint until it reaches the next. A guard that
+/// walks back and forth uses <see cref="BackLooks"/> instead at the waypoints between the ends on its
+/// way back. Its sight is a cone that reaches out to the look offset. <see cref="Speed"/> is the ticks it
+/// takes to walk one cell.
 /// A waypoint with no wait given waits as long as one step, so guards pause at every node.
 /// A guard with one waypoint that spins turns its look a quarter every <see cref="GameConfig.SpinInterval"/> ticks.
 /// </summary>
-public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, bool Loop, int Spin, int Speed)
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, int Spin, int Speed)
 {
     public const int DefaultSpeed = 16;
     /// <summary>How far a guard looks when a room does not say.</summary>
@@ -45,8 +47,8 @@ public sealed class RoomDef
 {
     public const int Width = 11;
     public const int Height = 17;
-    /// <summary>Format version written by the editor: tall rooms, times in ticks, a look target per guard waypoint.</summary>
-    public const int Version = 4;
+    /// <summary>Format version written by the editor: tall rooms, times in ticks, look targets per guard waypoint.</summary>
+    public const int Version = 5;
     /// <summary>Height of rooms saved before version 2. They are padded with floor rows when read.</summary>
     private const int OldHeight = 11;
     /// <summary>Rooms saved before version 2 counted time in snake moves.</summary>
@@ -128,6 +130,7 @@ public sealed class RoomDef
                 {
                     Path = g.Path.Select(Map).ToList(),
                     Looks = g.Looks.Select(l => new Cell(flipX ? -l.X : l.X, flipY ? -l.Y : l.Y)).ToList(),
+                    BackLooks = g.BackLooks.Select(l => new Cell(flipX ? -l.X : l.X, flipY ? -l.Y : l.Y)).ToList(),
                     Spin = g.Spin * spinSign,
                 })
                 .ToList(),
@@ -204,6 +207,7 @@ public sealed class RoomDef
                 var path = new List<Cell>();
                 var waits = new List<int>();
                 var targets = new List<Cell?>();
+                var backTargets = new List<Cell?>();
                 if (g.TryGetProperty("path", out var pathEl) && pathEl.ValueKind == JsonValueKind.Array)
                     foreach (var p in pathEl.EnumerateArray())
                     {
@@ -213,16 +217,21 @@ public sealed class RoomDef
                         path.Add(c);
                         // Optional third number: ticks to wait at this waypoint.
                         waits.Add(p.GetArrayLength() > 2 ? Math.Clamp(p[2].GetInt32() * scale, 0, MaxTicks) : speed);
-                        // Optional fourth and fifth: the cell the guard looks at from here.
+                        // Optional fourth and fifth: the cell the guard looks at from here; sixth and seventh:
+                        // the one it looks at from here on its way back.
                         targets.Add(p.GetArrayLength() > 4 ? new Cell(p[3].GetInt32(), p[4].GetInt32() + shift) : null);
+                        backTargets.Add(p.GetArrayLength() > 6 ? new Cell(p[5].GetInt32(), p[6].GetInt32() + shift) : null);
                     }
                 if (path.Count == 0) throw Bad("a guard has an empty path.");
                 bool loop = g.TryGetProperty("loop", out var l) && l.ValueKind == JsonValueKind.True;
                 var facing = DirExtensions.Parse((Str(g, "facing") ?? "S")[0]) ?? Dir.S;
                 int spin = g.TryGetProperty("spin", out var s) && s.ValueKind == JsonValueKind.Number ? Math.Sign(s.GetInt32()) : 0;
-                var oldLooks = OldLooks(tiles, path, facing, sight);
+                // Rooms from before looks were per waypoint get looks that walk the way the guard used to look.
+                var (oldLooks, oldBacks) = OldLooks(tiles, path, loop, facing, sight);
                 var looks = path.Select((c, i) => targets[i] is { } t && t != c ? t - c : oldLooks[i]).ToList();
-                guards.Add(new GuardDef(path, waits, looks, loop, spin, speed));
+                var backs = path.Select((c, i) => backTargets[i] is { } t && t != c ? t - c
+                    : targets[i] is { } u && u != c ? looks[i] : oldBacks[i]).ToList();
+                guards.Add(new GuardDef(path, waits, looks, backs, loop, spin, speed));
             }
         }
 
@@ -254,24 +263,32 @@ public sealed class RoomDef
     }
 
     /// <summary>
-    /// Looks for a guard from a room saved before looks were per waypoint, when guards looked the way
-    /// they walked: each waypoint looks the way the guard arrives at it, the first the way it sets off
-    /// (or its facing, if it stands still), as far as its sight reached, kept inside the room.
+    /// Looks for a guard from a room saved before looks were per waypoint, when guards looked the way they
+    /// walked: from each waypoint, the way of its first step towards the next one (the last, towards the
+    /// first if it loops or back towards the one before), and on the way back, its first step towards the
+    /// one before. A standing guard keeps its facing. Each reaches as far as the guard's sight did, kept
+    /// inside the room.
     /// </summary>
-    private static List<Cell> OldLooks(string[] tiles, List<Cell> path, Dir facing, int sight)
+    private static (List<Cell> Looks, List<Cell> Backs) OldLooks(string[] tiles, List<Cell> path, bool loop, Dir facing, int sight)
     {
-        var dirs = new Dir[path.Count];
-        dirs[0] = facing;
-        if (path.Count > 1 && Steps(tiles, path[0], path[1]) is { Count: > 0 } first) dirs[0] = first[0];
-        for (int i = 1; i < path.Count; i++)
-            dirs[i] = Steps(tiles, path[i - 1], path[i]) is { Count: > 0 } leg ? leg[^1] : dirs[i - 1];
-        return path.Select((c, i) =>
+        int n = path.Count;
+        Dir? First(int from, int to) => Steps(tiles, path[from], path[to]) is { Count: > 0 } s ? s[0] : null;
+        var outs = new Dir[n];
+        var backs = new Dir[n];
+        for (int i = 0; i < n; i++)
         {
-            var d = dirs[i];
+            int next = i + 1 < n ? i + 1 : loop ? 0 : i - 1;
+            outs[i] = (n > 1 ? First(i, next) : null) ?? (i > 0 ? outs[i - 1] : facing);
+        }
+        // Only a back-and-forth guard walks back; a looping one keeps one look per waypoint.
+        for (int i = 0; i < n; i++) backs[i] = (!loop && i > 0 ? First(i, i - 1) : null) ?? outs[i];
+        Cell Reach(Cell c, Dir d)
+        {
             int reach = sight;
             while (reach > 1 && !InRoom(c + new Cell(d.Dx(), d.Dy()) * reach)) reach--;
             return new Cell(d.Dx() * reach, d.Dy() * reach);
-        }).ToList();
+        }
+        return (path.Select((c, i) => Reach(c, outs[i])).ToList(), path.Select((c, i) => Reach(c, backs[i])).ToList());
     }
 
     private static bool InRoom(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;

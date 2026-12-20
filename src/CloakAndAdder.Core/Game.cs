@@ -26,7 +26,7 @@ public sealed class Guard
     public IReadOnlyList<Cell> Route { get; }
     public int RouteIndex { get; internal set; }
     public IReadOnlyList<int> Waits { get; }
-    /// <summary>Per route cell, where the guard looks from setting off for that cell until it sets off again.</summary>
+    /// <summary>Per route cell, where the guard looks from reaching that cell until it reaches the next.</summary>
     public IReadOnlyList<Cell> Looks { get; }
     /// <summary>Where the guard looks now, as an offset from itself. Its sight cone reaches out to it.</summary>
     public Cell Look { get; internal set; }
@@ -272,8 +272,6 @@ public sealed class Game
                 if (!g.Crossed)
                 {
                     var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
-                    // Setting off: look the way of the cell it is heading for.
-                    if (walked == 1) g.Look = g.Looks[(g.RouteIndex + 1) % g.Route.Count];
                     g.WalkFrom = g.Position;
                     g.WalkTo = step;
                     if (walked * 2 >= g.Speed)
@@ -298,6 +296,8 @@ public sealed class Game
                     g.Crossed = false;
                     g.WalkFrom = g.WalkTo = g.Position;
                     g.WalkProgress = 0;
+                    // Arrived: look the way of this cell, which on a leg is the look of the waypoint it set off from.
+                    g.Look = g.Looks[g.RouteIndex];
                 }
             }
             else if (g.Spin != 0 && ++g.SpinClock >= Config.SpinInterval)

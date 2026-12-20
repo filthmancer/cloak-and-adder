@@ -94,13 +94,28 @@ body.room-mode main { max-width: none; height: 100%; }
 .pop .grow { flex: 1 1 0; }
 .pop select { height: 30px; padding: 0 6px; font-size: 12px; }
 .pop button:not(.sq) { height: 30px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
-.pop .path-btn { display: flex; align-items: center; gap: 6px; padding: 0 6px; flex: none; }
-.pop .path-btn svg { width: 20px; height: 20px; border-radius: 3px; flex: none; }
-/* Number settings: the value as text between minus and plus buttons the size of the tool buttons. */
-.stepper { display: flex; gap: 2px; align-items: center; }
-.stepper input { flex: 1 1 auto; min-width: 22px; width: 0; height: 30px; padding: 0 2px; text-align: center; font: 12px var(--display); }
-/* Tool-button size, giving a little back when two sit side by side in a narrow popup. */
-.stepper .sq { flex: 0 1 30px; min-width: 22px; width: 30px; height: 30px; }
+/* A number: a label beside (or above) a stepper. */
+.num { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; font-size: 11px; color: var(--muted); }
+.num.stacked { flex-direction: column; align-items: flex-start; gap: 2px; }
+.num > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A stepper is two flush buttons, minus and plus, with the value over the seam. The symbols sit at the
+   outer edges and they and the seam are a dim grey, so the value stays legible; the value is read-only. */
+.stepper { position: relative; display: flex; flex: none; width: 64px; height: 30px; }
+.pop .stepper button, .stepper button { flex: 1 1 0; height: 30px; padding: 0 5px; display: flex; align-items: center; color: #5d6874; font-weight: 400; }
+.stepper button:active:not(:disabled) { background: #2d353e; }
+.stepper .dec { justify-content: flex-start; border-radius: 6px 0 0 6px; border-right-color: #4a545e; }
+.stepper .inc { justify-content: flex-end; border-radius: 0 6px 6px 0; border-left: 0; }
+.stepper svg { width: 10px; height: 10px; }
+.stepper .val { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font: 600 12px var(--display); color: var(--text); }
+/* The guard's path: one line per node with its wait and a remove button, then a button to add one. */
+.nodes { display: flex; flex-direction: column; gap: 4px; }
+.nodes .head { font-size: 11px; color: var(--muted); }
+.node-row { display: flex; align-items: center; gap: 4px; }
+.pop .node-row .idx { width: 30px; padding: 0; flex: none; font: 600 12px var(--display); color: var(--muted); }
+.pop .node-row .idx[aria-pressed="true"] { color: var(--void); }
+.node-row .sq { width: 30px; height: 30px; }
+.node-row .stepper { flex: 1 1 auto; width: auto; min-width: 56px; }
+.pop .add-node { width: 100%; }
 #tools-toggle .chev { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle .chev { transform: none; }
 /* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
@@ -168,6 +183,8 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .wp.dim, .wp-n.dim { opacity: .55; }
 .look-line { stroke: var(--keycard); stroke-width: .05; stroke-dasharray: .12 .1; opacity: .8; pointer-events: none; }
 .look-node { fill: var(--keycard); stroke: var(--void); stroke-width: .06; pointer-events: none; }
+.look-node.back { fill: none; stroke: var(--keycard); stroke-width: .09; }
+.look-line.back { stroke-dasharray: .04 .1; }
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
 
 .sq { width: 34px; height: 34px; flex: none; padding: 0; display: inline-grid; place-items: center; }
@@ -310,7 +327,7 @@ const W = 11, H = 17;
 // How many cells ahead a guard sees, unless it says otherwise. Mirrors GuardDef in the game.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
-const TICKS_PER_MOVE = 8, SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 4;
+const TICKS_PER_MOVE = 8, SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 5;
 const edgeLen = side => side === "N" || side === "S" ? W : H;
 const mid = side => Math.floor(edgeLen(side) / 2);
 const SIDES = "NESW";
@@ -338,7 +355,6 @@ const TOOLS = [
   { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
-  { id: "P", label: "Guard path", popup: true, icon: '<rect width="1" height="1" fill="var(--floor)"/><path d="M.2 .8L.8 .2" stroke="var(--guard)" stroke-width=".08" stroke-dasharray=".12 .1"/><circle cx=".2" cy=".8" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/><circle cx=".8" cy=".2" r=".14" fill="var(--void)" stroke="var(--guard)" stroke-width=".07"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
 ];
 const SVG = "http://www.w3.org/2000/svg";
@@ -396,7 +412,8 @@ function upgradeRoom(raw) {
     for (const k of ["on", "off", "delay"]) if (g && g[k] != null) g[k] = (g[k] | 0) * scale;
   }
   for (const g of Array.isArray(out.guards) ? out.guards : []) {
-    if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 4 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift]
+    if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 6 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift, p[5], (p[6] | 0) + shift]
+      : p.length > 4 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift]
       : p.length > 2 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale] : [p[0], (p[1] | 0) + shift]);
     if (g && g.speed != null) g.speed = (g.speed | 0) * scale;
   }
@@ -430,41 +447,49 @@ function normalizeRoom(raw) {
     room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_TICKS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_TICKS), delay: clamp(g.delay | 0, 0, MAX_TICKS) };
   }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
-    // A node is [x, y, ticks to wait there, look x, look y]: the cell the guard looks at from there.
-    // With no wait given, the guard pauses for one step.
+    // A node is [x, y, ticks to wait there, look x, look y, back look x, back look y]: the cells the guard
+    // looks at from there, and from there on its way back. With no wait given, the guard pauses for one step.
     const speed = clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, MAX_TICKS);
     const nodes = (Array.isArray(g.path) ? g.path : []).filter(p => inside(p[0] | 0, p[1] | 0));
     const path = nodes.map(p => [p[0] | 0, p[1] | 0, clamp(p.length > 2 ? p[2] | 0 : speed, 0, MAX_TICKS)]);
     if (!path.length) continue;
     const sight = clamp(g.sight == null ? DEFAULT_SIGHT : g.sight | 0, 1, MAX_SIGHT);
-    const old = oldLooks(room, path, SIDES.includes(g.facing) ? g.facing : "S", sight);
+    const old = oldLooks(room, path, !!g.loop, SIDES.includes(g.facing) ? g.facing : "S", sight);
+    const usable = (p, t) => t && (t[0] !== p[0] || t[1] !== p[1]) && inRoom(t[0], t[1]);
     path.forEach((p, i) => {
-      const q = nodes[i], t = q.length > 4 ? [q[3] | 0, q[4] | 0] : null;
-      const ok = t && (t[0] !== p[0] || t[1] !== p[1]) && t[0] >= 0 && t[1] >= 0 && t[0] < W && t[1] < H;
-      p.push(...(ok ? t : [p[0] + old[i][0], p[1] + old[i][1]]));
+      const q = nodes[i], t = q.length > 4 ? [q[3] | 0, q[4] | 0] : null, b = q.length > 6 ? [q[5] | 0, q[6] | 0] : null;
+      const look = usable(p, t) ? t : [p[0] + old.looks[i][0], p[1] + old.looks[i][1]];
+      p.push(...look, ...(usable(p, b) ? b : usable(p, t) ? t : [p[0] + old.backs[i][0], p[1] + old.backs[i][1]]));
     });
     room.guards.push({ path, loop: !!g.loop, spin: Math.sign(g.spin | 0), speed });
   }
   return room;
 }
 // Mirrors RoomDef.OldLooks in the game: rooms from before looks were per node, when guards looked the
-// way they walked. Each node looks the way the guard arrives at it, the first the way it sets off (or its
-// facing if it stands still), as far as its sight reached, kept inside the room.
-function oldLooks(room, path, facing, sight) {
-  const lastStep = (a, b) => { const p = bfs(room, a, b); return p && p.length > 1 ? between(p[p.length - 2], p[p.length - 1]) : null; };
-  const firstStep = (a, b) => { const p = bfs(room, a, b); return p && p.length > 1 ? between(p[0], p[1]) : null; };
-  const dirs = [path.length > 1 && firstStep(path[0], path[1]) || facing];
-  for (let i = 1; i < path.length; i++) dirs.push(lastStep(path[i - 1], path[i]) || dirs[i - 1]);
-  return path.map((c, i) => {
-    const [dx, dy] = DELTA[dirs[i]];
-    let reach = sight;
-    while (reach > 1 && !inRoom(c[0] + dx * reach, c[1] + dy * reach)) reach--;
-    return [dx * reach, dy * reach];
-  });
+// way they walked. From each node, the way of its first step towards the next (the last node: towards the
+// first if it loops, or back towards the one before), and on the way back, its first step towards the one
+// before. A standing guard keeps its facing. Each reaches as far as its sight did, kept inside the room.
+function oldLooks(room, path, loop, facing, sight) {
+  const n = path.length;
+  const first = (a, b) => { const p = bfs(room, path[a], path[b]); return p && p.length > 1 ? between(p[0], p[1]) : null; };
+  const outs = [], backs = [];
+  for (let i = 0; i < n; i++) outs.push((n > 1 && first(i, i + 1 < n ? i + 1 : loop ? 0 : i - 1)) || (i > 0 ? outs[i - 1] : facing));
+  // Only a back-and-forth guard walks back; a looping one keeps one look per node.
+  for (let i = 0; i < n; i++) backs.push((!loop && i > 0 && first(i, i - 1)) || outs[i]);
+  const reach = (c, d) => {
+    const [dx, dy] = DELTA[d];
+    let r = sight;
+    while (r > 1 && !inRoom(c[0] + dx * r, c[1] + dy * r)) r--;
+    return [dx * r, dy * r];
+  };
+  return { looks: path.map((c, i) => reach(c, outs[i])), backs: path.map((c, i) => reach(c, backs[i])) };
 }
 const inRoom = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-// Where a node looks, as an offset from the node.
+// Where a node looks, as an offset from the node, and where it looks on a back-and-forth guard's way back.
 const lookOf = p => [p[3] - p[0], p[4] - p[1]];
+const backOf = p => [p[5] - p[0], p[6] - p[1]];
+// Whether node j of a guard has a second look for the way back: the nodes between the ends of a back-and-forth path.
+const hasBack = (g, j) => !g.loop && j > 0 && j < g.path.length - 1;
 // Compass angle of an offset, clockwise from north, to the nearest eighth of a turn. Mirrors Cell.EighthAngle.
 const eighthAngle = ([x, y]) => ((Math.round(Math.atan2(x, -y) * 4 / Math.PI) * 45) % 360 + 360) % 360;
 const turnLook = ([x, y], quarters) => { for (let i = ((quarters % 4) + 4) % 4; i > 0; i--) [x, y] = [-y, x]; return [x, y]; };
@@ -497,40 +522,41 @@ function bfs(room, from, to, extra) {
   return path;
 }
 // Mirrors LevelGenerator.BuildRoute in the game: a closed cycle of adjacent cells, with the turns to wait at each.
-// Every cell on the way to a node takes that node's look.
+// A guard looks the way of the node it last reached, so every cell on a leg takes the look of the node
+// the leg sets off from. On a back-and-forth guard's way back, nodes use their back looks.
 function buildRoute(room, g) {
   const pts = g.path.filter(p => walkable(room, p[0], p[1]));
   if (!pts.length) return null;
-  const cells = [pts[0]], waits = [pts[0][2] || 0], looks = [lookOf(pts[0])], legStart = [0], isPoint = [true];
+  const cells = [pts[0]], waits = [pts[0][2] || 0], looks = [lookOf(pts[0])], point = [0];
   let last = 0;
   for (let i = 1; i < pts.length; i++) {
     const leg = bfs(room, cells[cells.length - 1], pts[i]);
     if (!leg) continue;
-    const from = last;
+    const from = lookOf(pts[last]);
     last = i;
-    for (const c of leg.slice(1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[i])); legStart.push(from); isPoint.push(false); }
+    for (const c of leg.slice(1)) { cells.push(c); waits.push(0); looks.push(from); point.push(i); }
     waits[waits.length - 1] = pts[i][2] || 0;
-    isPoint[isPoint.length - 1] = true;
+    looks[looks.length - 1] = lookOf(pts[i]);
   }
   if (cells.length > 1) {
     const back = g.loop ? bfs(room, cells[cells.length - 1], cells[0]) : null;
-    if (back && back.length >= 2) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[0])); }
-    else for (let i = cells.length - 2; i >= 1; i--) { cells.push(cells[i]); waits.push(waits[i]); looks.push(isPoint[i] ? looks[i] : lookOf(pts[legStart[i]])); }
+    if (back && back.length >= 2) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[last])); }
+    else for (let i = cells.length - 2; i >= 1; i--) {
+      cells.push(cells[i]); waits.push(waits[i]);
+      looks.push(point[i] === last ? lookOf(pts[last]) : backOf(pts[point[i]]));
+    }
   }
   return { cells, waits, looks };
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
 // Mirrors the guards in Game.TickWorld: stand for the cell's wait, then take `speed` ticks to step.
-// A guard looks the way of the cell it heads for from the moment it sets off.
+// A guard takes a cell's look when it reaches the cell.
 function guardAt(g, route, tick) {
   const { cells, waits, looks } = route;
   if (cells.length > 1) {
-    let i = 0, clock = 0, look = looks[0];
-    for (let t = 0; t < tick; t++) {
-      if (++clock > waits[i]) look = looks[(i + 1) % cells.length];
-      if (clock >= g.speed + waits[i]) { clock = 0; i = (i + 1) % cells.length; }
-    }
-    return { pos: cells[i], look };
+    let i = 0, clock = 0;
+    for (let t = 0; t < tick; t++) if (++clock >= g.speed + waits[i]) { clock = 0; i = (i + 1) % cells.length; }
+    return { pos: cells[i], look: looks[i] };
   }
   return { pos: cells[0], look: turnLook(looks[0], g.spin * Math.floor(tick / SPIN_EVERY)) };
 }
@@ -606,7 +632,7 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => [p[0], p[1], p[2], p[3], p[4]]), loop: g.loop, spin: g.spin, speed: g.speed })) };
+  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, spin: g.spin, speed: g.speed })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -649,9 +675,7 @@ function render() {
   $("room-options").hidden = !state.options;
   $("room-title").setAttribute("aria-expanded", String(state.options));
   // While a tool is in hand the tools stay open and the toggle is an X that puts it down and folds them.
-  // The path tool lives in a guard's settings and only works while a guard is selected.
-  if (state.tool === "P" && !selGuard()) state.tool = null;
-  const held = TOOLS.find(t => t.id === state.tool && !t.popup), toggle = $("tools-toggle");
+  const held = TOOLS.find(t => t.id === state.tool), toggle = $("tools-toggle");
   if (held) state.toolsHidden = false;
   $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
   toggle.setAttribute("aria-expanded", String(!state.toolsHidden));
@@ -683,7 +707,7 @@ function renderTools() {
   const box = $("tools");
   box.replaceChildren();
   $("trash-slot").replaceChildren();
-  for (const t of TOOLS.filter(t => !t.popup)) {
+  for (const t of TOOLS) {
     const b = el("button", { type: "button", class: "tool" + (t.trash ? " trash" : ""), "aria-label": t.label, "aria-pressed": String(t.id === state.tool) }, toolIcon(t));
     b.addEventListener("pointerdown", e => startToolDrag(e, t, b));
     b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTool(t.id); } });
@@ -744,8 +768,7 @@ function startToolDrag(e, t, button) {
 }
 function canDrop(tool, x, y) {
   if (!inside(x, y)) return false;
-  if (tool === "P" && !selGuard()) return false;
-  return tool === "G" || tool === "P" ? tileAt(state.room, x, y) !== "#" : true;
+  return tool === "G" ? tileAt(state.room, x, y) !== "#" : true;
 }
 function field(label, input) { return el("label", { class: "grow" }, label, input); }
 function pick(id, label, value, options, apply, commit = touch) {
@@ -760,14 +783,12 @@ let stepTimer = 0;
 const stopStepping = () => { clearTimeout(stepTimer); stepTimer = 0; };
 addEventListener("pointerup", stopStepping);
 addEventListener("pointercancel", stopStepping);
-function number(id, label, value, min, max, apply, commit = touch) {
+// A number set with minus and plus only. Holding a button keeps stepping.
+function stepper(id, label, value, min, max, apply, commit = touch) {
   let current = value;
   const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); commit(); return true; };
-  const input = el("input", { id, type: "text", value, inputmode: "numeric", autocomplete: "off", spellcheck: "false",
-    onchange: e => { if (!set(+e.target.value)) e.target.value = current; },
-    onkeydown: e => { if (e.key === "Enter") e.target.blur(); } });
-  const stepper = (by, icon, name) => {
-    const b = el("button", { class: "sq", type: "button", "aria-label": `${name} ${label}` });
+  const button = (by, icon, name) => {
+    const b = el("button", { class: by < 0 ? "dec" : "inc", type: "button", "aria-label": `${name} ${label}, now ${value}`, disabled: by < 0 ? value <= min : value >= max });
     b.innerHTML = icon;
     b.addEventListener("pointerdown", e => {
       if (e.button) return;
@@ -781,7 +802,11 @@ function number(id, label, value, min, max, apply, commit = touch) {
     b.addEventListener("click", e => { if (e.detail === 0) set(current + by); });
     return b;
   };
-  return field(label, el("div", { class: "stepper" }, stepper(-1, MINUS_ICON, "Lower"), input, stepper(1, PLUS_ICON, "Raise")));
+  return el("div", { class: "stepper", id, role: "group", "aria-label": label },
+    button(-1, MINUS_ICON, "Lower"), button(1, PLUS_ICON, "Raise"), el("span", { class: "val", "aria-hidden": "true", text: String(value) }));
+}
+function number(id, label, value, min, max, apply, commit = touch, stacked = false) {
+  return el("div", { class: "num" + (stacked ? " stacked" : "") }, el("span", { text: label }), stepper(id, label, value, min, max, apply, commit));
 }
 // What the settings popup is showing, if anything: the held tool's values for new things (above the tools),
 // or the selected guard or grate (beside it).
@@ -790,7 +815,7 @@ function settingsFor() {
   const room = state.room, sel = state.sel, tool = state.tool;
   if (tool === "G" || tool === "f") return { brush: tool };
   const g = selGuard();
-  if (g && (!tool || tool === "P")) {
+  if (g && !tool) {
     const route = buildRoute(room, g);
     return { guard: g, cell: route ? guardAt(g, route, preview.tick).pos : g.path[0] };
   }
@@ -801,12 +826,12 @@ const toolHasSettings = id => id === "G" || id === "f";
 const SPINS = [[0, "Still"], [1, "Clockwise"], [-1, "Anticlockwise"]];
 function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
-      number(prefix + "-on", "Lit (ticks)", g.on, 1, MAX_TICKS, v => g.on = v, commit),
-      number(prefix + "-off", "Off (ticks)", g.off, 1, MAX_TICKS, v => g.off = v, commit)),
-    number(prefix + "-delay", "First lit after (ticks)", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
+      number(prefix + "-on", "Lit (ticks)", g.on, 1, MAX_TICKS, v => g.on = v, commit, true),
+      number(prefix + "-off", "Off (ticks)", g.off, 1, MAX_TICKS, v => g.off = v, commit, true)),
+    number(prefix + "-delay", "First lit after", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
 }
 function guardFields(prefix, g, commit, many) {
-  const out = [number(prefix + "-speed", "Speed (ticks per cell)", g.speed, 1, MAX_TICKS, v => g.speed = v, commit)];
+  const out = [number(prefix + "-speed", "Speed (ticks/cell)", g.speed, 1, MAX_TICKS, v => g.speed = v, commit)];
   if (many) out.push(pick(prefix + "-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1", commit));
   else out.push(pick(prefix + "-spin", "Spin", g.spin, SPINS, v => g.spin = +v, commit));
   return out;
@@ -820,13 +845,8 @@ function renderSettings() {
   else if (what.brush === "G") box.append(...guardFields("bg", brush.G, render, false));
   else if (what.grate) box.append(...grateFields("f", what.grate));
   else {
-    const g = what.guard, node = g.path[state.sel.node], adding = state.tool === "P", path = TOOLS.find(t => t.id === "P");
-    const pathButton = el("button", { type: "button", class: "path-btn", "aria-pressed": String(adding),
-      onclick: () => { state.tool = adding ? null : "P"; render(); } }, toolIcon(path), adding ? "Adding path nodes" : "Add path nodes");
-    box.append(pathButton, ...guardFields("g", g, touch, g.path.length > 1));
-    if (node && g.path.length > 1) box.append(
-      number("g-wait", `Wait at node ${state.sel.node + 1} (ticks)`, node[2], 0, MAX_TICKS, v => node[2] = v),
-      el("div", { class: "row" }, el("button", { type: "button", text: `Remove node ${state.sel.node + 1}`, onclick: removeNode })));
+    const g = what.guard;
+    box.append(...guardFields("g", g, touch, g.path.length > 1), nodeList(g));
   }
   box.setAttribute("aria-label", what.brush ? `New ${what.brush === "G" ? "guard" : "fire grate"} settings` : what.guard ? "Guard settings" : "Fire grate settings");
   placeSettings(what);
@@ -859,6 +879,39 @@ function placeSettings(what = settingsFor()) {
   box.style.top = fit(top, h, SH) + "px";
 }
 addEventListener("resize", () => placeSettings());
+// The guard's path nodes: tap a number to select that node; each has its wait and a remove button.
+function nodeList(g) {
+  const list = el("div", { class: "nodes" }, el("div", { class: "head", text: "Path: wait at each node (ticks)" }));
+  g.path.forEach((n, j) => {
+    const remove = el("button", { class: "sq", type: "button", "aria-label": `Remove node ${j + 1}`, disabled: g.path.length < 2, onclick: () => removeNode(j) });
+    remove.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    list.append(el("div", { class: "node-row" },
+      el("button", { type: "button", class: "idx", text: String(j + 1), "aria-label": `Select node ${j + 1}`, "aria-pressed": String(state.sel.node === j),
+        onclick: () => { state.sel.node = j; render(); } }),
+      stepper(`g-wait-${j}`, `Wait at node ${j + 1}`, n[2], 0, MAX_TICKS, v => n[2] = v),
+      remove));
+  });
+  list.append(el("button", { type: "button", class: "add-node", text: "Add node", onclick: addNode }));
+  return list;
+}
+// A new node goes on a free floor cell next to the last one, carrying on the way the path was going if it can.
+function addNode() {
+  const g = selGuard(), room = state.room;
+  if (!g) return;
+  const last = g.path[g.path.length - 1], prev = g.path[g.path.length - 2];
+  const ahead = prev ? between(prev, last) : null;
+  const order = (ahead && prev && Math.abs(last[0] - prev[0]) + Math.abs(last[1] - prev[1]) ? [ahead] : []).concat([...SIDES]);
+  for (const d of order) {
+    const x = last[0] + DELTA[d][0], y = last[1] + DELTA[d][1];
+    if (!walkable(room, x, y) || g.path.some(p => p[0] === x && p[1] === y)) continue;
+    // It looks the same way as the node before it.
+    const t = lookTarget(x, y, lookOf(last));
+    g.path.push([x, y, g.speed, ...t, ...t]);
+    state.sel.node = g.path.length - 1;
+    return touch();
+  }
+  toast("There is no free floor next to the last node.", true);
+}
 function deleteSelection() {
   const sel = state.sel, room = state.room;
   if (!sel) return;
@@ -867,12 +920,11 @@ function deleteSelection() {
   state.sel = null;
   touch();
 }
-function removeNode() {
+function removeNode(j = state.sel.node) {
   const g = selGuard();
-  if (!g) return;
-  g.path.splice(state.sel.node, 1);
-  if (!g.path.length) return deleteSelection();
-  state.sel.node = Math.min(state.sel.node, g.path.length - 1);
+  if (!g || g.path.length < 2) return;
+  g.path.splice(j, 1);
+  if (state.sel.node > j || state.sel.node >= g.path.length) state.sel.node = Math.max(0, state.sel.node - 1);
   touch();
 }
 function setDoorCell(x, y, on) {
@@ -919,7 +971,7 @@ function renderBoard() {
   // Path nodes: always for the selected guard, and for every guard while the Guard path tool is picked.
   const picked = selGuard();
   room.guards.forEach(g => {
-    if (g !== picked && state.tool !== "P") return;
+    if (g !== picked) return;
     const dim = g === picked ? "" : " dim";
     g.path.forEach((p, j) => {
       svg.append(sv("circle", { cx: p[0] + .5, cy: p[1] + .5, r: .2, class: "wp" + dim + (g === picked && j === sel.node ? " sel" : "") }));
@@ -927,10 +979,15 @@ function renderBoard() {
     });
   });
   // The selected node's look node, in yellow, with a line from the node to it.
+  // A node between the ends of a back-and-forth path also has a back look, drawn as a ring.
   if (picked) {
-    const n = picked.path[sel.node] || picked.path[0];
+    const j = picked.path[sel.node] ? sel.node : 0, n = picked.path[j];
+    if (hasBack(picked, j)) {
+      svg.append(sv("line", { x1: n[0] + .5, y1: n[1] + .5, x2: n[5] + .5, y2: n[6] + .5, class: "look-line back" }));
+      svg.append(sv("circle", { cx: n[5] + .5, cy: n[6] + .5, r: .3, class: "look-node back" }));
+    }
     svg.append(sv("line", { x1: n[0] + .5, y1: n[1] + .5, x2: n[3] + .5, y2: n[4] + .5, class: "look-line" }));
-    svg.append(sv("circle", { cx: n[3] + .5, cy: n[4] + .5, r: .24, class: "look-node" }));
+    svg.append(sv("circle", { cx: n[3] + .5, cy: n[4] + .5, r: .22, class: "look-node" }));
   }
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
@@ -1028,8 +1085,8 @@ function cellFromEvent(e) {
 let painting = false, lastCell = "", doorBrush = null;
 // Set when a drag began with a tap that removed something with the current tool: the drag goes on removing that.
 let eraseBrush = null;
-// Set while dragging the selected node's yellow look node.
-let lookDrag = false;
+// While dragging one of the selected node's yellow look nodes: where its x is in the node (3, or 5 for the back look).
+let lookDrag = null;
 function paint(e, first) {
   const [x, y] = cellFromEvent(e), room = state.room;
   if (x < 0 || y < 0 || x >= W || y >= H || lastCell === x + "," + y) return;
@@ -1037,9 +1094,9 @@ function paint(e, first) {
   // Grabbing the yellow look node drags it, live, without restarting the guard preview, so a guard
   // stepped to that node turns as it moves.
   const lg = selGuard(), ln = lg && lg.path[state.sel.node];
-  if (first) lookDrag = !!ln && (!state.tool || state.tool === "P") && ln[3] === x && ln[4] === y;
+  if (first) lookDrag = !ln || state.tool ? null : ln[3] === x && ln[4] === y ? 3 : hasBack(lg, state.sel.node) && ln[5] === x && ln[6] === y ? 5 : null;
   if (lookDrag) {
-    if (!first && (x !== ln[0] || y !== ln[1])) { ln[3] = x; ln[4] = y; state.dirty = true; render(); }
+    if (!first && (x !== ln[0] || y !== ln[1])) { ln[lookDrag] = x; ln[lookDrag + 1] = y; state.dirty = true; render(); }
     return;
   }
   if (!inside(x, y)) {
@@ -1068,8 +1125,8 @@ function moveSelection(x, y) {
     const g = selGuard();
     if (!g || tileAt(room, x, y) === "#" || g.path.some(at)) return;
     // The look node moves with its node.
-    const n = g.path[sel.node], t = lookTarget(x, y, lookOf(n));
-    n[0] = x; n[1] = y; n[3] = t[0]; n[4] = t[1];
+    const n = g.path[sel.node], t = lookTarget(x, y, lookOf(n)), b = lookTarget(x, y, backOf(n));
+    n[0] = x; n[1] = y; n[3] = t[0]; n[4] = t[1]; n[5] = b[0]; n[6] = b[1];
   }
   touch();
 }
@@ -1094,14 +1151,6 @@ function removeAt(tool, x, y) {
     if (i < 0) return false;
     room.guards.splice(i, 1);
     state.sel = null;
-    return true;
-  }
-  if (tool === "P") {
-    const g = selGuard(), j = g ? g.path.findIndex(at) : -1;
-    if (j < 0) return false;
-    g.path.splice(j, 1);
-    if (!g.path.length) { room.guards.splice(state.sel.i, 1); state.sel = null; }
-    else state.sel.node = Math.min(j, g.path.length - 1);
     return true;
   }
   return false;
@@ -1130,8 +1179,7 @@ function applyAt(tool, x, y, first, dropped) {
     state.sel = dropped ? { kind: "tile", x, y } : null;
   }
   else if (!first) return tool ? undefined : moveSelection(x, y);
-  else if (!tool || (tool === "P" && !selGuard())) {
-    if (tool === "P" && !room.guards.some(g => g.path.some(at))) return toast("Select a guard first, then add its path nodes.", true);
+  else if (!tool) {
     const before = JSON.stringify(state.sel);
     // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
     const cur = selGuard(), own = cur ? cur.path.findIndex(at) : -1;
@@ -1142,22 +1190,10 @@ function applyAt(tool, x, y, first, dropped) {
     else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
     state.settingsOpen = state.sel && JSON.stringify(state.sel) === before ? !state.settingsOpen : true;
     return render();
-  } else if (tool === "G" || tool === "P") {
+  } else if (tool === "G") {
     if (tileAt(room, x, y) === "#") return toast("Guards need a floor cell.", true);
-    const g = tool === "P" ? selGuard() : null;
-    if (!g) {
-      const b = brush.G;
-      room.guards.push({ path: [[x, y, b.speed, ...lookTarget(x, y, b.look)]], loop: false, spin: b.spin, speed: b.speed });
-    } else {
-      const existing = g.path.findIndex(at);
-      if (existing >= 0) { state.sel.node = existing; return render(); }   // only reached when dropped from the palette
-      // Tapping another guard's node switches to that guard instead of stacking a node on it.
-      const other = room.guards.findIndex(o => o !== g && o.path.some(at));
-      if (other >= 0) { state.sel = { kind: "guard", i: other, node: room.guards[other].path.findIndex(at) }; return render(); }
-      // A new node starts out looking the same way as the one before it.
-      g.path.push([x, y, g.speed, ...lookTarget(x, y, lookOf(g.path[g.path.length - 1]))]);
-      state.sel.node = g.path.length - 1;
-    }
+    const b = brush.G, t = lookTarget(x, y, b.look);
+    room.guards.push({ path: [[x, y, b.speed, ...t, ...t]], loop: false, spin: b.spin, speed: b.speed });
   } else {
     if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };

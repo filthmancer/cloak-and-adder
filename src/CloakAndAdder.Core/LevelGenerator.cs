@@ -190,35 +190,35 @@ public static class LevelGenerator
 
     private static GuardSpawn? BuildRoute(Level level, GuardDef def, Cell origin)
     {
-        var points = new List<(Cell Cell, int Wait, Cell Look)>();
+        var points = new List<(Cell Cell, int Wait, Cell Look, Cell Back)>();
         for (int i = 0; i < def.Path.Count; i++)
         {
             var c = origin + def.Path[i];
-            if (level.IsWalkable(c)) points.Add((c, def.Waits[i], def.Looks[i]));
+            if (level.IsWalkable(c)) points.Add((c, def.Waits[i], def.Looks[i], def.BackLooks[i]));
         }
         if (points.Count == 0) return null;
 
-        // Every cell on the way to a waypoint takes that waypoint's look, so a guard looks one way
-        // from the moment it sets off for a waypoint until it leaves it again.
+        // A guard looks the way of the waypoint it last reached, so every cell on a leg takes the look
+        // of the waypoint the leg sets off from.
         var route = new List<Cell> { points[0].Cell };
         var waits = new List<int> { points[0].Wait };
         var looks = new List<Cell> { points[0].Look };
-        // For each route cell: the waypoint its leg set off from, and whether it is a waypoint itself.
-        var legStart = new List<int> { 0 };
+        // For each route cell: the waypoint it is, or else the waypoint its leg heads for.
+        var point = new List<int> { 0 };
         var isPoint = new List<bool> { true };
         int last = 0;
         for (int i = 1; i < points.Count; i++)
         {
             var leg = level.FindPath(route[^1], points[i].Cell);
             if (leg == null) continue;
-            int from = last;
+            var from = points[last].Look;
             last = i;
             foreach (var c in leg.Skip(1))
             {
                 route.Add(c);
                 waits.Add(0);
-                looks.Add(points[i].Look);
-                legStart.Add(from);
+                looks.Add(from);
+                point.Add(i);
                 isPoint.Add(false);
             }
             waits[^1] = points[i].Wait;
@@ -235,18 +235,20 @@ public static class LevelGenerator
                 {
                     route.Add(c);
                     waits.Add(0);
-                    looks.Add(points[0].Look);
+                    looks.Add(points[last].Look);
                 }
             }
             else
             {
-                // Back and forth: walk to the end, then retrace, pausing at the same waypoints. On the way
-                // back a cell heads for the waypoint its leg set off from on the way out.
+                // Back and forth: walk to the end, then retrace, pausing at the same waypoints. On the way back
+                // waypoints use their back looks, and a leg sets off from the waypoint it led to on the way out
+                // (the far end has just the one look).
+                Cell Back(int p) => p == last ? points[p].Look : points[p].Back;
                 for (int i = route.Count - 2; i >= 1; i--)
                 {
                     route.Add(route[i]);
                     waits.Add(waits[i]);
-                    looks.Add(isPoint[i] ? looks[i] : points[legStart[i]].Look);
+                    looks.Add(Back(point[i]));
                 }
             }
         }
