@@ -1,0 +1,74 @@
+# Adds rooms to the live room pool, or replaces rooms with the same id. The room editor's
+# "Push to live" starts it with the rooms changed since they were last pushed. The pool is checked
+# (it parses, has a start and an exit, and generated levels can be won) before rooms.json is
+# committed to main. The game reads rooms.json from main when it starts, so no deploy is needed.
+#
+# By hand: Actions > Update room pool > Run workflow, pasting a JSON array of rooms, or
+#   gh workflow run pool.yml -f rooms="$(cat my-rooms.json)"
+name: Update room pool
+
+on:
+  workflow_dispatch:
+    inputs:
+      rooms:
+        description: JSON array of rooms to add, or to replace by id
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+# One update at a time, so each merges into the pool the one before left.
+concurrency:
+  group: room-pool
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  POOL: src/CloakAndAdder.Web/wwwroot/rooms.json
+  TOOL: dotnet run --project tools/CloakAndAdder.PoolTool -c Release --no-build --
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      - name: Build the pool tool
+        run: dotnet build tools/CloakAndAdder.PoolTool -c Release -v q
+      - name: Merge the rooms
+        env:
+          ROOMS: ${{ inputs.rooms }}
+        run: |
+          printf '%s' "$ROOMS" > "$RUNNER_TEMP/incoming.json"
+          $TOOL merge "$POOL" "$RUNNER_TEMP/incoming.json" | tee "$RUNNER_TEMP/merge.txt"
+          cat "$RUNNER_TEMP/merge.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the pool
+        run: $TOOL check "$POOL" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit and push
+        run: |
+          if git diff --quiet -- "$POOL"; then echo "The pool already had these rooms." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          { echo "Update rooms from the editor"; echo; cat "$RUNNER_TEMP/merge.txt"; } > "$RUNNER_TEMP/message.txt"
+          for attempt in 1 2 3 4; do
+            git add "$POOL"
+            git commit -q -F "$RUNNER_TEMP/message.txt"
+            if git push -q origin HEAD:main; then exit 0; fi
+            # main moved on meanwhile: start again from it, merging and checking once more.
+            sleep $((attempt * 5))
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            $TOOL merge "$POOL" "$RUNNER_TEMP/incoming.json" > /dev/null
+            $TOOL check "$POOL" > /dev/null
+            if git diff --quiet -- "$POOL"; then exit 0; fi
+          done
+          echo "::error::Could not push to main."
+          exit 1

@@ -238,6 +238,8 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 .badge { font: 11px var(--display); text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .badge.start { color: var(--snake); border-color: var(--snake); }
 .badge.exit { color: #8fb8ff; border-color: var(--exit); }
+.badge.changed { color: var(--keycard); border-color: var(--keycard); }
+#push-status a { color: inherit; }
 #toast { min-height: 20px; font-size: 13px; color: var(--snake); }
 #toast.err { color: #ff9ea1; }
 /* A long press on a phone should never start a text selection, the magnifier or the share callout;
@@ -275,8 +277,20 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
         <button id="copy-pool" type="button">Copy pool as rooms.json</button>
         <button id="download-pool" type="button" hidden>Download rooms.json</button>
         <button class="primary" id="push-live" type="button" hidden>Push to live</button>
+        <button id="token-edit" type="button" hidden>GitHub token</button>
       </div>
       <p class="muted" id="push-status" role="status" hidden></p>
+      <div class="stack" id="token-box" hidden>
+        <label>GitHub token for Push to live
+          <input id="gh-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        </label>
+        <p class="muted">A fine-grained token with access to only the cloak-and-adder repository and its Actions permission set to Read and write. It is kept in this browser only.</p>
+        <div class="row">
+          <button class="primary" id="token-save" type="button">Save token</button>
+          <button id="token-forget" type="button">Forget token</button>
+          <button id="token-close" type="button">Close</button>
+        </div>
+      </div>
       <details>
         <summary><h2>Add rooms from JSON</h2></summary>
         <div class="stack">
@@ -1211,6 +1225,7 @@ function thumb(room) {
 }
 let confirmDelete = null;
 function renderPool() {
+  updatePushButton();
   const list = $("pool");
   list.replaceChildren();
   $("pool-count").textContent = poolLoaded ? `${pool.length} room${pool.length === 1 ? "" : "s"}` : "";
@@ -1221,7 +1236,8 @@ function renderPool() {
       el("div", { class: "name", text: r.id }),
       el("div", { class: "row" }, el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` }),
         ...(findAll(r, "S").length ? [el("span", { class: "badge start", text: "start" })] : []),
-        ...(findAll(r, "X").length ? [el("span", { class: "badge exit", text: "exit" })] : [])));
+        ...(findAll(r, "X").length ? [el("span", { class: "badge exit", text: "exit" })] : []),
+        ...(tokenPush && changed[state.source].has(r.id) ? [el("span", { class: "badge changed", text: "changed", title: "Saved here since it was last pushed" })] : [])));
     const sure = confirmDelete === r.id;
     const del = el("button", { type: "button", class: "sq danger" + (sure ? " confirm" : ""), "aria-label": sure ? `Confirm deleting ${r.id}` : `Delete ${r.id}`, title: sure ? "Tap again to delete" : "Delete" });
     del.innerHTML = TRASH_ICON;   // fixed markup, never user data
@@ -1229,7 +1245,7 @@ function renderPool() {
       e.stopPropagation();
       if (confirmDelete !== r.id) { confirmDelete = r.id; return renderPool(); }
       confirmDelete = null;
-      activeStore().remove(r.id).then(() => toast(`Deleted "${r.id}".`), fail);
+      activeStore().remove(r.id).then(() => { markChanged(state.source, r.id, false); toast(`Deleted "${r.id}".`); }, fail);
     });
     const open = () => { confirmDelete = null; if (state.view === "room" && state.loadedId !== r.id && !leaving("open-" + r.id)) return; loadRoom(r); };
     const item = el("li", { class: "pool-item", role: "button", tabindex: "0", "aria-label": `Edit ${r.id}`, onclick: open,
@@ -1490,10 +1506,11 @@ $("save").addEventListener("click", async () => {
   const target = state.roomSource === "remote" ? remoteStore : store;
   const renamedFrom = state.loadedId && state.loadedId !== room.id ? state.loadedId : null;
   try {
+    markChanged(state.roomSource, room.id);
     await target.save(room);
     // Changing the id of a pool room renames it, so the old entry goes.
-    if (renamedFrom) await target.remove(renamedFrom);
-    if (state.roomSource === "remote") toast("Saved to the remote pool here only: it resets when the page reloads.");
+    if (renamedFrom) { markChanged(state.roomSource, renamedFrom, false); await target.remove(renamedFrom); }
+    if (state.roomSource === "remote") toast(tokenPush ? "Saved to the remote pool here. Push to live to make it live." : "Saved to the remote pool here only: it resets when the page reloads.");
     state.loadedId = room.id; state.dirty = false; leaveArmed = ""; render();
   } catch (e) { fail(e); }
 });
@@ -1514,7 +1531,7 @@ $("import").addEventListener("click", async () => {
     rooms = (Array.isArray(data) ? data : Array.isArray(data.rooms) ? data.rooms : [data]).map(normalizeRoom);
   } catch (e) { return toast("Could not read that JSON: " + e.message, true); }
   try {
-    for (const r of rooms) await activeStore().save(r);
+    for (const r of rooms) { markChanged(state.source, r.id); await activeStore().save(r); }
     $("import-json").value = "";
     toast(`Added ${rooms.length} room${rooms.length === 1 ? "" : "s"} to the pool.`);
   } catch (e) { fail(e); }
@@ -1558,6 +1575,7 @@ async function syncRemote(announce) {
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) continue;
       const data = await res.json();
+      changed.remote.clear();
       setRemote((Array.isArray(data) ? data : data.rooms || []).map(normalizeRoom));
       remoteLoaded = ok = true;
       if (announce) toast(`Loaded ${remotePool.length} rooms from the remote pool.`);
@@ -1631,7 +1649,8 @@ async function connect() {
     // The game's settings menu, the same one as its header's, opens over this frame.
     $("game-settings").hidden = false;
     $("game-settings").addEventListener("click", () => parent.postMessage("cloak-and-adder:settings", location.origin));
-    return useGameStore();
+    useGameStore();
+    return connectPush();
   }
   let db = null;
   try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { }
@@ -1646,12 +1665,168 @@ async function connect() {
   } catch { }
   connectPush();
 }
-// Push to live: fires a Claude Code task that copies this pool into rooms.json in the repo.
+// ---------- Push to live ----------
+// Two ways, depending on where the editor runs:
+// - In Claude, the button fires a Claude Code task that copies this whole pool into rooms.json.
+// - Anywhere else (the game's own copy on GitHub Pages), it starts the repo's "Update room pool"
+//   workflow with a GitHub token kept in this browser, sending only the rooms saved here since they
+//   were last pushed. The workflow replaces rooms with the same id in rooms.json (or adds them),
+//   checks that levels can still be won, and commits to main, which the game reads when it starts.
 const PUSH_SERVER = "Claude Code Remote", PUSH_TOOL = "fire_trigger", PUSH_TASK = "trig_01JNVGVaxAqXc3b8MPSWR6H3";
+const REPO = "filthmancer/cloak-and-adder", POOL_WORKFLOW = "pool.yml";
+const TOKEN_KEY = "cloak-and-adder.github-token", UNPUSHED_KEY = "cloak-and-adder.unpushed";
+// Workflow inputs are capped at 65,535 characters; bigger pushes go in batches, one run after another.
+const MAX_BATCH = 60000;
+let tokenPush = false, pushing = false;
+// Rooms saved since they were last pushed, by pool. The remote pool's are lost with it when the page reloads.
+const changed = { local: new Set(), remote: new Set() };
+try { for (const id of JSON.parse(localStorage.getItem(UNPUSHED_KEY) || "[]")) changed.local.add(id); } catch { }
+function markChanged(source, id, on = true) {
+  const set = changed[source] || changed.local;
+  if (on) set.add(id); else set.delete(id);
+  if (set === changed.local) try { localStorage.setItem(UNPUSHED_KEY, JSON.stringify([...set])); } catch { }
+}
+const changedRooms = () => pool.filter(r => changed[state.source].has(r.id));
+function updatePushButton() {
+  if (!tokenPush || pushing) return;
+  const n = changedRooms().length, button = $("push-live");
+  button.textContent = n ? `Push ${n} changed room${n === 1 ? "" : "s"} to live` : "Push to live";
+  button.disabled = !n;
+  button.title = n ? "" : "No rooms in this pool have been saved since they were last pushed.";
+}
+function pushSay(msg, isErr, link) {
+  const status = $("push-status");
+  status.hidden = !msg;
+  status.style.color = isErr ? "#ff9ea1" : "";
+  status.replaceChildren(msg || "");
+  if (link) status.append(" ", el("a", { href: link, target: "_blank", rel: "noopener", text: "Open the run" }));
+}
 async function connectPush() {
   let mcp = null;
   try { mcp = window.claude && window.claude.use ? await window.claude.use("mcp") : null; } catch { }
-  if (!mcp) return;
+  if (mcp) return connectTriggerPush(mcp);
+  tokenPush = true;
+  $("push-live").hidden = $("token-edit").hidden = false;
+  $("push-live").addEventListener("click", pushChanged);
+  $("token-edit").addEventListener("click", () => openTokenBox(!$("token-box").hidden));
+  $("token-save").addEventListener("click", () => {
+    const token = $("gh-token").value.trim();
+    if (!token) return toast("Paste a token first.", true);
+    try { localStorage.setItem(TOKEN_KEY, token); } catch { return toast("This browser would not store the token.", true); }
+    $("gh-token").value = "";
+    openTokenBox(true);
+    toast("Saved the GitHub token in this browser.");
+  });
+  $("token-forget").addEventListener("click", () => { try { localStorage.removeItem(TOKEN_KEY); } catch { } openTokenBox(true); toast("Forgot the GitHub token."); });
+  $("token-close").addEventListener("click", () => openTokenBox(true));
+  renderPool();
+}
+function openTokenBox(close) {
+  $("token-box").hidden = !!close;
+  $("token-forget").hidden = !localStorage.getItem(TOKEN_KEY);
+  $("gh-token").placeholder = localStorage.getItem(TOKEN_KEY) ? "A token is saved. Paste a new one to replace it." : "github_pat_…";
+  if (!close) $("gh-token").focus();
+}
+async function gh(path, token, body) {
+  return fetch("https://api.github.com" + path, {
+    method: body ? "POST" : "GET", cache: "no-store",
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+async function pushChanged() {
+  const rooms = changedRooms(), source = state.source;
+  if (!rooms.length || pushing) return;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) { openTokenBox(false); return pushSay("Add a GitHub token to push rooms to live."); }
+  // Batches of whole rooms, each small enough for one workflow run.
+  const batches = [[]];
+  for (const r of rooms) {
+    const json = JSON.stringify(exportRoom(r));
+    const last = batches[batches.length - 1];
+    if (last.length && JSON.stringify(last.map(x => x.json)).length + json.length + 1 > MAX_BATCH) batches.push([]);
+    batches[batches.length - 1].push({ room: r, json });
+  }
+  pushing = true;
+  const button = $("push-live");
+  button.disabled = true;
+  try {
+    for (let i = 0; i < batches.length; i++) {
+      const part = batches.length > 1 ? ` (part ${i + 1} of ${batches.length})` : "";
+      const ids = batches[i].map(x => x.room.id), names = ids.length > 5 ? `${ids.length} rooms` : ids.join(", ");
+      button.textContent = "Pushing…";
+      pushSay(`Sending ${names}${part}…`);
+      const run = await startRun(token, "[" + batches[i].map(x => x.json).join(",") + "]");
+      if (!run) return;
+      const result = await watchRun(token, run, `${ids.length} room${ids.length === 1 ? "" : "s"}${part}`);
+      if (!result) return;
+      // Pushed: unmark each room unless it has been saved again since it was sent.
+      for (const { room, json } of batches[i]) {
+        const now = (source === "remote" ? remotePool : localPool).find(r => r.id === room.id);
+        if (!now || JSON.stringify(exportRoom(now)) === json) markChanged(source, room.id, false);
+      }
+      // The remote pool shown here now matches what was pushed.
+      if (remoteLoaded) setRemote(remotePool.filter(r => !ids.includes(r.id)).concat(batches[i].map(x => normalizeRoom(JSON.parse(x.json)))));
+      pushSay(`Live: ${names}${part}.${state.dirty ? " The room open in the editor has unsaved changes, which were not sent." : ""} The game picks them up when it next starts (GitHub can take up to 5 minutes to serve the new file).`, false, run.html);
+    }
+  } catch (e) {
+    pushSay("Push to live did not go through: " + (e && e.message || e) + ". Your rooms are still marked as changed.", true);
+  } finally {
+    pushing = false;
+    renderPool();
+  }
+}
+// Starts the workflow. Returns { id, html } for its run, or null after saying what went wrong.
+async function startRun(token, rooms) {
+  const sentAt = Date.now();
+  const res = await gh(`/repos/${REPO}/actions/workflows/${POOL_WORKFLOW}/dispatches`, token, { ref: "main", inputs: { rooms }, return_run_details: true });
+  if (res.status === 401) { openTokenBox(false); pushSay("GitHub did not accept the token. It may have expired: add a new one.", true); return null; }
+  if (res.status === 403 || res.status === 404) { openTokenBox(false); pushSay("The token cannot start the workflow. It needs access to the cloak-and-adder repository with Actions set to Read and write.", true); return null; }
+  if (!res.ok) { let why = ""; try { why = (await res.json()).message || ""; } catch { } pushSay(`GitHub refused the push (${res.status}${why ? ": " + why : ""}).`, true); return null; }
+  if (res.status === 200) {
+    try { const d = await res.json(); if (d.workflow_run_id) return { id: d.workflow_run_id, html: d.html_url }; } catch { }
+  }
+  // Older answer with no run details: find the run this started.
+  for (let tries = 0; tries < 10; tries++) {
+    await sleep(3000);
+    const list = await gh(`/repos/${REPO}/actions/workflows/${POOL_WORKFLOW}/runs?event=workflow_dispatch&per_page=5`, token);
+    if (!list.ok) continue;
+    const run = ((await list.json()).workflow_runs || []).find(r => Date.parse(r.created_at) >= sentAt - 60000);
+    if (run) return { id: run.id, html: run.html_url };
+  }
+  pushSay("The push was sent, but its run could not be found to follow. Check the repository's Actions page.", true);
+  return null;
+}
+// Follows a run to its end. Returns true when it succeeded; otherwise says why and returns false.
+async function watchRun(token, run, what) {
+  const started = Date.now();
+  while (Date.now() - started < 15 * 60000) {
+    await sleep(4000);
+    const res = await gh(`/repos/${REPO}/actions/runs/${run.id}`, token);
+    if (!res.ok) continue;
+    const r = await res.json();
+    const secs = Math.round((Date.now() - started) / 1000);
+    if (r.status !== "completed") { pushSay(`${r.status === "queued" ? "Waiting to check" : "Checking"} ${what}… ${secs}s`, false, run.html); continue; }
+    if (r.conclusion === "success") return true;
+    // Name the step that failed: "Merge the rooms" means a bad room, "Check the pool" means a level that can't be won.
+    let step = "";
+    try {
+      const jobs = await (await gh(`/repos/${REPO}/actions/runs/${run.id}/jobs`, token)).json();
+      const failed = (jobs.jobs || []).flatMap(j => j.steps || []).find(s => s.conclusion === "failure");
+      if (failed) step = failed.name;
+    } catch { }
+    pushSay(r.conclusion === "cancelled" ? "The push was cancelled. Nothing changed." :
+      step === "Check the pool" ? "Not pushed: with these rooms some levels could not be won, or the pool has no start or exit. Nothing changed." :
+      step === "Merge the rooms" ? "Not pushed: a room was not valid. Nothing changed." :
+      `Not pushed: the update failed${step ? ` at “${step}”` : ""}. Nothing changed.`, true, run.html);
+    return false;
+  }
+  pushSay("The push is taking longer than expected. Check its run to see how it went.", true, run.html);
+  return false;
+}
+// In Claude: the button fires a Claude Code task that copies this whole pool into rooms.json.
+async function connectTriggerPush(mcp) {
   const button = $("push-live"), status = $("push-status");
   const say = (msg, isErr) => { status.hidden = false; status.textContent = msg; status.style.color = isErr ? "#ff9ea1" : ""; };
   button.hidden = false;

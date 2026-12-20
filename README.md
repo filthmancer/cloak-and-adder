@@ -80,6 +80,7 @@ is set to "GitHub Actions" in the repository settings.
 | `src/CloakAndAdder.Web` | Blazor WebAssembly front end. Draws the game as SVG and handles input. |
 | `src/CloakAndAdder.Web/wwwroot/rooms.json` | The room pool levels are built from. |
 | `src/CloakAndAdder.Web/wwwroot/editor/index.html` | The room editor: opened from the game's Editor button, and also the source of the standalone editor page. |
+| `tools/CloakAndAdder.PoolTool` | Merges rooms into `rooms.json` and checks the pool (used by the "Update room pool" workflow). |
 
 Tunables (snake length, vision range, guard alert timings and damage, turn-based or
 real-time guards) are in `GameConfig` in `src/CloakAndAdder.Core/Game.cs`. Every one of them can also
@@ -92,6 +93,32 @@ The deployed game loads `src/CloakAndAdder.Web/wwwroot/rooms.json` from the `mai
 GitHub each time it starts, and falls back to the copy built into the site if that fails. A change
 to that file is live within about five minutes (GitHub caches raw files), with no rebuild. A local
 run always uses the local file.
+
+### Push to live from the editor
+
+The editor in the game (and its page on GitHub Pages) has a **Push to live** button. It sends the
+rooms saved in the pool it shows since they were last pushed (marked **changed** in the list) to
+the **Update room pool** workflow (`.github/workflows/pool.yml`). The workflow replaces each room
+with the same id in `rooms.json`, or adds it, checks the pool (every room parses, some room has a
+start and some room an exit, and 3000 generated levels can all be won), then commits to `main`. If
+a check fails nothing is committed, and the editor says which step failed with a link to the run.
+Rooms deleted or renamed in the editor are not removed from the live pool: edit `rooms.json` for that.
+
+It needs a GitHub token, entered once with the **GitHub token** button and kept in that browser:
+a fine-grained personal access token (GitHub > Settings > Developer settings > Fine-grained
+tokens) with access to only this repository and **Actions: Read and write**. The workflow commits
+with its own token, so yours needs nothing else. Large pushes go in batches, one run after another,
+because a workflow input holds at most 65,535 characters.
+
+The editor artifact in Claude keeps its own Push to live, which asks Claude to copy its whole pool.
+
+To run the same steps by hand:
+
+```sh
+dotnet run --project tools/CloakAndAdder.PoolTool -- merge src/CloakAndAdder.Web/wwwroot/rooms.json my-rooms.json
+dotnet run --project tools/CloakAndAdder.PoolTool -- check src/CloakAndAdder.Web/wwwroot/rooms.json
+gh workflow run pool.yml -f rooms="$(cat my-rooms.json)"   # or let the workflow do both
+```
 
 ## Rooms
 
@@ -178,4 +205,5 @@ Use the room editor to draw rooms and save them to its pool. Then either:
 
 - **Try it now:** copy the pool from the editor and paste it into the game's **Rooms** panel. It
   is remembered on that device only.
-- **Ship it:** replace `src/CloakAndAdder.Web/wwwroot/rooms.json` with the editor's export.
+- **Ship it:** press **Push to live** in the editor (see above), or replace
+  `src/CloakAndAdder.Web/wwwroot/rooms.json` with the editor's export.
