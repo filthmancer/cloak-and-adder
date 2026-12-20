@@ -161,17 +161,17 @@ can be a door slot.
   generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
   same place, picked at random, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y, wait, lookX, lookY, backX, backY]`: the guard stands at the
-  node for `wait` ticks, still looking the way it arrived, then turns to look at the cell
-  `lookX, lookY` and keeps that look until it has waited at the next node. A guard starts as if it
-  had just walked in to its first node, looking the way it would have arrived. Nodes can share a
+  node for `wait` ticks looking at the cell `lookX, lookY`, then walks on to the next node with that
+  look. It turns to a node's look on the step after it walks onto the node. A guard starts on its first
+  node, facing that node's look. Nodes can share a
   cell: going from one to the next on the same cell is a turn on the spot with no walk, so four
   looping nodes on one cell, each looking another way, make a guard that stands and turns every
   `wait` ticks. Rooms that gave a standing guard `spin` (`1` clockwise, `-1` anticlockwise) get
   such a path when read, turning every 16 ticks as before. Left out, the wait is 16
   ticks (or the guard's `speed`, in rooms from before speeds were global). The guard walks the shortest route
-  between nodes, then either retraces its steps or, with `loop`, walks back to the first node. A
-  back-and-forth guard looks at `backX, backY` instead from the nodes between the two ends on its way
-  back (left out, it uses the look).
+  between nodes and loops from the last node back to the first. Only a guard with no walkable way back
+  retraces its steps, looking at `backX, backY` instead from the nodes between the two ends on its way
+  back (left out, it uses the look). The old `loop` setting is ignored.
 - Looking: only the look target's direction from the guard counts, in any of eight directions or
   in between, not how far away it is. Every guard sees a cone that way, out to
   `GameConfig.GuardSight` cells (4), as wide on each side as half the distance ahead; walls and locked doors block

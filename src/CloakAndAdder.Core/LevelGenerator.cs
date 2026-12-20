@@ -240,7 +240,7 @@ public static class LevelGenerator
 
         if (route.Count > 1)
         {
-            var back = def.Loop ? level.FindPath(route[^1], route[0]) : null;
+            var back = level.FindPath(route[^1], route[0]);
             if (back != null)
             {
                 // Looping: walk from the last waypoint back to the first (nothing to add if they share a cell).
@@ -253,7 +253,7 @@ public static class LevelGenerator
             }
             else
             {
-                // Back and forth: walk to the end, then retrace, pausing at the same waypoints. On the way back
+                // No way back to the first waypoint: walk to the end, then retrace, pausing at the same waypoints. On the way back
                 // waypoints use their back looks, and a leg sets off from the waypoint it led to on the way out
                 // (the far end has just the one look).
                 Cell Back(int p) => p == last ? points[p].Look : points[p].Back;

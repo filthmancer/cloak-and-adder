@@ -6,16 +6,16 @@ namespace CloakAndAdder.Core;
 /// <summary>
 /// A guard in a room template. <see cref="Waits"/>, <see cref="Looks"/> and <see cref="BackLooks"/> have
 /// one entry per waypoint: the ticks the guard stands there before moving on, and where it looks, as an
-/// offset from itself, from the moment it reaches that waypoint until it reaches the next. A guard that
-/// walks back and forth uses <see cref="BackLooks"/> instead at the waypoints between the ends on its
-/// way back. It sees a cone in the direction of the look offset, as far as <see cref="GameConfig.GuardSight"/>.
+/// offset from itself, from the moment it reaches that waypoint until it reaches the next. Every guard loops
+/// back to its first waypoint; only one with no way back retraces its steps, using <see cref="BackLooks"/>
+/// at the waypoints between the ends on its way back. It sees a cone in the direction of the look offset, as far as <see cref="GameConfig.GuardSight"/>.
 /// Its walking speed is global: <see cref="GameConfig.GuardSpeed"/>, or <see cref="GameConfig.TankSpeed"/> for a tank,
 /// a guard that cannot be eaten.
 /// A waypoint with no wait given waits as long as one step, so guards pause at every node.
 /// Waypoints can share a cell: a guard that loops over four waypoints on one cell, each looking another
 /// way, stands and turns. Rooms that gave a standing guard a "spin" get such a path when read.
 /// </summary>
-public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, bool IsTank)
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool IsTank)
 {
     /// <summary>Ticks between quarter turns of a standing guard that spun, in rooms from before spins were paths.</summary>
     public const int OldSpinInterval = 16;
@@ -247,16 +247,16 @@ public sealed class RoomDef
                 if (spin != 0 && path.Count == 1)
                 {
                     // A standing guard that spun: four waypoints on its cell, looping, each looking a quarter
-                    // turn on in the way it spun. It starts looking the way it faced (the last waypoint's look,
-                    // which it arrives at the first with) and turns every 16 ticks, as it used to.
+                    // turn on in the way it spun. It starts looking the way it faced (the first waypoint's
+                    // look) and turns every 16 ticks, as it used to.
                     var face = Cardinal(looks[0]);
                     path = Enumerable.Repeat(path[0], 4).ToList();
                     waits = Enumerable.Repeat(GuardDef.OldSpinInterval, 4).ToList();
-                    looks = Enumerable.Range(1, 4).Select(k => face.Clockwise(spin * (k % 4)) * GuardDef.DefaultSight).ToList();
+                    looks = Enumerable.Range(0, 4).Select(k => face.Clockwise(spin * k) * GuardDef.DefaultSight).ToList();
                     backs = looks.ToList();
                     loop = true;
                 }
-                guards.Add(new GuardDef(path, waits, looks, backs, loop, tank));
+                guards.Add(new GuardDef(path, waits, looks, backs, tank));
             }
         }
 

@@ -42,7 +42,6 @@ body.embedded .ship-note { display: none; }
 header { margin-bottom: 8px; }
 header h1 { font-size: 16px; white-space: nowrap; }
 #pool-count { white-space: nowrap; }
-#back-to-game { height: 34px; padding: 0 12px; flex: none; }
 #store-status:empty { display: none; }
 main { max-width: 600px; }
 [hidden] { display: none !important; }
@@ -68,11 +67,26 @@ body.room-mode #pool-panel { display: none; }
 #pool-panel { max-width: 600px; }
 #pool-panel #list-head h1 { min-width: 0; }
 #pool-sync { height: 34px; padding: 0 10px; flex: none; }
+/* Sync, when shown, sits at the far right; the new-room button then stands just before it. */
 /* In a room, the pool opens from the header's dropdown as a panel floating over the editor. */
 body.room-mode.pool-open #pool-panel { display: block; position: fixed; z-index: 20; top: 50px; left: 8px; right: 8px; margin: 0 auto;
   max-height: calc(100dvh - 60px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
 body.room-mode.pool-open #close-room svg { transform: rotate(180deg); }
+/* With the pool open in a room, its header takes the place of the room title and save button (the room's
+   arrows then swap pools), and the floating list has the panel's border alone. */
+#pool-bits { display: contents; }
+body.room-mode.pool-open #pool-panel #list-head { display: none; }
+body.room-mode.pool-open #room-title, body.room-mode.pool-open #save { display: none; }
+body.room-mode.pool-open #pool-panel section { background: none; border: 0; border-radius: 0; padding: 0; }
+.room-head #pool-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The pool title reads like the room title it stands in for. */
+#pool-title, header #pool-title { font: 600 15px var(--display); padding: 0 6px; }
+.pool-tools { flex-wrap: nowrap; gap: 6px; }
+/* In the room header the count fills the room title's space, keeping the buttons after it on the right. */
+.room-head #pool-count { margin-right: auto; }
+#new-room-list { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; }
+#new-room-list svg { width: 14px; height: 14px; }
 body.room-mode main { max-width: none; height: 100%; }
 #room-view { height: 100%; display: flex; flex-direction: column; gap: 8px; }
 #room-view[hidden] { display: none !important; }
@@ -86,7 +100,7 @@ body.room-mode main { max-width: none; height: 100%; }
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .float-top { top: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
 /* Bottom-left, so on a wide screen it sits beside the grid and on a phone in the space below it. */
-.float-bottom { bottom: 0; right: auto; margin: 0; max-width: calc(100% - 70px); background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
+.float-bottom { bottom: 0; right: auto; margin: 0; max-width: calc(100% - 118px); background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .float-bottom > * { pointer-events: auto; }
 /* One row: the toggle, the tools (which fold away to the left, so the bar grows to the right as they open),
    then the trash and the guard preview buttons, which always stay. */
@@ -96,7 +110,7 @@ body.room-mode main { max-width: none; height: 100%; }
 .tool-panel.collapsed #tools { display: none; }
 /* Settings float over the grid, next to the thing they belong to or above the tools. They never cover more
    than 5 by 4 cells; --tile is one cell's size on screen, set when they are placed. */
-.pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 4); overflow: auto;
+.pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 6); overflow: auto;
   padding: 6px; gap: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); overscroll-behavior: contain; }
 .pop label { font-size: 11px; gap: 2px; }
 .pop .row { flex-wrap: nowrap; gap: 6px; align-items: flex-end; }
@@ -125,6 +139,10 @@ body.room-mode main { max-width: none; height: 100%; }
 .node-row .sq { width: 30px; height: 30px; }
 .node-row .stepper { flex: 1 1 auto; width: auto; min-width: 56px; }
 .pop .add-node { width: 100%; }
+/* Between node rows, and below the last: half-height buttons that add a node there. */
+.nodes { gap: 2px; }
+.pop .nodes .node-gap { height: 15px; width: 100%; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.pop .nodes .node-gap svg { width: 12px; height: 12px; }
 .quick { display: flex; gap: 4px; }
 .pop .quick button { flex: 1 1 0; }
 #tools-toggle .chev { transform: rotate(180deg); }
@@ -132,10 +150,21 @@ body.room-mode main { max-width: none; height: 100%; }
 /* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
 .tool-panel .tool { touch-action: pan-x; }
 #tools { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-#trash-slot { display: contents; }
+/* The trash can stands on its own at the bottom left, before the toolbar's toggle, in a box like the toolbar's. */
+.dock-row { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; min-width: 0; }
+.dock-row .tool-panel { min-width: 0; }
+/* Every footer box is 40px tall (30px buttons, 4px padding, 1px border) and sits on the bottom edge, so they line up. */
+#trash-slot, .dock-row .tool-panel, .pv-float { box-sizing: border-box; height: 40px; }
+#trash-slot { display: flex; align-items: center; flex: none; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+#trash-slot .sq { width: 30px; height: 30px; }
+#trash-slot .tool { padding: 2px; }
+#trash-slot .tool svg { width: 20px; height: 20px; }
 /* The guard preview buttons stand on their own at the bottom right of the screen. */
-.pv-float { position: absolute; z-index: 5; right: 0; bottom: 5px; display: flex; gap: 4px; }
-.pv-float .sq { width: 30px; height: 30px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+.pv-float { position: absolute; z-index: 5; right: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+.pv-float .sq { width: 30px; height: 30px; }
+/* The preview's current step, small, above its buttons. */
+#pv-count { position: absolute; right: 0; bottom: 100%; margin-bottom: 4px; font: 11px var(--display); color: var(--muted); white-space: nowrap; pointer-events: none; }
 /* Sized so the open bar fits a 375px-wide phone without scrolling. */
 .tool-panel .sq { width: 30px; height: 30px; }
 .tool-panel .tool { padding: 2px; }
@@ -255,23 +284,24 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   <button class="sq" id="pool-prev" type="button" aria-label="Show the other pool">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
-  <h1 id="pool-title">Local pool</h1>
   <button class="sq" id="pool-next" type="button" aria-label="Show the other pool">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
-  <span class="muted" id="pool-count"></span>
-  <button id="pool-sync" type="button" hidden title="Load the remote pool again, dropping changes made to it here">Sync</button>
-  <button class="sq push-right" id="new-room-list" type="button" aria-label="New room">
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-  </button>
-  <button class="sq" id="game-settings" type="button" aria-label="Game settings" hidden>
-    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>
-  </button>
-  <button id="back-to-game" type="button" hidden>Game</button>
+  <div id="pool-bits">
+    <h1 id="pool-title">Local pool</h1>
+    <span class="muted" id="pool-count"></span>
+  </div>
 </header>
   <div class="col" id="list-view">
     <p class="muted" id="store-status">Connecting to the room pool…</p>
     <section>
+      <div class="row pool-tools">
+        <button id="new-room-list" type="button" aria-label="New room">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          New room
+        </button>
+        <button class="push-right" id="pool-sync" type="button" hidden title="Load the remote pool again, dropping changes made to it here">Sync</button>
+      </div>
       <ul id="pool"></ul>
       <div class="row">
         <button id="copy-pool" type="button">Copy pool as rooms.json</button>
@@ -322,6 +352,12 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       </button>
+      <button class="sq" id="game-settings" type="button" aria-label="Game settings" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>
+      </button>
+      <button class="sq" id="back-to-game" type="button" aria-label="Close the editor and go back to the game" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
     </div>
     <div class="stage">
       <svg id="board" viewBox="0 0 11 17" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Room grid"></svg>
@@ -336,20 +372,26 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       </div>
       <div class="box pop" id="settings" role="dialog" aria-label="Settings" hidden></div>
       <div class="float float-bottom" id="dock">
-        <div class="tool-panel" id="tool-panel">
-          <div class="tool-row">
-            <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
-            <div id="tools" role="group" aria-label="Tool"></div>
-            <span id="trash-slot"></span>
+        <div class="dock-row">
+          <span id="trash-slot"></span>
+          <div class="tool-panel" id="tool-panel">
+            <div class="tool-row">
+              <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
+              <div id="tools" role="group" aria-label="Tool"></div>
+            </div>
           </div>
         </div>
       </div>
       <div class="pv-float" role="group" aria-label="Guard preview">
+        <span id="pv-count" aria-live="off"></span>
         <button class="sq" id="pv-step" type="button" aria-label="Step the guards one snake move">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
         </button>
-        <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
+        <button class="sq" id="pv-play" type="button" aria-label="Play the guards for 128 snake moves">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
+        </button>
+        <button class="sq" id="pv-reset" type="button" aria-label="Stop and put the guards back at their start positions">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1" fill="currentColor"/></svg>
         </button>
       </div>
     </div>
@@ -533,7 +575,7 @@ function normalizeRoom(raw) {
       const look = usable(p, t) ? t : [p[0] + old.looks[i][0], p[1] + old.looks[i][1]];
       p.push(...look, ...(usable(p, b) ? b : usable(p, t) ? t : [p[0] + old.backs[i][0], p[1] + old.backs[i][1]]));
     });
-    const guard = { path, loop: !!g.loop, tank: g.tank === true };
+    const guard = { path, tank: g.tank === true };
     // A standing guard that spun becomes a spin path: mirrors the conversion in RoomDef.FromJson.
     const spin = Math.sign(g.spin | 0);
     if (spin && path.length === 1) spinPath(guard, path[0], cardinal(lookOf(path[0])), spin, OLD_SPIN_EVERY);
@@ -564,17 +606,15 @@ const inRoom = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 // The nearest compass step to an offset (ties go north or south). Mirrors RoomDef.Cardinal.
 const cardinal = ([x, y]) => Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, y < 0 ? -1 : 1];
 // Turns a guard into one that stands at `at` and turns a quarter (clockwise for spin 1) every `wait`
-// ticks: four looping nodes on that cell. It arrives at the first with the last node's look, so the last
-// node looks the way it starts, `face`, and each other node a quarter on from the one before.
+// ticks: four looping nodes on that cell. The first node looks the way it starts, `face`, and each other
+// node a quarter on from the one before.
 function spinPath(g, at, face, spin, wait) {
-  g.path = [1, 2, 3, 0].map(k => { const d = turnLook(face, spin * k), t = lookTarget(at[0], at[1], [d[0] * DEFAULT_SIGHT, d[1] * DEFAULT_SIGHT]); return [at[0], at[1], wait, ...t, ...t]; });
-  g.loop = true;
+  g.path = [0, 1, 2, 3].map(k => { const d = turnLook(face, spin * k), t = lookTarget(at[0], at[1], [d[0] * DEFAULT_SIGHT, d[1] * DEFAULT_SIGHT]); return [at[0], at[1], wait, ...t, ...t]; });
 }
 // Where a node looks, as an offset from the node, and where it looks on a back-and-forth guard's way back.
 const lookOf = p => [p[3] - p[0], p[4] - p[1]];
 const backOf = p => [p[5] - p[0], p[6] - p[1]];
 // Whether node j of a guard has a second look for the way back: the nodes between the ends of a back-and-forth path.
-const hasBack = (g, j) => !g.loop && j > 0 && j < g.path.length - 1;
 // Compass angle of an offset, clockwise from north, to the nearest eighth of a turn. Mirrors Cell.EighthAngle.
 const eighthAngle = ([x, y]) => ((Math.round(Math.atan2(x, -y) * 4 / Math.PI) * 45) % 360 + 360) % 360;
 const turnLook = ([x, y], quarters) => { for (let i = ((quarters % 4) + 4) % 4; i > 0; i--) [x, y] = [-y, x]; return [x, y]; };
@@ -625,7 +665,7 @@ function buildRoute(room, g) {
     looks[looks.length - 1] = lookOf(pts[i]);
   }
   if (cells.length > 1) {
-    const back = g.loop ? bfs(room, cells[cells.length - 1], cells[0]) : null;
+    const back = bfs(room, cells[cells.length - 1], cells[0]);
     if (back) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[last])); }
     else for (let i = cells.length - 2; i >= 1; i--) {
       cells.push(cells[i]); waits.push(waits[i]);
@@ -636,21 +676,19 @@ function buildRoute(room, g) {
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
 // Mirrors the guards in Game.TickWorld: stand for the cell's wait, then take `speed` ticks to step.
-// A guard keeps the look it walked in with until its wait at a cell is over, then turns to that cell's
-// look and sets off. When the next cell is the same cell it turns there at once, without a step. It
-// starts as if it had just arrived at its first node, with the look of the last cell of its route.
+// A guard turns to a cell's look one snake move after it walks onto it (or as it leaves, if sooner) and keeps
+// it through the wait and the walk on. When the next cell is the same cell it turns there at once, without a
+// step. It starts on its first node, facing its look.
 function guardAt(g, route, tick) {
   const { cells, waits, looks } = route, n = cells.length;
   if (n < 2) return { pos: cells[0], look: looks[0] };
   const same = i => cells[(i + 1) % n][0] === cells[i][0] && cells[(i + 1) % n][1] === cells[i][1];
-  let i = 0, clock = 0, look = looks[n - 1];
+  let i = 0, clock = 0, look = looks[0], due = -1;
   for (let t = 0; t < tick; t++) {
     clock++;
-    if (!same(i)) {
-      if (clock === waits[i] + 1) look = looks[i];
-      if (clock >= waits[i] + speedOf(g)) { clock = 0; i = (i + 1) % n; }
-    }
-    for (let k = 0; k < n && clock >= waits[i] && same(i); k++) { look = looks[i]; i = (i + 1) % n; clock = 0; }
+    if (due >= 0 && t - due >= TICKS_PER_MOVE) { look = looks[i]; due = -1; }
+    if (!same(i) && clock >= waits[i] + speedOf(g)) { clock = 0; look = looks[i]; i = (i + 1) % n; due = t; }
+    for (let k = 0; k < n && clock >= waits[i] && same(i); k++) { i = (i + 1) % n; look = looks[i]; clock = 0; due = -1; }
   }
   return { pos: cells[i], look };
 }
@@ -735,7 +773,7 @@ function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
   const gates = findAll(room, "d").map(c => ({ at: c, ...(gateAt(room, c[0], c[1]).open ? { open: true } : {}) }));
   const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
-  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbd]/g, ".")), grates, gates, buttons, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbd]/g, ".")), grates, gates, buttons, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -762,7 +800,7 @@ function lookTarget(x, y, [dx, dy]) {
 }
 // source: which pool the panel shows, "local" (saved on this device) or "remote" (the repo's rooms.json, kept
 // in memory only). roomSource: which one the open room came from, and is saved back to.
-const state = { source: "local", roomSource: "local", poolOpen: false, settingsOpen: false, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
+const state = { source: "local", roomSource: "local", poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door" };
 
@@ -810,7 +848,13 @@ function render() {
 function renderHead() {
   $("room-title").textContent = state.room.id + (state.dirty ? " *" : "");
   const others = pool.filter(r => r.id !== state.loadedId).length;
-  $("prev-room").disabled = $("next-room").disabled = others === 0;
+  // With the pool open its header stands in the room header, and the arrows swap pools instead of rooms.
+  const open = state.view === "room" && state.poolOpen, bits = $("pool-bits");
+  if (open) $("prev-room").parentNode.insertBefore(bits, $("room-title"));
+  else $("pool-next").after(bits);
+  $("prev-room").disabled = $("next-room").disabled = !open && others === 0;
+  $("prev-room").setAttribute("aria-label", open ? "Show the other pool" : "Previous room");
+  $("next-room").setAttribute("aria-label", open ? "Show the other pool" : "Next room");
 }
 function cross() {
   const svg = sv("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
@@ -842,9 +886,9 @@ function pickTool(id) {
   // The trash can deletes the current selection if there is one; otherwise it becomes the brush.
   if (id === "del" && state.sel) return deleteSelection();
   if (state.tool === id) {
-    if (toolHasSettings(id)) state.settingsOpen = !state.settingsOpen;
+    if (toolHasSettings(id)) state.brushOpen = !state.brushOpen;
     else state.tool = null;
-  } else { state.tool = id; state.settingsOpen = true; }
+  } else { state.tool = id; state.brushOpen = true; }
   render();
 }
 // A tool can be tapped (pick it as the brush) or dragged from the palette and dropped on a cell.
@@ -942,14 +986,18 @@ function number(id, label, value, min, max, apply, commit = touch, stacked = fal
 }
 // What the settings popup is showing, if anything: the held tool's values for new things (above the tools),
 // or the selected guard or grate (beside it).
+// Whether an entity's settings show is one setting for every entity: hide them on one and they stay hidden
+// on the next one selected, until a selected entity is tapped again.
 function settingsFor() {
-  if (!state.settingsOpen || state.view !== "room") return null;
+  if (state.view !== "room") return null;
   const room = state.room, sel = state.sel, tool = state.tool;
-  if (toolHasSettings(tool)) return { brush: tool };
+  if (toolHasSettings(tool)) return state.brushOpen ? { brush: tool } : null;
+  if (!state.settingsOpen) return null;
   const g = selGuard();
   if (g && !tool) {
-    const route = buildRoute(room, g);
-    return { guard: g, cell: route ? guardAt(g, route, preview.tick).pos : g.path[0] };
+    // Beside the selected path node.
+    const n = g.path[sel.node] || g.path[0];
+    return { guard: g, cell: [n[0], n[1]] };
   }
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "d") return { gate: gateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
@@ -973,9 +1021,9 @@ function grateFields(prefix, g, commit) {
       number(prefix + "-off", "Off (steps)", g.off, 1, MAX_TICKS, v => g.off = v, commit, true)),
     number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
 }
+// Quick paths, below the path list.
 function guardFields(g) {
-  return [pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1"),
-    el("div", { class: "quick" },
+  return [el("div", { class: "quick" },
       el("button", { type: "button", id: "quick-spin", text: "Spin", title: "Stand on this node and turn a quarter every 16 ticks", onclick: quickSpin }),
       el("button", { type: "button", id: "quick-loop", text: "4 loop", title: "Walk a square loop through four corners, starting here", onclick: quickLoop }))];
 }
@@ -1004,7 +1052,6 @@ function quickLoop() {
         if (!c.every((p, k) => strict ? straight(p, c[(k + 1) % 4]) : bfs(room, p, c[(k + 1) % 4]))) continue;
         // Each corner looks along the side to the next one, the way it walks on.
         g.path = c.map((p, k) => { const q = c[(k + 1) % 4], t = lookTarget(p[0], p[1], [q[0] - p[0], q[1] - p[1]]); return [p[0], p[1], DEFAULT_WAIT, ...t, ...t]; });
-        g.loop = true;
         state.sel.node = 0;
         return touch();
       }
@@ -1022,7 +1069,7 @@ function renderSettings() {
   else if (what.button) box.append(...buttonFields(what.button));
   else {
     const g = what.guard;
-    box.append(...guardFields(g), nodeList(g));
+    box.append(nodeList(g), ...guardFields(g));
   }
   const NAMES = { f: "fire grate", d: "door" };
   box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : "Fire grate settings");
@@ -1059,7 +1106,13 @@ addEventListener("resize", () => placeSettings());
 // The guard's path nodes: tap a number to select that node; each has its wait and a remove button.
 function nodeList(g) {
   const list = el("div", { class: "nodes" }, el("div", { class: "head", text: "Path: wait at each node (steps)" }));
+  const gap = (j, label, onclick) => {
+    const b = el("button", { type: "button", class: "node-gap", "aria-label": label, title: label, onclick });
+    b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4v8M4 8h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    return b;
+  };
   g.path.forEach((n, j) => {
+    if (j > 0) list.append(gap(j, `Add a node between nodes ${j} and ${j + 1}`, () => insertNode(j)));
     const remove = el("button", { class: "sq", type: "button", "aria-label": `Remove node ${j + 1}`, disabled: g.path.length < 2, onclick: () => removeNode(j) });
     remove.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     list.append(el("div", { class: "node-row" },
@@ -1068,8 +1121,20 @@ function nodeList(g) {
       stepper(`g-wait-${j}`, `Wait at node ${j + 1}`, n[2], 0, MAX_TICKS, v => n[2] = v),
       remove));
   });
-  list.append(el("button", { type: "button", class: "add-node", text: "Add node", onclick: addNode }));
+  list.append(gap(g.path.length, "Add a node after the last one", addNode));
   return list;
+}
+// A new node at position j, between nodes j and j + 1 as numbered: halfway along the walk between them (on the
+// first one's cell if they are next to each other), looking the way the node before it does.
+function insertNode(j) {
+  const g = selGuard(), room = state.room;
+  if (!g || j < 1 || j >= g.path.length) return;
+  const a = g.path[j - 1], b = g.path[j], walk = bfs(room, a, b);
+  const [x, y] = walk && walk.length > 2 ? walk[Math.floor(walk.length / 2)] : a;
+  const t = lookTarget(x, y, lookOf(a));
+  g.path.splice(j, 0, [x, y, DEFAULT_WAIT, ...t, ...t]);
+  state.sel.node = j;
+  touch();
 }
 // A new node goes on a free floor cell next to the last one, carrying on the way the path was going if it can.
 function addNode() {
@@ -1103,7 +1168,8 @@ function removeNode(j = state.sel.node) {
   const g = selGuard();
   if (!g || g.path.length < 2) return;
   g.path.splice(j, 1);
-  if (state.sel.node > j || state.sel.node >= g.path.length) state.sel.node = Math.max(0, state.sel.node - 1);
+  // The node before the removed one is selected (the new first node if the first went).
+  state.sel.node = Math.max(0, j - 1);
   touch();
 }
 function setDoorCell(x, y, on) {
@@ -1176,13 +1242,8 @@ function renderBoard() {
     });
   });
   // The selected node's look node, in yellow, with a line from the node to it.
-  // A node between the ends of a back-and-forth path also has a back look, drawn as a ring.
   if (picked) {
     const j = picked.path[sel.node] ? sel.node : 0, n = picked.path[j];
-    if (hasBack(picked, j)) {
-      svg.append(sv("line", { x1: n[0] + .5, y1: n[1] + .5, x2: n[5] + .5, y2: n[6] + .5, class: "look-line back" }));
-      svg.append(sv("circle", { cx: n[5] + .5, cy: n[6] + .5, r: .3, class: "look-node back" }));
-    }
     svg.append(sv("line", { x1: n[0] + .5, y1: n[1] + .5, x2: n[3] + .5, y2: n[4] + .5, class: "look-line" }));
     svg.append(sv("circle", { cx: n[3] + .5, cy: n[4] + .5, r: .22, class: "look-node" }));
   }
@@ -1190,7 +1251,8 @@ function renderBoard() {
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
   const moves = preview.tick / TICKS_PER_MOVE;
   $("pv-step").setAttribute("aria-label", `Step the guards one snake move${moves ? ` (now at move ${moves})` : ""}`);
-  $("pv-step").title = moves ? `Guard preview: move ${moves}` : "Step the guards one snake move";
+  $("pv-step").title = moves ? `Guard preview: move ${Math.floor(moves)}` : "Step the guards one snake move";
+  renderPlay();
 }
 function renderChecks() {
   const { errs, warns } = validate(state.room, pool), list = $("checks");
@@ -1296,7 +1358,7 @@ function paint(e, first) {
   // Grabbing the yellow look node drags it, live, without restarting the guard preview, so a guard
   // stepped to that node turns as it moves.
   const lg = selGuard(), ln = lg && lg.path[state.sel.node];
-  if (first) lookDrag = !ln || state.tool ? null : ln[3] === x && ln[4] === y ? 3 : hasBack(lg, state.sel.node) && ln[5] === x && ln[6] === y ? 5 : null;
+  if (first) lookDrag = !ln || state.tool ? null : ln[3] === x && ln[4] === y ? 3 : null;
   if (lookDrag) {
     if (!first && (x !== ln[0] || y !== ln[1])) { ln[lookDrag] = x; ln[lookDrag + 1] = y; state.dirty = true; render(); }
     return;
@@ -1408,18 +1470,17 @@ function applyAt(tool, x, y, first, dropped) {
     else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
     // Tapping the selection again toggles its settings, but only once the finger lifts without dragging it.
     if (state.sel && JSON.stringify(state.sel) === before) pendingToggle = true;
-    else state.settingsOpen = true;
     return render();
   } else if (tool === "G" || tool === "T") {
     if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
-    room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], loop: false, tank: tool === "T" });
+    room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], tank: tool === "T" });
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     if (tool === "d") room.gates[x + "," + y] = { ...brush.d };
     if (tool === "b") room.buttons[x + "," + y] = { links: [] };
     setTile(room, x, y, tool);
-    if (dropped) { state.sel = { kind: "tile", x, y }; state.settingsOpen = false; }
+    if (dropped) state.sel = { kind: "tile", x, y };
   }
   touch();
 }
@@ -1456,7 +1517,7 @@ $("room-id").addEventListener("change", e => { e.target.value = state.room.id; }
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
-  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (state.options) state.options = false; else if (state.settingsOpen) state.settingsOpen = false; else { state.tool = null; state.sel = null; } render(); }
+  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (state.options) state.options = false; else if (settingsFor()) { if (settingsFor().brush) state.brushOpen = false; else state.settingsOpen = false; } else { state.tool = null; state.sel = null; } render(); }
 });
 // Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
 let leaveArmed = "";
@@ -1474,12 +1535,12 @@ function newRoom() {
 }
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
 $("tools-toggle").addEventListener("click", () => {
-  if (state.tool) { state.tool = null; state.toolsHidden = true; state.settingsOpen = false; }
+  if (state.tool) { state.tool = null; state.toolsHidden = true; }
   else state.toolsHidden = !state.toolsHidden;
   render();
 });
 $("new-room-list").addEventListener("click", newRoom);
-$("close-room").addEventListener("click", () => { state.poolOpen = !state.poolOpen; confirmDelete = null; render(); });
+$("close-room").addEventListener("click", () => { state.poolOpen = !state.poolOpen; state.options = false; confirmDelete = null; render(); });
 // The arrows swap between the two pools; the remote one is fetched the first time it is shown.
 function swapPool() {
   state.source = state.source === "remote" ? "local" : "remote";
@@ -1498,8 +1559,8 @@ function stepRoom(by) {
   const next = at < 0 ? (by > 0 ? 0 : pool.length - 1) : (at + by + pool.length) % pool.length;
   loadRoom(pool[next]);
 }
-$("prev-room").addEventListener("click", () => stepRoom(-1));
-$("next-room").addEventListener("click", () => stepRoom(1));
+$("prev-room").addEventListener("click", () => state.poolOpen ? swapPool() : stepRoom(-1));
+$("next-room").addEventListener("click", () => state.poolOpen ? swapPool() : stepRoom(1));
 $("save").addEventListener("click", async () => {
   const room = normalizeRoom(exportRoom(state.room));
   if (validate(state.room, pool).errs.length) return;
@@ -1538,8 +1599,32 @@ $("import").addEventListener("click", async () => {
 });
 
 // Preview: step the guards one turn at a time.
-$("pv-step").addEventListener("click", () => { preview.tick += TICKS_PER_MOVE; renderBoard(); });
-$("pv-reset").addEventListener("click", () => { preview.tick = 0; renderBoard(); });
+// Play runs the preview a tick at a time, at the game's 25 ms tick, for up to 128 snake moves. Anything that
+// moves the preview elsewhere (stepping, stopping, an edit that restarts it) stops the playing.
+const PLAY_MOVES = 128, PLAY_TICK_MS = 25;
+let playTimer = 0, playAt = -1;
+function stopPlaying() { clearInterval(playTimer); playTimer = 0; renderPlay(); }
+function renderPlay() {
+  // Pause only while playing; otherwise play, which goes on from the current step (or from the start at the end).
+  const b = $("pv-play"), away = !!playTimer;
+  b.firstElementChild.innerHTML = away ? '<rect x="3.5" y="2.5" width="3" height="11" rx=".5" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx=".5" fill="currentColor"/>' : '<path d="M4 2.5v11l9-5.5z" fill="currentColor"/>';
+  b.setAttribute("aria-label", playTimer ? "Pause the guards" : "Play the guards for 128 snake moves");
+  $("pv-count").textContent = `Step ${Math.floor(preview.tick / TICKS_PER_MOVE) + 1}`;
+}
+function startPlaying() {
+  if (preview.tick >= PLAY_MOVES * TICKS_PER_MOVE) preview.tick = 0;
+  playAt = preview.tick;
+  playTimer = setInterval(() => {
+    if (preview.tick !== playAt || state.view !== "room") return stopPlaying();
+    playAt = ++preview.tick;
+    renderBoard();
+    if (preview.tick >= PLAY_MOVES * TICKS_PER_MOVE) stopPlaying();
+  }, PLAY_TICK_MS);
+  renderPlay();
+}
+$("pv-play").addEventListener("click", () => playTimer ? stopPlaying() : startPlaying());
+$("pv-step").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.tick = (Math.floor(preview.tick / TICKS_PER_MOVE) + 1) * TICKS_PER_MOVE; renderBoard(); });
+$("pv-reset").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.tick = 0; renderBoard(); });
 
 // ---------- Pool storage ----------
 // The shared database when the page has one; otherwise this browser only.
@@ -1620,7 +1705,7 @@ function useGameStore() {
   $("store-status").textContent = "";
   setPool(read());
   // Opened from the game: straight into the first room of the pool.
-  if (state.view === "list" && pool.length) loadRoom(pool[0]);
+  if (state.view === "list") pool.length ? loadRoom(pool[0]) : newRoom();
 }
 function useDbStore(db) {
   const rooms = db.collection("rooms");

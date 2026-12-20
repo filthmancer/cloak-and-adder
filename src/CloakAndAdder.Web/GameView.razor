@@ -175,7 +175,6 @@
                 <span class="hud-room">@RoomName(game)</span>
             </span>
             <span class="hud-buttons">
-                <button @onclick="OpenEditor">Editor</button>
                 <button class="icon" @onclick="Regenerate" aria-label="New layout for this level" title="New layout for this level">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                 </button>
@@ -189,6 +188,9 @@
                         @MenuList
                     }
                 </span>
+                <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+                </button>
             </span>
             }
         </div>

@@ -15,9 +15,10 @@ public class GuardAlertTests
                 level[new Cell(x, y)] = x == 0 || y == 0 || x == level.Width - 1 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
         var at = guardAt ?? new Cell(5, 3);
         var face = look ?? new Cell(0, 1);
-        // A spinning guard is four waypoints on one cell, each turning it a quarter clockwise after 16 ticks.
+        // A spinning guard is four waypoints on one cell: it starts facing the first's way and turns a quarter
+        // clockwise to the next one's every 16 ticks.
         level.Guards.Add(spin
-            ? new GuardSpawn(new[] { at, at, at, at }, new[] { 16, 16, 16, 16 }, new[] { face.Clockwise(1), face.Clockwise(2), face.Clockwise(3), face }, false)
+            ? new GuardSpawn(new[] { at, at, at, at }, new[] { 16, 16, 16, 16 }, new[] { face, face.Clockwise(1), face.Clockwise(2), face.Clockwise(3) }, false)
             : new GuardSpawn(new[] { at }, new[] { 16 }, new[] { face }, false));
         config.TurnBased = false;
         return new Game(level, config, length: 5);
@@ -234,5 +235,30 @@ public class GuardAlertTests
         Assert.False(game.IsPressed(a));
         Assert.True(game.IsPressed(b));
         Assert.False(game.IsGateOpen(door));
+    }
+
+    [Fact]
+    public void PatrollingGuardStartsOnItsFirstNodesFacingAndTakesEachNodesFacingTheStepAfterArriving()
+    {
+        // Two nodes, (2, 3) facing east and (2, 9) facing west, back and forth; the snake waits out of sight.
+        var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(9, 14) };
+        for (int x = 0; x < level.Width; x++)
+            for (int y = 0; y < level.Height; y++)
+                level[new Cell(x, y)] = x == 0 || y == 0 || x == level.Width - 1 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
+        var route = Enumerable.Range(3, 7).Select(y => new Cell(2, y)).Concat(Enumerable.Range(4, 5).Reverse().Select(y => new Cell(2, y))).ToList();
+        var waits = route.Select((c, i) => i == 0 || i == 6 ? 16 : 0).ToList();
+        var looks = route.Select((c, i) => i < 6 ? new Cell(1, 0) : new Cell(-1, 0)).ToList();
+        level.Guards.Add(new GuardSpawn(route, waits, looks, false));
+        var game = new Game(level, new GameConfig { TurnBased = false }, length: 1);
+        var guard = game.Guards.Single();
+
+        Assert.Equal(new Cell(1, 0), guard.Look);   // first node's facing, not the last cell's
+        for (int t = 0; t < 16; t++) game.Tick(null);
+        Assert.Equal(new Cell(2, 3), guard.Position);   // waited its 16 ticks on the first node
+        Assert.Equal(new Cell(1, 0), guard.Look);
+        for (int t = 0; t < 200 && guard.Position != new Cell(2, 9); t++) game.Tick(null);
+        Assert.Equal(new Cell(1, 0), guard.Look);   // still facing the way it walked in on the step it arrives
+        for (int t = 0; t < 8; t++) game.Tick(null);
+        Assert.Equal(new Cell(-1, 0), guard.Look);   // took the second node's facing on the step after
     }
 }

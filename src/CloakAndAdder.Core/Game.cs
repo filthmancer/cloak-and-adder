@@ -91,6 +91,8 @@ public sealed class Guard
     internal int StepClock;
     /// <summary>Whether the guard has crossed into the next cell on the walk it is on.</summary>
     internal bool Crossed;
+    /// <summary>Whether the guard has walked onto its cell and not yet turned to the cell's look, which it does on the next beat.</summary>
+    internal bool TurnDue;
     /// <summary>Where the guard is walking from and to, and how far along it is (0 to 1). Both cells are its position when it stands.</summary>
     public Cell WalkFrom { get; internal set; }
     public Cell WalkTo { get; internal set; }
@@ -117,12 +119,11 @@ public sealed class Guard
         RouteIndex = 0;
         Position = WalkFrom = WalkTo = Route[0];
         WalkProgress = 0;
-        // As if it had just walked in to its first waypoint, looking the way it would have arrived: it
-        // turns to the waypoint's own look once it has waited there.
-        Look = Looks[^1];
+        // On its first waypoint, facing that waypoint's way.
+        Look = Looks[0];
         Mode = GuardMode.Patrol;
         ModeClock = Unseen = StepClock = 0;
-        Crossed = false;
+        Crossed = TurnDue = false;
         Hits = 0;
         HitTurn = int.MinValue / 2;
     }
@@ -505,6 +506,8 @@ public sealed class Game
                     {
                         // Back on the route: patrol on from that cell, starting with its wait.
                         g.RouteIndex = g.ReturnIndex;
+                        g.Look = g.Looks[g.RouteIndex];
+                        g.TurnDue = false;
                         g.Mode = GuardMode.Patrol;
                     }
                     break;
@@ -515,6 +518,8 @@ public sealed class Game
     private void Patrol(Guard g)
     {
         if (g.Route.Count < 2) return;
+        // A guard that walked onto a cell turns to its look on the step after, not the one it arrived on.
+        if (g.TurnDue && _beat) { g.Look = g.Looks[g.RouteIndex]; g.TurnDue = false; }
         // Stand for this cell's wait, then spend Speed ticks walking to the next one, crossing into
         // it halfway. The next waypoint can be on the same cell: then the guard turns without walking.
         int wait = g.Crossed ? g.Waits[(g.RouteIndex - 1 + g.Route.Count) % g.Route.Count] : g.Waits[g.RouteIndex];
@@ -523,9 +528,7 @@ public sealed class Game
         {
             if (!g.Crossed)
             {
-                // Done waiting: turn to this cell's look and set off. A guard arriving at a
-                // waypoint keeps the look it walked in with until its wait there is over.
-                if (walked == 1) g.Look = g.Looks[g.RouteIndex];
+                // Done waiting: set off, still facing this cell's way.
                 var step = NextCell(g);
                 g.WalkFrom = g.Position;
                 g.WalkTo = step;
@@ -547,6 +550,8 @@ public sealed class Game
                     g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
                     g.Position = g.Route[g.RouteIndex];
                     g.Crossed = true;
+                    // Arriving: keep the look it walked in with until the next beat.
+                    g.TurnDue = true;
                 }
             }
             g.WalkProgress = Math.Min(1, (double)walked / g.Speed);
@@ -559,16 +564,16 @@ public sealed class Game
 
     /// <summary>
     /// Moves a standing guard on to its next waypoints for as long as they are on its own cell and
-    /// it has waited out the one it is at. Each takes the look of the one it leaves, so a waypoint's
-    /// wait is spent looking the way the one before pointed. A wait of 16 ticks lasts 16 ticks.
+    /// it has waited out the one it is at. It turns to each one's look as it reaches it and waits there
+    /// facing that way. A wait of 16 ticks lasts 16 ticks.
     /// </summary>
     private static void TurnInPlace(Guard g)
     {
         for (int n = 0; n < g.Route.Count; n++)
         {
             if (g.Crossed || g.StepClock < g.Waits[g.RouteIndex] || NextCell(g) != g.Position) return;
-            g.Look = g.Looks[g.RouteIndex];
             g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
+            g.Look = g.Looks[g.RouteIndex];
             g.StepClock = 0;
         }
     }
