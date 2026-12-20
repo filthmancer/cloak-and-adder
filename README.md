@@ -114,7 +114,9 @@ can be a door slot.
   generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
   same place, picked at random, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y, wait, lookX, lookY, backX, backY]`: the guard stands at the
-  node for `wait` ticks and looks at the cell `lookX, lookY` from there. Left out, the wait is 16
+  node for `wait` ticks, still looking the way it arrived, then turns to look at the cell
+  `lookX, lookY` and keeps that look until it has waited at the next node. (A guard starts out
+  already looking at its first node's target.) Left out, the wait is 16
   ticks (or the guard's `speed`, in rooms from before speeds were global). The guard walks the shortest route
   between nodes, then either retraces its steps or, with `loop`, walks back to the first node. A
   back-and-forth guard looks at `backX, backY` instead from the nodes between the two ends on its way

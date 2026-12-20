@@ -557,9 +557,12 @@ const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? 
 function guardAt(g, route, tick) {
   const { cells, waits, looks } = route;
   if (cells.length > 1) {
-    let i = 0, clock = 0;
-    for (let t = 0; t < tick; t++) if (++clock >= speedOf(g) + waits[i]) { clock = 0; i = (i + 1) % cells.length; }
-    return { pos: cells[i], look: looks[i] };
+    // Mirrors the game: a guard keeps the look it walked in with until its wait at a cell is over,
+    // then turns to that cell's look and sets off. At the start it already has node 0's look.
+    let i = 0, clock = 0, moved = false;
+    for (let t = 0; t < tick; t++) if (++clock >= speedOf(g) + waits[i]) { clock = 0; i = (i + 1) % cells.length; moved = true; }
+    const waiting = moved && clock <= waits[i];
+    return { pos: cells[i], look: waiting ? looks[(i - 1 + cells.length) % cells.length] : looks[i] };
   }
   return { pos: cells[0], look: turnLook(looks[0], g.spin * Math.floor(tick / SPIN_EVERY)) };
 }
@@ -783,6 +786,9 @@ const stopStepping = () => { clearTimeout(stepTimer); stepTimer = 0; };
 addEventListener("pointerup", stopStepping);
 addEventListener("pointercancel", stopStepping);
 // A number set with minus and plus only. Holding a button keeps stepping.
+const STEP = 4;
+// The next value up or down: the next multiple of STEP, so odd values left by old rooms line up again.
+function stepFrom(v, dir) { return dir > 0 ? Math.floor(v / STEP) * STEP + STEP : Math.ceil(v / STEP) * STEP - STEP; }
 function stepper(id, label, value, min, max, apply, commit = touch) {
   let current = value;
   const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); commit(); return true; };
@@ -794,11 +800,11 @@ function stepper(id, label, value, min, max, apply, commit = touch) {
       e.preventDefault();
       stopStepping();
       let wait = 400;
-      const go = () => { if (!set(current + by)) return stopStepping(); stepTimer = setTimeout(go, wait); wait = Math.max(40, wait * .7); };
+      const go = () => { if (!set(stepFrom(current, by))) return stopStepping(); stepTimer = setTimeout(go, wait); wait = Math.max(40, wait * .7); };
       go();
     });
     // Keyboard presses arrive as clicks with no pointer behind them.
-    b.addEventListener("click", e => { if (e.detail === 0) set(current + by); });
+    b.addEventListener("click", e => { if (e.detail === 0) set(stepFrom(current, by)); });
     return b;
   };
   return el("div", { class: "stepper", id, role: "group", "aria-label": label },
