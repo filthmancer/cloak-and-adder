@@ -46,9 +46,10 @@ header h1 { font-size: 16px; white-space: nowrap; }
 main { max-width: 600px; }
 [hidden] { display: none !important; }
 .push-right { margin-left: auto; }
-#room-title { flex: 0 1 auto; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 600; }
+/* The title takes all the free space, so the arrow after it never moves as the name changes. */
+#room-title { flex: 1 1 0; min-width: 0; text-align: left; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 600; }
 .title-btn { background: none; border-color: transparent; padding: 0 6px; }
-.title-btn[aria-expanded="true"] { border-color: var(--line); background: #232a31; color: var(--text); font-weight: 600; }
+.title-btn[aria-expanded="true"] { border-color: var(--line); background: #232a31; font-weight: 600; }
 .pool-item { cursor: pointer; }
 .pool-item:hover { border-color: var(--muted); }
 button.sq.danger.confirm { background: var(--guard); border-color: var(--guard); color: #fff; }
@@ -65,24 +66,28 @@ body.room-mode main { max-width: none; height: 100%; }
 #room-view[hidden] { display: none !important; }
 .row.room-head { flex-wrap: nowrap; gap: 6px; }
 .stage { position: relative; flex: 1 1 auto; min-height: 0; }
-.verdict.ok { color: var(--snake); border-color: var(--snake); }
-.verdict.issue { color: var(--keycard); border-color: var(--keycard); }
+/* The grid stops above the footer bar, so the bar never covers it. */
+.stage #board { height: calc(100% - 46px); }
+#room-title.ok { color: var(--snake); }
+#room-title.issue { color: var(--keycard); }
 .float { position: absolute; z-index: 5; left: 0; right: 0; margin: 0 auto; max-width: 560px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .float-top { top: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
 /* Bottom-left, so on a wide screen it sits beside the grid and on a phone in the space below it. */
-.float-bottom { bottom: 0; right: auto; margin: 0; width: auto; max-width: 100%; background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
+.float-bottom { bottom: 0; margin: 0; max-width: none; background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .float-bottom > * { pointer-events: auto; }
 #settings { background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); width: min(380px, calc(100vw - 16px)); max-height: 40vh; overflow: auto; }
 /* One row: the toggle, the tools (which fold away to the left, so the bar grows to the right as they open),
    then the trash and the guard preview buttons, which always stay. */
-.tool-panel { display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
+.tool-panel { width: 100%; height: 40px; display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
 .tool-panel.collapsed #tools { display: none; }
 #tools-toggle svg { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle svg { transform: none; }
 #tools { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 #trash-slot { display: contents; }
+/* Trash, step and reset sit at the right end of the bar whether the tools are open or not. */
+#trash-slot > .tool { margin-left: auto; }
 /* Sized so the open bar fits a 375px-wide phone without scrolling. */
 .tool-panel .sq { width: 30px; height: 30px; }
 .tool-panel .tool { padding: 2px; }
@@ -218,8 +223,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
       <button class="sq" id="next-room" type="button" aria-label="Next room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="sq verdict" id="check-chip" type="button" aria-controls="room-options"></button>
-      <button class="sq push-right" id="new-room" type="button" aria-label="New room">
+      <button class="sq" id="new-room" type="button" aria-label="New room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
       <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
@@ -567,7 +571,6 @@ function render() {
 }
 function renderHead() {
   $("room-title").textContent = state.room.id + (state.dirty ? " *" : "");
-  $("room-title").setAttribute("aria-label", `Room ${state.room.id}${state.dirty ? ", unsaved" : ""}. Room options`);
   const others = pool.filter(r => r.id !== state.loadedId).length;
   $("prev-room").disabled = $("next-room").disabled = others === 0;
 }
@@ -765,14 +768,14 @@ function renderChecks() {
   for (const w of warns) list.append(el("li", { class: "check warn", text: w }));
   if (!errs.length && !warns.length) list.append(el("li", { class: "check ok", text: "Room is valid." + (state.dirty ? " Unsaved changes." : "") }));
   $("save").disabled = errs.length > 0;
-  // The header chip: the verdict at a glance. It opens the room options, which list every problem.
-  // A green tick when the room is clean, a yellow exclamation mark when it has anything to look at.
-  const chip = $("check-chip"), issues = errs.length + warns.length;
-  chip.className = "sq verdict " + (issues ? "issue" : "ok");
-  chip.innerHTML = issues ? ISSUE_ICON : OK_ICON;   // fixed markup, never user data
-  const label = issues ? `${errs.length} problem${errs.length === 1 ? "" : "s"}, ${warns.length} warning${warns.length === 1 ? "" : "s"}. Show them.` : "Room is valid";
-  chip.setAttribute("aria-label", label);
-  chip.title = errs.concat(warns).join("\n") || "Room is valid.";
+  // The room name carries the verdict: green when the room is clean, yellow when it has anything to
+  // look at. Tapping it opens the room options, which list every issue.
+  const title = $("room-title"), issues = errs.length + warns.length;
+  title.classList.toggle("ok", !issues);
+  title.classList.toggle("issue", issues > 0);
+  const verdict = issues ? `${errs.length} problem${errs.length === 1 ? "" : "s"}, ${warns.length} warning${warns.length === 1 ? "" : "s"}` : "valid";
+  title.setAttribute("aria-label", `Room ${state.room.id}${state.dirty ? ", unsaved" : ""}, ${verdict}. Room options`);
+  title.title = errs.concat(warns).join("\n") || "Room is valid.";
 }
 function thumb(room) {
   const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
@@ -816,8 +819,6 @@ function renderPool() {
     list.append(item);
   }
 }
-const OK_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const ISSUE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="8" cy="13" r="1.4" fill="currentColor"/></svg>';
 const TRASH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 9h6.6l.7-9M6.6 7v4.2M9.4 7v4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let toastTimer = 0;
 function toast(msg, isErr) {
@@ -1001,7 +1002,6 @@ function newRoom() {
 }
 $("new-room").addEventListener("click", newRoom);
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
-$("check-chip").addEventListener("click", () => { state.options = !state.options; render(); });
 $("tools-toggle").addEventListener("click", () => { state.toolsHidden = !state.toolsHidden; render(); });
 $("new-room-list").addEventListener("click", newRoom);
 $("close-room").addEventListener("click", () => {
