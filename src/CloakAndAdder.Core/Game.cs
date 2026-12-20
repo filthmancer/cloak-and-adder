@@ -114,11 +114,13 @@ public sealed class Game
     /// <summary>The guard that spotted the snake, once caught.</summary>
     public Guard? Spotter { get; private set; }
 
-    public Game(Level level, GameConfig? config = null)
+    /// <param name="length">The snake's full length, head included, if not <see cref="GameConfig.SnakeLength"/>:
+    /// a snake starting a new level keeps the length it had at the end of the last one.</param>
+    public Game(Level level, GameConfig? config = null, int? length = null)
     {
         Level = level;
         Config = config ?? new GameConfig();
-        Length = Config.SnakeLength;
+        Length = Math.Max(1, length ?? Config.SnakeLength);
         _snake.Add(level.Spawn);
         ActiveRoom = Level.RoomOriginOf(level.Spawn);
         Guards = level.Guards.Select(g => new Guard(g)).ToList();
