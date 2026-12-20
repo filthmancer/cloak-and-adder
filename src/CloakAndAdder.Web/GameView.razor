@@ -741,11 +741,14 @@
     /// <summary>
     /// In Step movement the world waits for the snake, so an input does not wait for the clock: it
     /// steps at once, and the clock starts again from that moment, so while the input is held the
-    /// steps that follow come at the usual rate.
+    /// steps that follow come at the usual rate. Not while the last move is still under way: then the
+    /// input stays queued and the clock takes it when that move ends, so every move glides from the
+    /// middle of one cell to the middle of the next and two quick turns never cut a corner.
     /// </summary>
     private void StepOnInput()
     {
         if (_autoRun || _game is not { Status: GameStatus.Playing }) return;
+        if (Environment.TickCount64 - _lastStepAt < _stepMs) return;
         if (!StepOnce()) return;
         // Setting the period restarts the timer's count from now.
         if (_clock is not null) _clock.Period = StepTime;
