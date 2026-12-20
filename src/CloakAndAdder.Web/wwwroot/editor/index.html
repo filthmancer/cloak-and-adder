@@ -71,14 +71,22 @@ body.room-mode main { max-width: none; height: 100%; }
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .float-top { top: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
 /* Bottom-left, so on a wide screen it sits beside the grid and on a phone in the space below it. */
-.float-bottom { bottom: 0; right: auto; margin: 0; width: min(100%, 380px); background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
+.float-bottom { bottom: 0; right: auto; margin: 0; width: auto; max-width: 100%; background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .float-bottom > * { pointer-events: auto; }
-#settings { background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); width: 100%; max-height: 40vh; overflow: auto; }
-.tool-panel { display: flex; gap: 6px; align-items: flex-start; padding: 6px; background: var(--panel); border: 1px solid var(--line);
+#settings { background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); width: min(380px, calc(100vw - 16px)); max-height: 40vh; overflow: auto; }
+/* One row: the toggle, the tools (which fold away to the left, so the bar grows to the right as they open),
+   then the trash and the guard preview buttons, which always stay. */
+.tool-panel { display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
-.tool-panel.collapsed .tool-body { display: none; }
-.tool-panel.collapsed #tools-toggle svg { transform: rotate(180deg); }
-.tool-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tool-panel.collapsed #tools { display: none; }
+#tools-toggle svg { transform: rotate(180deg); }
+.tool-panel.collapsed #tools-toggle svg { transform: none; }
+#tools { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#trash-slot { display: contents; }
+/* Sized so the open bar fits a 375px-wide phone without scrolling. */
+.tool-panel .sq { width: 30px; height: 30px; }
+.tool-panel .tool { padding: 2px; }
+.tool-panel .tool svg { width: 20px; height: 20px; }
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -132,8 +140,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .wp.sel { fill: var(--guard); stroke: #fff; }
 .wp.dim, .wp-n.dim { opacity: .55; }
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
-.pv { gap: 6px; }
-#tools { gap: 6px; }
+
 .sq { width: 34px; height: 34px; flex: none; padding: 0; display: inline-grid; place-items: center; }
 .sq svg { width: 16px; height: 16px; }
 .box:empty { display: none; }
@@ -243,21 +250,17 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
       <div class="float float-bottom" id="dock">
         <div class="box" id="settings" aria-live="polite"></div>
         <div class="tool-panel" id="tool-panel">
-          <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tool-body">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 10l4.5-4.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
-          <div class="tool-body" id="tool-body">
-            <div class="row" id="tools" role="group" aria-label="Tool"></div>
-            <div class="row pv">
-              <span class="muted grow" id="pv-tick">Guard preview</span>
-              <button class="sq" id="pv-step" type="button" aria-label="Step one snake move">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
-              </button>
-              <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
-              </button>
-            </div>
-          </div>
+          <div id="tools" role="group" aria-label="Tool"></div>
+          <span id="trash-slot"></span>
+          <button class="sq" id="pv-step" type="button" aria-label="Step the guards one snake move">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
+          </button>
+          <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -576,11 +579,12 @@ function toolIcon(t) {
 function renderTools() {
   const box = $("tools");
   box.replaceChildren();
+  $("trash-slot").replaceChildren();
   for (const t of TOOLS) {
     const b = el("button", { type: "button", class: "tool" + (t.trash ? " trash" : ""), "aria-label": t.label, "aria-pressed": String(t.id === state.tool) }, toolIcon(t));
     b.addEventListener("pointerdown", e => startToolDrag(e, t, b));
     b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTool(t.id); } });
-    box.append(b);
+    (t.trash ? $("trash-slot") : box).append(b);
   }
 }
 function pickTool(id) {
@@ -750,7 +754,9 @@ function renderBoard() {
   });
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
-  $("pv-tick").textContent = preview.tick ? `Guard preview: move ${preview.tick / TICKS_PER_MOVE}` : "Guard preview";
+  const moves = preview.tick / TICKS_PER_MOVE;
+  $("pv-step").setAttribute("aria-label", `Step the guards one snake move${moves ? ` (now at move ${moves})` : ""}`);
+  $("pv-step").title = moves ? `Guard preview: move ${moves}` : "Step the guards one snake move";
 }
 function renderChecks() {
   const { errs, warns } = validate(state.room, pool), list = $("checks");
