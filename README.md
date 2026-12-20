@@ -119,9 +119,9 @@ can be a door slot.
   between nodes, then either retraces its steps or, with `loop`, walks back to the first node. A
   back-and-forth guard looks at `backX, backY` instead from the nodes between the two ends on its way
   back (left out, it uses the look).
-- Looking: the look target is kept as a direction and distance from the guard (an offset), in any
-  of eight directions or in between. The guard sees a cone along it, out to the target's distance
-  (at most 10 cells), as wide on each side as half the distance ahead; walls and locked doors block
+- Looking: only the look target's direction from the guard counts, in any of eight directions or
+  in between, not how far away it is. Every guard sees a cone that way, out to
+  `GameConfig.GuardSight` cells (4), as wide on each side as half the distance ahead; walls and locked doors block
   it. A guard takes a node's look when it reaches the node, keeps it while waiting there and walking
   on to the next node, and takes that node's look when it gets there. A single node is a standing
   guard that turns its look a quarter every 16 ticks if `spin` is `1` (clockwise) or `-1`. Biting a

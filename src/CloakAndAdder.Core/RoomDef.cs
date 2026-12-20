@@ -9,7 +9,7 @@ public enum RoomType { Normal, Start, Exit }
 /// one entry per waypoint: the ticks the guard stands there before moving on, and where it looks, as an
 /// offset from itself, from the moment it reaches that waypoint until it reaches the next. A guard that
 /// walks back and forth uses <see cref="BackLooks"/> instead at the waypoints between the ends on its
-/// way back. Its sight is a cone that reaches out to the look offset. <see cref="Speed"/> is the ticks it
+/// way back. It sees a cone in the direction of the look offset, as far as <see cref="GameConfig.GuardSight"/>. <see cref="Speed"/> is the ticks it
 /// takes to walk one cell.
 /// A waypoint with no wait given waits as long as one step, so guards pause at every node.
 /// A guard with one waypoint that spins turns its look a quarter every <see cref="GameConfig.SpinInterval"/> ticks.
@@ -17,9 +17,9 @@ public enum RoomType { Normal, Start, Exit }
 public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, int Spin, int Speed)
 {
     public const int DefaultSpeed = 16;
-    /// <summary>How far a guard looks when a room does not say.</summary>
+    /// <summary>How far away an old room's guard looked when it did not say: the distance given to its converted look targets.</summary>
     public const int DefaultSight = 4;
-    /// <summary>How far any guard can see, however far away it looks.</summary>
+    /// <summary>The furthest an old room's guard could look.</summary>
     public const int MaxSight = 10;
 }
 

@@ -324,7 +324,9 @@ document.addEventListener("contextmenu", e => { if (!typing(e.target)) e.prevent
 // Holding a finger on the grid paints; it must not do anything else.
 document.addEventListener("touchstart", e => { if (e.target instanceof Element && e.target.closest("#board")) e.preventDefault(); }, { passive: false });
 const W = 11, H = 17;
-// How many cells ahead a guard sees, unless it says otherwise. Mirrors GuardDef in the game.
+// How many cells ahead every guard sees: a look node only gives the direction. Mirrors GameConfig.GuardSight.
+const GUARD_SIGHT = 4;
+// How far old rooms' guards looked when they did not say, and the most they could. Mirrors GuardDef.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
 const TICKS_PER_MOVE = 8, SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 5;
@@ -560,12 +562,12 @@ function guardAt(g, route, tick) {
   }
   return { pos: cells[0], look: turnLook(looks[0], g.spin * Math.floor(tick / SPIN_EVERY)) };
 }
-// Mirrors Game.Cone: ahead along the look, out to its length (at most MAX_SIGHT), and no further
-// to the side than half the distance ahead.
+// Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to GUARD_SIGHT,
+// and no further to the side than half the distance ahead.
 function cone([lx, ly]) {
   const length = Math.hypot(lx, ly), out = [];
   if (!length) return out;
-  const reach = Math.min(length, MAX_SIGHT), ux = lx / length, uy = ly / length, eps = 1e-9, r = Math.ceil(reach);
+  const reach = GUARD_SIGHT, ux = lx / length, uy = ly / length, eps = 1e-9, r = Math.ceil(reach);
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const ahead = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
     if (ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps) out.push([dx, dy]);

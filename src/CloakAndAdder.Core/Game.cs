@@ -6,6 +6,8 @@ public sealed class GameConfig
 {
     /// <summary>Segments in the snake at full length, head included.</summary>
     public int SnakeLength { get; set; } = 3;
+    /// <summary>How many cells ahead every guard sees. A guard's look only gives the direction.</summary>
+    public int GuardSight { get; set; } = 4;
     /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
     public int SpinInterval { get; set; } = 16;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
@@ -343,7 +345,7 @@ public sealed class Game
     {
         // Stunned guards see nothing, and neither do guards asleep in another room.
         if (g.Stunned > 0 || !IsAwake(g)) yield break;
-        foreach (var offset in Cone(g.Look))
+        foreach (var offset in Cone(g.Look, Config.GuardSight))
         {
             var c = g.Position + offset;
             if (IsOpen(c) && HasLineOfSight(g.Position, c)) yield return c;
@@ -351,15 +353,16 @@ public sealed class Game
     }
 
     /// <summary>
-    /// The cells of a sight cone, as offsets from the guard: everything ahead along the look offset, out to
-    /// its length (at most <see cref="GuardDef.MaxSight"/>), that is no further to the side than half its
-    /// distance ahead. Looking straight along an axis, each row ahead is one cell wider on each side every two rows.
+    /// The cells of a sight cone, as offsets from the guard: everything ahead in the direction of the look
+    /// offset (its length does not matter), out to <paramref name="sight"/> cells, that is no further to the
+    /// side than half its distance ahead. Looking straight along an axis, each row ahead is one cell wider on
+    /// each side every two rows.
     /// </summary>
-    public static IEnumerable<Cell> Cone(Cell look)
+    public static IEnumerable<Cell> Cone(Cell look, int sight)
     {
         double length = look.Length;
-        if (length == 0) yield break;
-        double reach = Math.Min(length, GuardDef.MaxSight), ux = look.X / length, uy = look.Y / length;
+        if (length == 0 || sight < 1) yield break;
+        double reach = sight, ux = look.X / length, uy = look.Y / length;
         const double eps = 1e-9;
         int r = (int)Math.Ceiling(reach);
         for (int dy = -r; dy <= r; dy++)
