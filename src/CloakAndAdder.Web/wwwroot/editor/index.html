@@ -82,8 +82,11 @@ body.room-mode main { max-width: none; height: 100%; }
 .tool-panel { height: 40px; display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
 .tool-panel.collapsed #tools { display: none; }
-#tools-toggle svg { transform: rotate(180deg); }
-.tool-panel.collapsed #tools-toggle svg { transform: none; }
+#tools-toggle .chev { transform: rotate(180deg); }
+.tool-panel.collapsed #tools-toggle .chev { transform: none; }
+#tools-toggle .tool-icon { width: 20px; height: 20px; border-radius: 3px; }
+/* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
+.tool-panel .tool { touch-action: pan-x; }
 #tools { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 #trash-slot { display: contents; }
 /* The guard preview buttons stand on their own at the bottom right of the screen. */
@@ -255,8 +258,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
       <div class="float float-bottom" id="dock">
         <div class="box" id="settings" aria-live="polite"></div>
         <div class="tool-panel" id="tool-panel">
-          <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
+          <button class="sq" id="tool-clear" type="button" aria-label="Put the tool down" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </button>
           <div id="tools" role="group" aria-label="Tool"></div>
           <span id="trash-slot"></span>
@@ -569,13 +573,24 @@ function render() {
   $("room-title").setAttribute("aria-expanded", String(state.options));
   $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
   $("tools-toggle").setAttribute("aria-expanded", String(!state.toolsHidden));
-  $("tools-toggle").setAttribute("aria-label", state.toolsHidden ? "Show tools" : "Hide tools");
+  // The toggle shows the tool in hand, or an arrow when there is none; the X beside it puts the tool down.
+  const held = TOOLS.find(t => t.id === state.tool), toggle = $("tools-toggle");
+  const icon = held ? toolIcon(held) : chevron();
+  if (held) icon.classList.add("tool-icon");
+  toggle.replaceChildren(icon);
+  toggle.setAttribute("aria-label", (state.toolsHidden ? "Show tools" : "Hide tools") + (held ? ` (tool: ${held.label})` : ""));
+  $("tool-clear").hidden = !held;
   renderHead(); renderBoard(); renderTools(); renderSettings(); renderChecks(); renderPool();
 }
 function renderHead() {
   $("room-title").textContent = state.room.id + (state.dirty ? " *" : "");
   const others = pool.filter(r => r.id !== state.loadedId).length;
   $("prev-room").disabled = $("next-room").disabled = others === 0;
+}
+function chevron() {
+  const svg = sv("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", class: "chev" });
+  svg.append(sv("path", { d: "M6 3l5 5-5 5", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  return svg;
 }
 function toolIcon(t) {
   const svg = sv("svg", { viewBox: "0 0 1 1", "aria-hidden": "true" });
@@ -1006,6 +1021,7 @@ function newRoom() {
 $("new-room").addEventListener("click", newRoom);
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
 $("tools-toggle").addEventListener("click", () => { state.toolsHidden = !state.toolsHidden; render(); });
+$("tool-clear").addEventListener("click", () => { state.tool = null; render(); });
 $("new-room-list").addEventListener("click", newRoom);
 $("close-room").addEventListener("click", () => {
   if (!leaving("close")) return;
