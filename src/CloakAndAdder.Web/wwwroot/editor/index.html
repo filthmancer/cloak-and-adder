@@ -237,6 +237,9 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   <button class="sq push-right" id="new-room-list" type="button" aria-label="New room">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   </button>
+  <button class="sq" id="game-settings" type="button" aria-label="Game settings" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>
+  </button>
   <button id="back-to-game" type="button" hidden>Game</button>
 </header>
 
@@ -391,7 +394,7 @@ function blankRoom() {
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
   return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {} };
 }
-const DEFAULT_GRATE = { on: 16, off: 36, delay: 0 };
+const DEFAULT_GRATE = { on: 4, off: 36, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
@@ -590,9 +593,11 @@ function guardAt(g, route, tick) {
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to GUARD_SIGHT,
 // and no further to the side than half the distance ahead.
 function cone([lx, ly]) {
-  const length = Math.hypot(lx, ly), out = [];
-  if (!length) return out;
-  const reach = GUARD_SIGHT, ux = lx / length, uy = ly / length, eps = 1e-9, r = Math.ceil(reach);
+  const out = [];
+  if (!lx && !ly) return out;
+  // Aim along the eighth of a turn the guard is drawn facing. Mirrors Game.Cone.
+  const angle = eighthAngle([lx, ly]) * Math.PI / 180, round = v => Math.round(v * 1e12) / 1e12;
+  const reach = GUARD_SIGHT, ux = round(Math.sin(angle)), uy = round(-Math.cos(angle)), eps = 1e-9, r = Math.ceil(reach);
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const ahead = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
     if (ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps) out.push([dx, dy]);
@@ -608,8 +613,11 @@ function lineOfSight(room, a, b) {
   let err = dx - dy, x = a[0], y = a[1];
   while (x !== b[0] || y !== b[1]) {
     const e2 = 2 * err;
-    if (e2 > -dy) { err -= dy; x += sx; }
-    if (e2 < dx) { err += dx; y += sy; }
+    const stepX = e2 > -dy, stepY = e2 < dx;
+    // A diagonal step needs both cells beside it open. Mirrors Game.HasLineOfSight.
+    if (stepX && stepY && (!walkable(room, x + sx, y) || !walkable(room, x, y + sy))) return false;
+    if (stepX) { err -= dy; x += sx; }
+    if (stepY) { err += dx; y += sy; }
     if (!walkable(room, x, y)) return false;
   }
   return true;
@@ -807,14 +815,16 @@ const stopStepping = () => { clearTimeout(stepTimer); stepTimer = 0; };
 addEventListener("pointerup", stopStepping);
 addEventListener("pointercancel", stopStepping);
 // A number set with minus and plus only. Holding a button keeps stepping.
+// One step is STEP ticks (GameConfig.TicksPerStep). Rooms store ticks; the settings show and change steps.
 const STEP = 4;
+const steps = ticks => String(Math.round(ticks / STEP * 100) / 100);
 // The next value up or down: the next multiple of STEP, so odd values left by old rooms line up again.
 function stepFrom(v, dir) { return dir > 0 ? Math.floor(v / STEP) * STEP + STEP : Math.ceil(v / STEP) * STEP - STEP; }
 function stepper(id, label, value, min, max, apply, commit = touch) {
   let current = value;
   const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); commit(); return true; };
   const button = (by, icon, name) => {
-    const b = el("button", { class: by < 0 ? "dec" : "inc", type: "button", "aria-label": `${name} ${label}, now ${value}`, disabled: by < 0 ? value <= min : value >= max });
+    const b = el("button", { class: by < 0 ? "dec" : "inc", type: "button", "aria-label": `${name} ${label}, now ${steps(value)} steps`, disabled: by < 0 ? value <= min : value >= max });
     b.innerHTML = icon;
     b.addEventListener("pointerdown", e => {
       if (e.button) return;
@@ -829,7 +839,7 @@ function stepper(id, label, value, min, max, apply, commit = touch) {
     return b;
   };
   return el("div", { class: "stepper", id, role: "group", "aria-label": label },
-    button(-1, MINUS_ICON, "Lower"), button(1, PLUS_ICON, "Raise"), el("span", { class: "val", "aria-hidden": "true", text: String(value) }));
+    button(-1, MINUS_ICON, "Lower"), button(1, PLUS_ICON, "Raise"), el("span", { class: "val", "aria-hidden": "true", text: steps(value) }));
 }
 function number(id, label, value, min, max, apply, commit = touch, stacked = false) {
   return el("div", { class: "num" + (stacked ? " stacked" : "") }, el("span", { text: label }), stepper(id, label, value, min, max, apply, commit));
@@ -851,9 +861,9 @@ function settingsFor() {
 const toolHasSettings = id => id === "f";
 function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
-      number(prefix + "-on", "Lit (ticks)", g.on, 1, MAX_TICKS, v => g.on = v, commit, true),
-      number(prefix + "-off", "Off (ticks)", g.off, 1, MAX_TICKS, v => g.off = v, commit, true)),
-    number(prefix + "-delay", "First lit after", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
+      number(prefix + "-on", "Lit (steps)", g.on, 1, MAX_TICKS, v => g.on = v, commit, true),
+      number(prefix + "-off", "Off (steps)", g.off, 1, MAX_TICKS, v => g.off = v, commit, true)),
+    number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
 }
 function guardFields(g) {
   return [pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1"),
@@ -937,7 +947,7 @@ function placeSettings(what = settingsFor()) {
 addEventListener("resize", () => placeSettings());
 // The guard's path nodes: tap a number to select that node; each has its wait and a remove button.
 function nodeList(g) {
-  const list = el("div", { class: "nodes" }, el("div", { class: "head", text: "Path: wait at each node (ticks)" }));
+  const list = el("div", { class: "nodes" }, el("div", { class: "head", text: "Path: wait at each node (steps)" }));
   g.path.forEach((n, j) => {
     const remove = el("button", { class: "sq", type: "button", "aria-label": `Remove node ${j + 1}`, disabled: g.path.length < 2, onclick: () => removeNode(j) });
     remove.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -1425,6 +1435,9 @@ async function connect() {
     document.body.classList.add("embedded");
     $("back-to-game").hidden = false;
     $("back-to-game").addEventListener("click", () => parent.postMessage("cloak-and-adder:close-editor", location.origin));
+    // The game's settings menu, the same one as its header's, opens over this frame.
+    $("game-settings").hidden = false;
+    $("game-settings").addEventListener("click", () => parent.postMessage("cloak-and-adder:settings", location.origin));
     return useGameStore();
   }
   let db = null;

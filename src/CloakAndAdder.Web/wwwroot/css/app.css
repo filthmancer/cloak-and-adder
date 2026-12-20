@@ -60,11 +60,38 @@ html, body {
 .snake-eye { fill: #0d1014; }
 .guard { fill: var(--guard); }
 .guard.spotter { stroke: #fff; stroke-width: .08; }
-.guard.stunned { fill: #7a5a5c; }
 /* A tank: a guard with a grey rim. It cannot be eaten. */
 .guard.tank { stroke: #9aa6b2; stroke-width: .1; }
 .guard.tank.spotter { stroke: #fff; }
-.stun-pip { fill: var(--keycard); }
+/* A guard that has spotted the snake and is chasing it. */
+.alert-mark { fill: var(--keycard); }
+/* A guard running into the snake's head lunges at it and springs back. */
+.attack { animation: guard-attack .2s ease-out; }
+@keyframes guard-attack {
+    40% { transform: translate(calc(var(--dx) * .45px), calc(var(--dy) * .45px)); }
+}
+/* The snake's head bumping an alerted guard: a lunge forward (its group is turned to face the way it goes).
+   Two identical animations, so a bite straight after another restarts. */
+.bite-a { animation: bite-a .2s ease-out; }
+.bite-b { animation: bite-b .2s ease-out; }
+@keyframes bite-a { 35% { transform: translateY(-.45px); } }
+@keyframes bite-b { 35% { transform: translateY(-.45px); } }
+/* Where a guard was eaten. */
+.splatter { fill: var(--guard); opacity: .3; }
+/* The segment on a cell holding a guard being digested. */
+.snake-head.digest { fill: #d2723f; }
+.snake-body.digest { fill: #b4513b; }
+/* A tail segment appearing scales in; a lost one bursts and fades; a grown one sends out a ring. */
+.snake-body { transform-box: fill-box; transform-origin: center; animation: grow-in .25s ease-out; }
+@keyframes grow-in { from { transform: scale(0); } 60% { transform: scale(1.2); } }
+.pop-out { fill: var(--snake-body); transform-box: fill-box; transform-origin: center; animation: pop-out .3s ease-out forwards; }
+@keyframes pop-out { 40% { transform: scale(1.35); opacity: 1; } 100% { transform: scale(1.7); opacity: 0; } }
+.pop-in { fill: none; stroke: var(--snake); stroke-width: .08; transform-box: fill-box; transform-origin: center; animation: pop-in .35s ease-out forwards; }
+@keyframes pop-in { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+/* A guard the snake has bitten once. */
+.guard.hurt { fill: #9e2f33; }
+/* Where an alerted guard is heading, when Show targets is on. */
+.guard-target { fill: none; stroke: var(--keycard); stroke-width: .06; stroke-dasharray: .14 .1; }
 .guard-nose { fill: #fff; }
 
 .hud {
@@ -104,12 +131,27 @@ button.icon { width: 38px; height: 38px; padding: 0; display: inline-grid; place
 button.icon svg { width: 16px; height: 16px; }
 .menu { position: relative; display: inline-flex; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 5; }
-.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: 4px; padding: 6px; min-width: 190px; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: 4px; padding: 6px; min-width: 240px; max-height: calc(100dvh - 70px); overflow-y: auto; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
 .menu-list button { text-align: left; white-space: nowrap; }
-.menu-stepper { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }
-.menu-stepper span { flex: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.menu-stepper button.icon { width: 38px; text-align: center; font-size: 18px; }
-.menu-stepper button:disabled { opacity: .4; }
+/* The same menu over the room editor, under the settings button in its pool header. */
+.frame-menu { position: fixed; top: calc(env(safe-area-inset-top) + 44px); right: 8px; z-index: 6; }
+.frame-menu .menu-list { position: static; }
+/* Collapsible groups of settings, headed like the room editor's sections. */
+.menu-list .menu-section { background: none; border-color: transparent; padding: 6px 8px; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9aa6b2; }
+.menu-section::before { content: "▸ "; }
+.menu-section[aria-expanded="true"]::before { content: "▾ "; }
+.menu-section-body { display: grid; gap: 4px; padding: 0 4px 6px 12px; }
+/* The room editor's number: a label beside a stepper, two flush buttons with the value over the seam. */
+.num { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; font-size: 13px; color: #9aa6b2; }
+.num > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper { position: relative; display: flex; flex: none; width: 64px; height: 30px; }
+.menu-list .stepper button { flex: 1 1 0; height: 30px; padding: 0 5px; display: flex; align-items: center; color: #5d6874; font-weight: 400; background: #232a31; border-color: #36404a; }
+.stepper button:active:not(:disabled) { background: #2d353e; }
+.stepper button:disabled { opacity: .45; cursor: not-allowed; }
+.stepper .dec { justify-content: flex-start; border-radius: 6px 0 0 6px; border-right-color: #4a545e; }
+.stepper .inc { justify-content: flex-end; border-radius: 0 6px 6px 0; border-left: 0; }
+.stepper svg { width: 10px; height: 10px; }
+.stepper .val { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font: 600 12px ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
 
 button {
     font: inherit;
@@ -189,6 +231,8 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
     .camera, .mover { transition: none; }
+    .attack, .bite-a, .bite-b, .snake-body { animation: none; }
+    .pop-out, .pop-in { display: none; }
 }
 
 /* A long press on a phone should never start a text selection, the magnifier or the share callout;

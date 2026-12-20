@@ -1,35 +1,49 @@
 # Cloak and Adder
 
 A whitebox stealth game: you are a snake sneaking through a secret facility. Guards can only
-see your **head**, never your tail. Reach the exit of each level without being spotted.
+see your **head**, never your tail. Reach the exit of each level before the guards wear your tail down.
 
 - Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop. Hold the
   key, or keep your finger down after the swipe, to keep moving.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
-- A guard that walks into your tail is stunned for 5 moves and sees nothing meanwhile.
-- Move your head into a guard from its side or back to eat it and grow a tail segment. Head-on,
-  you are caught.
+- A guard that sees your head stops for 2 steps with a **!** over it, then walks towards you,
+  never faster than you move. If it runs into your head you lose a tail segment and it stands for 6
+  steps, so you can get away. Keep your head out of its sight for 8 steps and it gives up: it waits
+  where it is for 8 steps, walks back to the closest point of its patrol route and carries on from there. A
+  guard only chases inside its own room. An alerted guard can be bitten from any side, even head-on:
+  your head bumps it and stays put, and the guard strikes back on the same step (it costs you a
+  tail segment), and the second bump (`GameConfig.GuardHitPoints`) kills it and
+  is eaten the same way, so you are never stuck facing one. Tanks still cannot be bitten.
+- Guards walk straight over your tail.
+- Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
+  shows as a red tint that stays on that cell while your tail slides over it; when the end of your
+  tail gets there, you grow a tail segment. Head-on
+  (or into a tank) the guard blocks your way.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
 - Fire grates switch on and off on a fixed rhythm. You can cross one, but a lit grate under
-  your head or tail burns off a tail segment, and again every 8 ticks while you stay on it. Your tail is your health: lose the last
+  your head or tail burns off the last tail segment, and again every snake move (2 steps) while you stay on it. Your tail is your health: lose the last
   segment and the run is over. A grate glows faintly the turn before it lights.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
-  guards see nothing, until you enter.
-- Everything runs on one clock: a tick every 25 ms (change it in 5 ms steps from the menu). A
-  move from one cell to the next takes the snake 8 ticks and can start on any tick, so the snake
-  sets off on the very next tick after you swipe. Guards walk the same way, taking 8 ticks per
-  cell (`GameConfig.GuardSpeed`), and tanks 16 (`GameConfig.TankSpeed`). Snake and guards count as being in the cell they are moving into from halfway
+  guards see nothing, until you enter. Leaving a room sends its living guards back to where they
+  started, patrolling and unhurt.
+- Everything runs on one clock: a tick every 25 ms (change it in 5 ms steps from the menu). The
+  game's settings count time in **steps** of 4 ticks (`GameConfig.TicksPerStep`), and none can be
+  less than one step. A move from one cell to the next takes the snake 2 steps
+  (`GameConfig.SnakeSpeed`) and can start on any tick, so the snake sets off on the very next tick
+  after you swipe. Guards walk the same way, taking 2 steps per cell (`GameConfig.GuardSpeed`), and
+  tanks 4 (`GameConfig.TankSpeed`). Snake and guards count as being in the cell they are moving into from halfway
   through the move. Every tick the snake, guards and grates all update together and only then is
   anything judged, so crossing into a cell a guard is looking at on the tick it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that tick.
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
-- **Motion** in the menu: Snap (default; they are drawn in the cell they count as being in) or Smooth
-  (the snake and guards glide from cell to cell). Only the drawing changes. Saved on the device.
-- The restart button rolls a new layout for the current level. Retrying after being caught keeps
+- **Motion** in the menu: Quick (default; the snake and guards dart into the cell they count as being
+  in, over at most 80 ms), Smooth (they glide along the whole move) or Snap (they jump straight there).
+  Only the drawing changes. Saved on the device.
+- The restart button rolls a new layout for the current level. Retrying after losing keeps
   the same layout.
 - **Movement** in the menu: Step (default; one cell per input, or one after another while held, and
   the guards and grates only move while the snake does) or Real-time (one input sets the snake going
@@ -64,8 +78,10 @@ is set to "GitHub Actions" in the repository settings.
 | `src/CloakAndAdder.Web/wwwroot/rooms.json` | The room pool levels are built from. |
 | `src/CloakAndAdder.Web/wwwroot/editor/index.html` | The room editor: opened from the game's Editor button, and also the source of the standalone editor page. |
 
-Tunables (snake length, vision range, stun length, turn-based or real-time guards) are in `GameConfig` in
-`src/CloakAndAdder.Core/Game.cs`. Colours are CSS variables at the top of `wwwroot/css/app.css`.
+Tunables (snake length, vision range, guard alert timings and damage, turn-based or
+real-time guards) are in `GameConfig` in `src/CloakAndAdder.Core/Game.cs`. Every one of them can also
+be changed while playing from the **⋯** menu, which the room editor's pool header opens too; changes
+apply at once and are saved on the device. Tests: `dotnet test`. Colours are CSS variables at the top of `wwwroot/css/app.css`.
 
 ## Live room pool
 
@@ -96,8 +112,9 @@ can be a door slot.
 }
 ```
 
-- Times are in **ticks**. Speeds are global, in `GameConfig`: one snake move is 8 ticks
-  (`TicksPerMove`), a guard walks a cell in 8 (`GuardSpeed`) and a tank in 16 (`TankSpeed`).
+- Times in rooms are in **ticks**. Speeds are global settings in `GameConfig`, counted in steps of
+  `TicksPerStep` (4) ticks: one snake move is 2 steps, 8 ticks (`SnakeSpeed`), a guard walks a cell in
+  2 (`GuardSpeed`) and a tank in 4 (`TankSpeed`).
 - `v`: format version, 5. Older rooms are converted when read by the game and the editor: format 4
   had no back looks (they copy the look); before format 4 a guard had one `facing` and `sight` and
   looked the way it walked, so each node gets a look target `sight` cells along its first step
@@ -131,10 +148,11 @@ can be a door slot.
   it. A single node is a guard that stands looking one way. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
-  and cannot be eaten: moving into one gets the snake caught from any side. Otherwise it is a guard.
+  and cannot be eaten: it blocks the snake from any side. Otherwise it is a guard.
 - `guards[].speed`: no longer used; speeds are global.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
-  starting on turn `delay` (defaults: on 16, off 36, delay 0). Guards ignore them. Tail segments lost per burn is
+  starting on turn `delay` (defaults: on 4 (1 step), off 36, delay 0). The room editor shows these
+  times, and guard node waits, in steps of 4 ticks; rooms still store ticks. Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
 
 Each level locks a few doors between rooms on the main route (one on level 1, up to four later)

@@ -253,7 +253,7 @@ public sealed class RoomDef
                     throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
                 int Num(string name, int fallback, int min) =>
                     g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Math.Clamp(v.GetInt32() * scale, min, MaxTicks) : fallback;
-                grates.Add(new GrateDef(c, Num("on", 16, 1), Num("off", 36, 1), Num("delay", 0, 0)));
+                grates.Add(new GrateDef(c, Num("on", 4, 1), Num("off", 36, 1), Num("delay", 0, 0)));
             }
         }
 

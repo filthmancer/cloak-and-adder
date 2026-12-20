@@ -9,6 +9,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CloakAndAdder.Core", "src\C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CloakAndAdder.Web", "src\CloakAndAdder.Web\CloakAndAdder.Web.csproj", "{8EF44655-DCE8-4FAE-ABCC-C918B39776B4}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{72A5F415-02A1-45D5-9B7A-43BBB26D925E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CloakAndAdder.Tests", "tests\CloakAndAdder.Tests\CloakAndAdder.Tests.csproj", "{A76A89D2-9356-4568-A5E0-629210DD5097}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,9 +30,14 @@ Global
 		{8EF44655-DCE8-4FAE-ABCC-C918B39776B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8EF44655-DCE8-4FAE-ABCC-C918B39776B4}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8EF44655-DCE8-4FAE-ABCC-C918B39776B4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A76A89D2-9356-4568-A5E0-629210DD5097}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A76A89D2-9356-4568-A5E0-629210DD5097}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A76A89D2-9356-4568-A5E0-629210DD5097}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A76A89D2-9356-4568-A5E0-629210DD5097}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{575E2279-2633-4DFB-B12A-8F85A023A835} = {7F4F3E84-17AC-4CB1-9E69-09F469998A4B}
 		{8EF44655-DCE8-4FAE-ABCC-C918B39776B4} = {7F4F3E84-17AC-4CB1-9E69-09F469998A4B}
+		{A76A89D2-9356-4568-A5E0-629210DD5097} = {72A5F415-02A1-45D5-9B7A-43BBB26D925E}
 	EndGlobalSection
 EndGlobal

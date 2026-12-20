@@ -32,10 +32,12 @@
                 if (e.target instanceof Element && e.target.closest(".board")) e.preventDefault();
             }, { passive: false });
         })();
-        // The room editor runs in a frame; its Game button asks the game to close it.
+        // The room editor runs in a frame; its Game button asks the game to close it, and its settings button to open the game's menu.
         window.cloakAndAdder = {
             listenForEditor: game => window.addEventListener("message", e => {
-                if (e.origin === location.origin && e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");
+                if (e.origin !== location.origin) return;
+                if (e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");
+                if (e.data === "cloak-and-adder:settings") game.invokeMethodAsync("ToggleMenuFromFrame");
             }),
         };
     </script>
