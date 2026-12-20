@@ -21,6 +21,14 @@
         <a href="" class="reload">Reload</a>
         <a class="dismiss">✕</a>
     </div>
+    <script>
+        // The room editor runs in a frame; its Game button asks the game to close it.
+        window.cloakAndAdder = {
+            listenForEditor: game => window.addEventListener("message", e => {
+                if (e.origin === location.origin && e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");
+            }),
+        };
+    </script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 

@@ -35,19 +35,46 @@ h1 { font-size: 20px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 p { margin: 0; }
 .muted { color: var(--muted); font-size: 13px; }
-body.embedded header h1, body.embedded .ship-note { display: none; }
-body.embedded header { margin-bottom: 8px; }
+body.embedded .ship-note { display: none; }
+body.embedded header { margin-bottom: 8px; align-items: center; flex-wrap: nowrap; }
+body.embedded #store-status:empty { display: none; }
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
 main { max-width: 600px; }
 [hidden] { display: none !important; }
 .push-right { margin-left: auto; }
-.room-head { flex-wrap: nowrap; }
 #room-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); }
 .pool-item { cursor: pointer; }
 .pool-item:hover { border-color: var(--muted); }
 button.sq.danger.confirm { background: var(--guard); border-color: var(--guard); color: #fff; }
 #toast:empty { display: none; }
-#toast { margin-bottom: 8px; }
+/* Messages float over the page so they never push the grid down. */
+#toast { position: fixed; z-index: 30; top: 8px; left: 50%; transform: translateX(-50%); max-width: min(92vw, 520px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+
+/* Room view: one screen. The header row on top, the grid filling the rest, panels floating over it. */
+body.room-mode { padding: 8px; height: 100dvh; overflow: hidden; }
+body.room-mode #list-head { display: none; }
+body.room-mode main { max-width: none; height: 100%; }
+#room-view { height: 100%; display: flex; flex-direction: column; gap: 8px; }
+#room-view[hidden] { display: none !important; }
+.row.room-head { flex-wrap: nowrap; gap: 6px; }
+.stage { position: relative; flex: 1 1 auto; min-height: 0; }
+.chip { flex: none; padding: 4px 8px; font-size: 13px; border-radius: 99px; white-space: nowrap; }
+.chip.ok { color: var(--snake); border-color: var(--snake); }
+.chip.warn { color: var(--keycard); border-color: var(--keycard); }
+.chip.err { color: #ff9ea1; border-color: var(--guard); }
+.float { position: absolute; z-index: 5; left: 0; right: 0; margin: 0 auto; max-width: 560px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+.float-top { top: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
+/* Bottom-left, so on a wide screen it sits beside the grid and on a phone in the space below it. */
+.float-bottom { bottom: 0; right: auto; margin: 0; width: min(100%, 380px); background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
+.float-bottom > * { pointer-events: auto; }
+#settings { background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); width: 100%; max-height: 40vh; overflow: auto; }
+.tool-panel { display: flex; gap: 6px; align-items: flex-start; padding: 6px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
+.tool-panel.collapsed .tool-body { display: none; }
+.tool-panel.collapsed #tools-toggle svg { transform: rotate(180deg); }
+.tool-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -67,9 +94,9 @@ input, select { width: 100%; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertical; }
 
-.tool { display: inline-flex; align-items: center; gap: 8px; padding: 6px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
-.tool svg { width: 30px; height: 30px; display: block; border-radius: 4px; pointer-events: none; }
-.tool.trash { margin-left: auto; border-color: var(--guard); }
+.tool { display: inline-flex; align-items: center; gap: 8px; padding: 3px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.tool svg { width: 24px; height: 24px; display: block; border-radius: 4px; pointer-events: none; }
+.tool.trash { border-color: var(--guard); }
 .tool.trash[aria-pressed="true"] { background: var(--guard); border-color: var(--guard); }
 .tool.trash[aria-pressed="true"] svg g { stroke: #fff; }
 .tool.dragging { opacity: .5; }
@@ -79,7 +106,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .drop.bad { fill: rgba(229,72,77,.25); stroke: var(--guard); }
 
-#board { display: block; width: 100%; aspect-ratio: 11 / 17; touch-action: none; border-radius: 4px; background: var(--void); cursor: crosshair; }
+#board { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .t-floor { fill: var(--floor); stroke: #2d363f; stroke-width: .03; }
 .t-wall { fill: var(--wall); }
 .t-border { fill: #56616c; }
@@ -101,7 +128,8 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .wp.sel { fill: var(--guard); stroke: #fff; }
 .wp.dim, .wp-n.dim { opacity: .55; }
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
-.pv { justify-content: flex-end; }
+.pv { gap: 6px; }
+#tools { gap: 6px; }
 .sq { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; }
 .sq svg { width: 16px; height: 16px; }
 .box:empty { display: none; }
@@ -137,8 +165,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 </style>
 </head>
 <body>
-<header>
-  <h1>Cloak and Adder room editor</h1>
+<header id="list-head">
+  <h1 id="page-title">Cloak and Adder room editor</h1>
+  <button id="back-to-game" type="button" hidden>Game</button>
   <p class="muted" id="store-status">Connecting to the room pool…</p>
 </header>
 
@@ -169,62 +198,68 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
     </section>
   </div>
 
-  <div class="col" id="room-view" hidden>
-    <section>
-      <div class="row room-head">
-        <button class="sq" id="prev-room" type="button" aria-label="Previous room">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <strong id="room-title"></strong>
-        <button class="sq" id="next-room" type="button" aria-label="Next room">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="sq push-right" id="new-room" type="button" aria-label="New room">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-        <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="sq" id="close-room" type="button" aria-label="Close room and show the pool">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-      <ul id="checks"></ul>
-      <details id="room-details">
-        <summary><h2>Room</h2><span class="muted" id="room-summary"></span></summary>
-        <div class="stack">
-          <div class="row">
-            <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
-            <label class="grow">Type
-              <select id="room-type">
-                <option value="normal">Normal</option>
-                <option value="start">Start (has the snake spawn)</option>
-                <option value="exit">Exit (has the level exit)</option>
-              </select>
-            </label>
-          </div>
-          <div class="row">
-            <span class="muted">Doors this room can connect on:</span>
-            <span class="row" id="doors" role="group" aria-label="Door sides"></span>
-          </div>
-          <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
-          <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
-          <textarea id="room-json" readonly hidden></textarea>
+  <div id="room-view" hidden>
+    <div class="row room-head">
+      <button class="sq" id="prev-room" type="button" aria-label="Previous room">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <strong id="room-title"></strong>
+      <button class="sq" id="next-room" type="button" aria-label="Next room">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="chip" id="check-chip" type="button" aria-controls="room-options"></button>
+      <button class="sq push-right" id="options-toggle" type="button" aria-label="Room options" aria-expanded="false" aria-controls="room-options">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="sq" id="new-room" type="button" aria-label="New room">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="sq" id="close-room" type="button" aria-label="Close room and show the pool">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="stage">
+      <svg id="board" viewBox="0 0 11 17" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Room grid"></svg>
+      <div class="float float-top" id="room-options" hidden>
+        <div class="row">
+          <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
+          <label class="grow">Type
+            <select id="room-type">
+              <option value="normal">Normal</option>
+              <option value="start">Start (has the snake spawn)</option>
+              <option value="exit">Exit (has the level exit)</option>
+            </select>
+          </label>
         </div>
-      </details>
-      <div class="row pv">
-        <span class="muted" id="pv-tick"></span>
-        <button class="sq" id="pv-step" type="button" aria-label="Step one snake move">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
-        </button>
-        <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
-        </button>
+        <ul id="checks"></ul>
+        <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
+        <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
+        <textarea id="room-json" readonly hidden></textarea>
       </div>
-      <svg id="board" viewBox="0 0 11 17" role="img" aria-label="Room grid"></svg>
-      <div class="row" id="tools" role="group" aria-label="Tool"></div>
-      <div class="box" id="settings" aria-live="polite"></div>
-    </section>
+      <div class="float float-bottom" id="dock">
+        <div class="box" id="settings" aria-live="polite"></div>
+        <div class="tool-panel" id="tool-panel">
+          <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tool-body">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 10l4.5-4.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="tool-body" id="tool-body">
+            <div class="row" id="tools" role="group" aria-label="Tool"></div>
+            <div class="row pv">
+              <span class="muted grow" id="pv-tick">Guard preview</span>
+              <button class="sq" id="pv-step" type="button" aria-label="Step one snake move">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
+              </button>
+              <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -502,7 +537,7 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 // sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
 let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
-const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list" };
+const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot", f: "Fire grate" };
 
@@ -518,7 +553,13 @@ function render() {
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
   $("list-view").hidden = state.view !== "list";
   $("room-view").hidden = state.view !== "room";
-  renderHead(); renderBoard(); renderTools(); renderSettings(); renderDoors(); renderChecks(); renderPool();
+  document.body.classList.toggle("room-mode", state.view === "room");
+  $("room-options").hidden = !state.options;
+  $("options-toggle").setAttribute("aria-expanded", String(state.options));
+  $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
+  $("tools-toggle").setAttribute("aria-expanded", String(!state.toolsHidden));
+  $("tools-toggle").setAttribute("aria-label", state.toolsHidden ? "Show tools" : "Hide tools");
+  renderHead(); renderBoard(); renderTools(); renderSettings(); renderChecks(); renderPool();
 }
 function renderHead() {
   $("room-title").textContent = state.room.id + (state.dirty ? " *" : "");
@@ -654,19 +695,6 @@ function removeNode() {
   state.sel.node = Math.min(state.sel.node, g.path.length - 1);
   touch();
 }
-function renderDoors() {
-  const box = $("doors");
-  if (!box.children.length)
-    for (const s of SIDES) box.append(el("button", { type: "button", "data-side": s, text: SIDE_NAME[s], onclick: () => toggleDoor(s) }));
-  for (const b of box.children) b.setAttribute("aria-pressed", state.room.doors.includes(b.dataset.side));
-}
-// The side buttons switch a whole side: off clears its doors, on puts one in the middle.
-function toggleDoor(s) {
-  const r = state.room;
-  r.doorCells[s] = r.doorCells[s].length ? [] : [mid(s)];
-  r.doors = sidesOf(r);
-  touch();
-}
 function setDoorCell(x, y, on) {
   const e = edgeOf(x, y), r = state.room;
   if (!e || r.doorCells[e[0]].includes(e[1]) === on) return;
@@ -720,16 +748,20 @@ function renderBoard() {
   });
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
-  $("pv-tick").textContent = preview.tick ? `Move ${preview.tick / TICKS_PER_MOVE}` : "";
+  $("pv-tick").textContent = preview.tick ? `Guard preview: move ${preview.tick / TICKS_PER_MOVE}` : "Guard preview";
 }
 function renderChecks() {
-  $("room-summary").textContent = `${state.room.type} · doors ${state.room.doors || "none"}`;
   const { errs, warns } = validate(state.room, pool), list = $("checks");
   list.replaceChildren();
   for (const e of errs) list.append(el("li", { class: "check err", text: e }));
   for (const w of warns) list.append(el("li", { class: "check warn", text: w }));
   if (!errs.length && !warns.length) list.append(el("li", { class: "check ok", text: "Room is valid." + (state.dirty ? " Unsaved changes." : "") }));
   $("save").disabled = errs.length > 0;
+  // The header chip: the verdict at a glance. It opens the room options, which list every problem.
+  const chip = $("check-chip"), n = errs.length || warns.length;
+  chip.className = "chip " + (errs.length ? "err" : warns.length ? "warn" : "ok");
+  chip.textContent = errs.length ? `${n} problem${n === 1 ? "" : "s"}` : warns.length ? `${n} warning${n === 1 ? "" : "s"}` : "Valid";
+  chip.title = errs.concat(warns).join("\n") || "Room is valid.";
 }
 function thumb(room) {
   const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
@@ -774,10 +806,13 @@ function renderPool() {
   }
 }
 const TRASH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 9h6.6l.7-9M6.6 7v4.2M9.4 7v4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let toastTimer = 0;
 function toast(msg, isErr) {
   const t = $("toast");
   t.textContent = msg;
   t.className = isErr ? "err" : "";
+  clearTimeout(toastTimer);
+  if (msg) toastTimer = setTimeout(() => { t.textContent = ""; }, isErr ? 5000 : 3000);
 }
 const fail = e => toast("That did not save: " + (e && e.message || e), true);
 
@@ -792,11 +827,16 @@ function syncFields() {
   $("room-id").value = state.room.id;
   $("room-type").value = state.room.type;
 }
+// The grid is drawn as large as fits and centred, so map the pointer through the drawing's own transform.
 function cellFromEvent(e) {
-  const box = $("board").getBoundingClientRect();
-  return [Math.floor((e.clientX - box.left) / box.width * W), Math.floor((e.clientY - box.top) / box.height * H)];
+  const svg = $("board"), m = svg.getScreenCTM();
+  if (!m) return [-1, -1];
+  const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  return [Math.floor(pt.x), Math.floor(pt.y)];
 }
 let painting = false, lastCell = "", doorBrush = null;
+// Set when a drag began with a tap that removed something with the current tool: the drag goes on removing that.
+let eraseBrush = null;
 function paint(e, first) {
   const [x, y] = cellFromEvent(e), room = state.room;
   if (x < 0 || y < 0 || x >= W || y >= H || lastCell === x + "," + y) return;
@@ -807,8 +847,9 @@ function paint(e, first) {
     if (doorBrush != null) setDoorCell(x, y, doorBrush);
     return;
   }
-  if (first) doorBrush = null;
+  if (first) { doorBrush = null; eraseBrush = null; }
   else if (doorBrush != null) return;   // a door drag that strays inside the room paints nothing
+  if (!first && eraseBrush) { if (removeAt(eraseBrush, x, y)) touch(); return; }
   applyAt(state.tool, x, y, first, false);
 }
 // Dragging a selected element moves it. A guard is its first path node, so moving one moves the other.
@@ -829,9 +870,44 @@ function moveSelection(x, y) {
   }
   touch();
 }
+// The guard on a cell: the one that starts there, or else the one standing there in the preview.
+function guardOn(x, y) {
+  const room = state.room;
+  let i = room.guards.findIndex(g => g.path[0][0] === x && g.path[0][1] === y);
+  if (i < 0) i = room.guards.findIndex(g => { const r = buildRoute(room, g); if (!r) return false; const p = guardAt(g, r, preview.tick).pos; return p[0] === x && p[1] === y; });
+  return i;
+}
+// Removes what the tool places, if it is on this cell. Returns whether anything went.
+function removeAt(tool, x, y) {
+  const room = state.room, at = p => p[0] === x && p[1] === y;
+  if ("#SXkf".includes(tool)) {
+    if (tileAt(room, x, y) !== tool) return false;
+    setTile(room, x, y, ".");
+    if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
+    return true;
+  }
+  if (tool === "G") {
+    const i = guardOn(x, y);
+    if (i < 0) return false;
+    room.guards.splice(i, 1);
+    state.sel = null;
+    return true;
+  }
+  if (tool === "P") {
+    const g = selGuard(), j = g ? g.path.findIndex(at) : -1;
+    if (j < 0) return false;
+    g.path.splice(j, 1);
+    if (!g.path.length) { room.guards.splice(state.sel.i, 1); state.sel = null; }
+    else state.sel.node = Math.min(j, g.path.length - 1);
+    return true;
+  }
+  return false;
+}
 // Uses a tool on one cell. `dropped` is true when the tool was dragged here from the palette.
 function applyAt(tool, x, y, first, dropped) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
+  // Tapping a cell that already has what the tool places removes it.
+  if (first && !dropped && tool && tool !== "del" && removeAt(tool, x, y)) { eraseBrush = tool; return touch(); }
   if (tool === "del") {
     // Clear the cell: its tile goes back to floor, a guard standing on it is removed, and so is any path node.
     let changed = tileAt(room, x, y) !== ".";
@@ -870,7 +946,7 @@ function applyAt(tool, x, y, first, dropped) {
       state.tool = "P";
     } else {
       const existing = g.path.findIndex(at);
-      if (existing >= 0) { state.sel.node = existing; return render(); }
+      if (existing >= 0) { state.sel.node = existing; return render(); }   // only reached when dropped from the palette
       // Tapping another guard's node switches to that guard instead of stacking a node on it.
       const other = room.guards.findIndex(o => o !== g && o.path.some(at));
       if (other >= 0) { state.sel = { kind: "guard", i: other, node: room.guards[other].path.findIndex(at) }; return render(); }
@@ -879,7 +955,7 @@ function applyAt(tool, x, y, first, dropped) {
     }
   } else {
     if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
-    setTile(room, x, y, tileAt(room, x, y) === tool && !dropped ? "." : tool);
+    setTile(room, x, y, tool);
     if (dropped) state.sel = { kind: "tile", x, y };
   }
   touch();
@@ -895,7 +971,7 @@ $("room-type").addEventListener("change", e => { state.room.type = e.target.valu
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
-  if (e.key === "Escape") { state.tool = null; state.sel = null; render(); }
+  if (e.key === "Escape") { if (state.options) state.options = false; else { state.tool = null; state.sel = null; } render(); }
 });
 // Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
 let leaveArmed = "";
@@ -911,6 +987,9 @@ function newRoom() {
   syncFields(); render(); toast("");
 }
 $("new-room").addEventListener("click", newRoom);
+$("options-toggle").addEventListener("click", () => { state.options = !state.options; render(); });
+$("check-chip").addEventListener("click", () => { state.options = true; render(); });
+$("tools-toggle").addEventListener("click", () => { state.toolsHidden = !state.toolsHidden; render(); });
 $("new-room-list").addEventListener("click", newRoom);
 $("close-room").addEventListener("click", () => {
   if (!leaving("close")) return;
@@ -935,7 +1014,6 @@ $("save").addEventListener("click", async () => {
     // Changing the id of a pool room renames it, so the old entry goes.
     if (renamedFrom) await store.remove(renamedFrom);
     state.loadedId = room.id; state.dirty = false; leaveArmed = ""; render();
-    toast(`Saved "${room.id}" to the pool.`);
   } catch (e) { fail(e); }
 });
 async function copy(text, what) {
@@ -1010,10 +1088,7 @@ function useGameStore() {
     save: async room => write(read().filter(r => r.id !== room.id).concat([room])),
     remove: async id => write(read().filter(r => r.id !== id)),
   };
-  const custom = !!parse(GAME_POOL_KEY);
-  $("store-status").textContent = custom
-    ? "Editing your pool on this device. The game plays these rooms."
-    : "Editing a copy of the game's pool. Your first change makes the game on this device use your copy.";
+  $("store-status").textContent = "";
   setPool(read());
 }
 function useDbStore(db) {
@@ -1028,7 +1103,7 @@ function useDbStore(db) {
     const list = [];
     for (const d of snap.docs) { try { list.push(normalizeRoom(JSON.parse(d.data().json))); } catch { } }
     setPool(list);
-    if (!snap.metadata.fromCache) { clearTimeout(slow); $("store-status").textContent = "Pool is saved with this page and shared with everyone who can edit it."; }
+    if (!snap.metadata.fromCache) { clearTimeout(slow); $("store-status").textContent = ""; }
   }, e => {
     clearTimeout(slow);
     $("store-status").textContent = "The room pool stopped responding. Copy your room's JSON to keep it, then reopen the page.";
@@ -1036,7 +1111,13 @@ function useDbStore(db) {
   });
 }
 async function connect() {
-  if (EMBEDDED) { document.body.classList.add("embedded"); return useGameStore(); }
+  if (EMBEDDED) {
+    document.body.classList.add("embedded");
+    $("page-title").textContent = "Room editor";
+    $("back-to-game").hidden = false;
+    $("back-to-game").addEventListener("click", () => parent.postMessage("cloak-and-adder:close-editor", location.origin));
+    return useGameStore();
+  }
   let db = null;
   try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { }
   db ? useDbStore(db) : useLocalStore();

@@ -84,15 +84,9 @@
             <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1"></iframe>
         }
 
-        <div class="hud @(_editorOpen ? "in-editor" : "")" @onpointerdown:stopPropagation>
-            @if (_editorOpen)
-            {
-                <span class="hud-stats">Room editor</span>
-                <span class="hud-buttons">
-                    <button @onclick="CloseEditor">Game</button>
-                </span>
-            }
-            else
+        @* While the editor is open it has the whole screen; its own header has the way back to the game. *@
+        <div class="hud" hidden="@_editorOpen" @onpointerdown:stopPropagation>
+            @if (!_editorOpen)
             {
             <span class="hud-stats">
                 Level @_levelNumber · Moves @game.Moves · Tail @(game.Length - 1) · Eaten @game.GuardsEaten
@@ -299,6 +293,8 @@
 
         StartLevel();
         _ = RunClock();
+        _self = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("cloakAndAdder.listenForEditor", _self); } catch { /* no way back from the editor but reloading */ }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -561,6 +557,15 @@
         _editorOpen = true;
     }
 
+    /// <summary>The editor's Game button, sent from inside its frame.</summary>
+    [JSInvokable]
+    public async Task CloseEditorFromFrame()
+    {
+        if (!_editorOpen) return;
+        await CloseEditor();
+        StateHasChanged();
+    }
+
     private async Task CloseEditor()
     {
         _editorOpen = false;
@@ -619,8 +624,11 @@
         await CloseRooms();
     }
 
+    private DotNetObjectReference<GameView>? _self;
+
     public void Dispose()
     {
+        _self?.Dispose();
         CancelHold();
         _cts.Cancel();
         _cts.Dispose();
