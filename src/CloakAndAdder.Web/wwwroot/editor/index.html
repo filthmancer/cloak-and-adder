@@ -46,7 +46,7 @@ header h1 { font-size: 16px; white-space: nowrap; }
 main { max-width: 600px; }
 [hidden] { display: none !important; }
 .push-right { margin-left: auto; }
-/* The title takes all the free space, so the arrow after it never moves as the name changes. */
+/* The title takes all the free space, so the save button stays at the right edge. */
 #room-title { flex: 1 1 0; min-width: 0; text-align: left; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 600; }
 .title-btn { background: none; border-color: transparent; padding: 0 6px; }
 .title-btn[aria-expanded="true"] { border-color: var(--line); background: #232a31; font-weight: 600; }
@@ -57,6 +57,9 @@ button.sq.danger.confirm { background: var(--guard); border-color: var(--guard);
 /* Messages float over the page so they never push the grid down. */
 #toast { position: fixed; z-index: 30; top: 8px; left: 50%; transform: translateX(-50%); max-width: min(92vw, 520px);
   background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+
+/* In a room the message sits over the top of the grid, so it never covers the header buttons. */
+body.room-mode #toast { top: 50px; }
 
 /* Room view: one screen. The header row on top, the grid filling the rest, panels floating over it. */
 body.room-mode { padding: 8px; height: 100dvh; overflow: hidden; }
@@ -76,13 +79,18 @@ body.room-mode main { max-width: none; height: 100%; }
 /* Bottom-left, so on a wide screen it sits beside the grid and on a phone in the space below it. */
 .float-bottom { bottom: 0; right: auto; margin: 0; max-width: calc(100% - 70px); background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .float-bottom > * { pointer-events: auto; }
-#settings { background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); width: min(380px, calc(100vw - 16px)); max-height: 40vh; overflow: auto; }
 /* One row: the toggle, the tools (which fold away to the left, so the bar grows to the right as they open),
    then the trash and the guard preview buttons, which always stay. */
-.panel-row { position: relative; max-width: 100%; }
-.tool-panel { height: 40px; display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
+.tool-panel { display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
-.tool-panel.collapsed #tools { display: none; }
+.tool-row { height: 30px; display: flex; gap: 4px; align-items: center; min-width: 0; }
+/* The settings of the selected thing sit above the tools and take the width the tools give them. */
+#settings { width: 0; min-width: 100%; max-height: 40vh; overflow: auto; padding: 8px; gap: 8px; }
+.tool-panel.collapsed #tools, .tool-panel.collapsed #settings { display: none; }
+/* Number settings: the value as text between minus and plus buttons the size of the tool buttons. */
+.stepper { display: flex; gap: 4px; align-items: center; }
+.stepper input { flex: 1 1 auto; min-width: 0; width: 0; height: 30px; padding: 0 6px; text-align: center; font-family: var(--display); }
+.stepper .sq { width: 30px; height: 30px; }
 #tools-toggle .chev { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle .chev { transform: none; }
 /* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
@@ -220,21 +228,18 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 
   <div id="room-view" hidden>
     <div class="row room-head">
+      <button class="sq" id="close-room" type="button" aria-label="Close room and show the pool">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
       <button class="sq" id="prev-room" type="button" aria-label="Previous room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="title-btn" id="room-title" type="button" aria-expanded="false" aria-controls="room-options"></button>
       <button class="sq" id="next-room" type="button" aria-label="Next room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="sq" id="new-room" type="button" aria-label="New room">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+      <button class="title-btn" id="room-title" type="button" aria-expanded="false" aria-controls="room-options"></button>
       <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-      </button>
-      <button class="sq" id="close-room" type="button" aria-label="Close room and show the pool">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
     <div class="stage">
@@ -256,13 +261,13 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
         <textarea id="room-json" readonly hidden></textarea>
       </div>
       <div class="float float-bottom" id="dock">
-        <div class="box" id="settings" aria-live="polite"></div>
-        <div class="panel-row">
         <div class="tool-panel" id="tool-panel">
-          <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
-          <div id="tools" role="group" aria-label="Tool"></div>
-          <span id="trash-slot"></span>
-        </div>
+          <div class="box" id="settings" aria-live="polite"></div>
+          <div class="tool-row">
+            <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
+            <div id="tools" role="group" aria-label="Tool"></div>
+            <span id="trash-slot"></span>
+          </div>
         </div>
       </div>
       <div class="pv-float" role="group" aria-label="Guard preview">
@@ -551,6 +556,7 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 // sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
 let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
+let lastSelKey = "";
 const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot", f: "Fire grate" };
@@ -572,7 +578,9 @@ function render() {
   $("room-title").setAttribute("aria-expanded", String(state.options));
   // While a tool is in hand the tools stay open and the toggle is an X that puts it down and folds them.
   const held = TOOLS.find(t => t.id === state.tool), toggle = $("tools-toggle");
-  if (held) state.toolsHidden = false;
+  const selKey = state.sel ? JSON.stringify(state.sel) : "";
+  if (held || (selKey && selKey !== lastSelKey)) state.toolsHidden = false;
+  lastSelKey = selKey;
   $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
   toggle.setAttribute("aria-expanded", String(!state.toolsHidden));
   toggle.replaceChildren(held ? cross() : chevron());
@@ -670,15 +678,41 @@ function pick(id, label, value, options, apply) {
   for (const [v, t] of options) s.append(el("option", { value: v, text: t, selected: String(v) === String(value) }));
   return field(label, s);
 }
+const MINUS_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const PLUS_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+// Holding a minus or plus button keeps stepping, faster after a moment.
+let stepTimer = 0;
+const stopStepping = () => { clearTimeout(stepTimer); stepTimer = 0; };
+addEventListener("pointerup", stopStepping);
+addEventListener("pointercancel", stopStepping);
 function number(id, label, value, min, max, apply) {
-  return field(label, el("input", { id, type: "number", min, max, step: 1, value, inputmode: "numeric", onchange: e => { apply(clamp(Math.round(+e.target.value) || 0, min, max)); touch(); } }));
+  let current = value;
+  const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); touch(); return true; };
+  const input = el("input", { id, type: "text", value, inputmode: "numeric", autocomplete: "off", spellcheck: "false",
+    onchange: e => { if (!set(+e.target.value)) e.target.value = current; },
+    onkeydown: e => { if (e.key === "Enter") e.target.blur(); } });
+  const stepper = (by, icon, name) => {
+    const b = el("button", { class: "sq", type: "button", "aria-label": `${name} ${label}` });
+    b.innerHTML = icon;
+    b.addEventListener("pointerdown", e => {
+      if (e.button) return;
+      e.preventDefault();
+      stopStepping();
+      let wait = 400;
+      const go = () => { if (!set(current + by)) return stopStepping(); stepTimer = setTimeout(go, wait); wait = Math.max(40, wait * .7); };
+      go();
+    });
+    // Keyboard presses arrive as clicks with no pointer behind them.
+    b.addEventListener("click", e => { if (e.detail === 0) set(current + by); });
+    return b;
+  };
+  return field(label, el("div", { class: "stepper" }, stepper(-1, MINUS_ICON, "Lower"), input, stepper(1, PLUS_ICON, "Raise")));
 }
 // The box under the palette: settings of whatever is selected. Hidden when there is nothing to show.
 function renderSettings() {
   const box = $("settings"), room = state.room, sel = state.sel;
   box.replaceChildren();
   if (sel && sel.kind === "tile" && !state.tool) {
-    const name = TILE_NAME[tileAt(room, sel.x, sel.y)];
     if (tileAt(room, sel.x, sel.y) === "f") {
       const g = grateAt(room, sel.x, sel.y);
       box.append(el("div", { class: "row" },
@@ -687,25 +721,22 @@ function renderSettings() {
         number("f-delay", "First lights after (ticks)", g.delay, 0, MAX_TICKS, v => g.delay = v)),
         el("p", { class: "muted", text: `One snake move is ${TICKS_PER_MOVE} ticks.` }));
     }
-    box.append(el("div", { class: "row" },
-      el("span", { text: `${name} at ${sel.x},${sel.y}` }),
-      el("button", { type: "button", class: "danger", text: `Delete ${name.toLowerCase()}`, onclick: deleteSelection })));
   }
   const g = selGuard();
   if (g && (!state.tool || state.tool === "P")) {
     const row = el("div", { class: "row" });
-    row.append(number("g-speed", `Walk speed (ticks per cell, a snake move is ${TICKS_PER_MOVE})`, g.speed, 1, MAX_TICKS, v => g.speed = v));
+    row.append(number("g-speed", "Walk speed (ticks per cell)", g.speed, 1, MAX_TICKS, v => g.speed = v));
     row.append(number("g-sight", "Sight range (cells)", g.sight, 1, MAX_SIGHT, v => g.sight = v));
     if (g.path.length > 1) row.append(pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
     else {
       row.append(pick("g-facing", "Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v));
       row.append(pick("g-spin", "Spin", g.spin, [[0, "Stands still"], [1, "Turns clockwise"], [-1, "Turns anticlockwise"]], v => g.spin = +v));
     }
-    const node = g.path[sel.node], nodeRow = el("div", { class: "row" });
-    if (node && g.path.length > 1) nodeRow.append(number("g-wait", `Wait at node ${sel.node + 1} (ticks)`, node[2], 0, MAX_TICKS, v => node[2] = v));
-    if (node && g.path.length > 1) nodeRow.append(el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode }));
-    nodeRow.append(el("button", { type: "button", class: "danger", text: "Delete guard", onclick: deleteSelection }));
-    box.append(el("div", {}, el("strong", { text: `Guard ${sel.i + 1} · ${g.path.length} node${g.path.length === 1 ? "" : "s"}` })), row, nodeRow);
+    box.append(row);
+    const node = g.path[sel.node];
+    if (node && g.path.length > 1) box.append(el("div", { class: "row" },
+      number("g-wait", `Wait at node ${sel.node + 1} (ticks)`, node[2], 0, MAX_TICKS, v => node[2] = v),
+      el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode })));
   }
 }
 function deleteSelection() {
@@ -1020,7 +1051,6 @@ function newRoom() {
   state.room = blankRoom(); state.loadedId = null; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
   syncFields(); render(); toast("");
 }
-$("new-room").addEventListener("click", newRoom);
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
 $("tools-toggle").addEventListener("click", () => {
   if (state.tool) { state.tool = null; state.toolsHidden = true; }
