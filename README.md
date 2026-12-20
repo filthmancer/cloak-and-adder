@@ -32,9 +32,11 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   (or into a tank) the guard blocks your way.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
-- Fire grates switch on and off on a fixed rhythm. You can cross one, but a lit grate under
-  your head or tail burns off the last tail segment, and again every snake move (2 steps) while you stay on it. Your tail is your health: lose the last
-  segment and the run is over. A grate glows faintly the turn before it lights.
+- Fire grates switch on and off on a fixed rhythm. Moving your head onto a grate burns off the last
+  tail segment if the grate is lit at the moment that move ends; a grate that glows faintly is
+  going to be lit when your next move ends. Nothing else burns: not leaving a grate, not your
+  tail crossing one, not a grate lighting while you rest on it. Your tail is your health: lose the last
+  segment and the run is over.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter. Leaving a room sends its living guards back to where they
   started, patrolling and unhurt.

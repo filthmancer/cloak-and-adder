@@ -152,7 +152,7 @@ public sealed class Guard
 /// loses sight of the head for long enough waits, then walks back to the closest point of its route. Guards walk
 /// over the tail. Moving the head into a guard from its side or back eats it and grows the snake;
 /// from the front (or into a tank) the way is blocked.
-/// The tail is also the snake's health: guards and lit fire grates take tail segments off, and losing
+/// The tail is also the snake's health: guards, and fire grates lit as the head finishes a move onto them, take tail segments off, and losing
 /// the last one ends the run.
 /// Only the room the snake is in is awake: guards and fire grates elsewhere hold still until it enters.
 /// Picking up a keycard opens the locked doors of its colour. Reaching the exit tile wins the level.
@@ -349,8 +349,8 @@ public sealed class Game
     private int _moveStep;
     private bool _crossed;
     private readonly List<Cell> _from = new();
-    /// <summary>Burning grates, with the steps left before each can burn again.</summary>
-    private readonly Dictionary<Cell, int> _grateCooldown = new();
+    /// <summary>Whether the snake finished a move into a new cell on this step.</summary>
+    private bool _landed;
 
     /// <summary>Whether the snake is partway through a move.</summary>
     public bool IsMoving => _moveDir != null;
@@ -403,6 +403,7 @@ public sealed class Game
         }
 
         bool moving = _moveDir != null;
+        _landed = false;
         // Guards only cross into a new cell on a beat, so they move on the same frame as the snake: the step
         // the snake crosses while it is moving, or a steady once-per-move step while it is still (real time).
         _beat = !moving && (Turn + 1) % Config.StepsPerMove == 0;
@@ -417,7 +418,11 @@ public sealed class Game
                 // A bite, or a guard in the way: the snake stays where it is.
                 if (!_crossed) _moveDir = null;
             }
-            if (_moveStep >= Config.StepsPerMove) _moveDir = null;
+            if (_moveStep >= Config.StepsPerMove)
+            {
+                _landed = _crossed;
+                _moveDir = null;
+            }
         }
         bool world = !Config.TurnBased || moving;
         UpdateGates();
@@ -946,25 +951,18 @@ public sealed class Game
     public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + Config.StepsPerMove);
 
     /// <summary>
-    /// A lit grate with any part of the snake on it burns off tail segments, then again every
-    /// <see cref="GameConfig.StepsPerMove"/> steps while it stays lit and occupied.
+    /// A grate burns once per move, and only the head: on the step a move ends with the head on a grate,
+    /// it burns if it is lit on that step, the same moment <see cref="IsLitNext"/> warned about when
+    /// the move began. Lighting under a resting snake, or under the tail, does nothing.
     /// Losing the whole tail is game over.
     /// </summary>
     private void ApplyGrates()
     {
-        if (Status != GameStatus.Playing) return;
-        foreach (var cell in _grateCooldown.Keys.ToList())
-            if (--_grateCooldown[cell] <= 0) _grateCooldown.Remove(cell);
-        int burns = 0;
-        foreach (var g in Level.Grates)
-        {
-            if (!IsLit(g) || !_snake.Contains(g.At) || _grateCooldown.ContainsKey(g.At)) continue;
-            burns++;
-            _grateCooldown[g.At] = Config.StepsPerMove;
-        }
-        if (burns == 0) return;
-        LoseTail(burns * Config.GrateDamage);
-        TimesBurned += burns;
+        if (Status != GameStatus.Playing || !_landed) return;
+        var grate = Level.Grates.FirstOrDefault(g => g.At == Head);
+        if (grate == null || !IsLit(grate)) return;
+        LoseTail(Config.GrateDamage);
+        TimesBurned++;
         if (Length <= 1) Status = GameStatus.Burned;
     }
 
