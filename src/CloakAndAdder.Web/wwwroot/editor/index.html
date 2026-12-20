@@ -29,20 +29,26 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--void); color: var(--text); font: 15px/1.45 var(--body); }
-body { padding: 16px; }
+body { padding: 8px; }
 h1, h2 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: balance; }
 h1 { font-size: 20px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 p { margin: 0; }
 .muted { color: var(--muted); font-size: 13px; }
 body.embedded .ship-note { display: none; }
-body.embedded header { margin-bottom: 8px; align-items: center; flex-wrap: nowrap; }
-body.embedded #store-status:empty { display: none; }
-header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+
+/* Both views share one header shape: a single 34px row. */
+header { margin-bottom: 8px; }
+header h1 { font-size: 16px; white-space: nowrap; }
+#pool-count { white-space: nowrap; }
+#back-to-game { height: 34px; padding: 0 12px; flex: none; }
+#store-status:empty { display: none; }
 main { max-width: 600px; }
 [hidden] { display: none !important; }
 .push-right { margin-left: auto; }
-#room-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); }
+#room-title { flex: 0 1 auto; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 600; }
+.title-btn { background: none; border-color: transparent; padding: 0 6px; }
+.title-btn[aria-expanded="true"] { border-color: var(--line); background: #232a31; color: var(--text); font-weight: 600; }
 .pool-item { cursor: pointer; }
 .pool-item:hover { border-color: var(--muted); }
 button.sq.danger.confirm { background: var(--guard); border-color: var(--guard); color: #fff; }
@@ -59,10 +65,8 @@ body.room-mode main { max-width: none; height: 100%; }
 #room-view[hidden] { display: none !important; }
 .row.room-head { flex-wrap: nowrap; gap: 6px; }
 .stage { position: relative; flex: 1 1 auto; min-height: 0; }
-.chip { flex: none; padding: 4px 8px; font-size: 13px; border-radius: 99px; white-space: nowrap; }
-.chip.ok { color: var(--snake); border-color: var(--snake); }
-.chip.warn { color: var(--keycard); border-color: var(--keycard); }
-.chip.err { color: #ff9ea1; border-color: var(--guard); }
+.verdict.ok { color: var(--snake); border-color: var(--snake); }
+.verdict.issue { color: var(--keycard); border-color: var(--keycard); }
 .float { position: absolute; z-index: 5; left: 0; right: 0; margin: 0 auto; max-width: 560px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .float-top { top: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
@@ -130,7 +134,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
 .pv { gap: 6px; }
 #tools { gap: 6px; }
-.sq { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; }
+.sq { width: 34px; height: 34px; flex: none; padding: 0; display: inline-grid; place-items: center; }
 .sq svg { width: 16px; height: 16px; }
 .box:empty { display: none; }
 .box { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px;  }
@@ -153,7 +157,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 .check.ok { border-color: var(--snake); }
 .pool-item { display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
 .pool-item.current { border-color: var(--text); }
-.pool-item svg { width: 33px; height: 51px; flex: none; background: var(--floor); border-radius: 3px; }
+.pool-item > svg { width: 33px; height: 51px; flex: none; background: var(--floor); border-radius: 3px; }
 .pool-item .meta { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .pool-item .name { font-weight: 600; }
 .badge { font: 11px var(--display); text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
@@ -165,20 +169,20 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 </style>
 </head>
 <body>
-<header id="list-head">
-  <h1 id="page-title">Cloak and Adder room editor</h1>
+<header class="row room-head" id="list-head">
+  <h1>Room pool</h1>
+  <span class="muted" id="pool-count"></span>
+  <button class="sq push-right" id="new-room-list" type="button" aria-label="New room">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
   <button id="back-to-game" type="button" hidden>Game</button>
-  <p class="muted" id="store-status">Connecting to the room pool…</p>
 </header>
 
 <p id="toast" role="status"></p>
 <main>
   <div class="col" id="list-view">
+    <p class="muted" id="store-status">Connecting to the room pool…</p>
     <section>
-      <div class="row">
-        <h2>Room pool</h2><span class="muted" id="pool-count"></span>
-        <button class="primary push-right" id="new-room-list" type="button">New room</button>
-      </div>
       <ul id="pool"></ul>
       <div class="row">
         <button id="copy-pool" type="button">Copy pool as rooms.json</button>
@@ -203,15 +207,12 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
       <button class="sq" id="prev-room" type="button" aria-label="Previous room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <strong id="room-title"></strong>
+      <button class="title-btn" id="room-title" type="button" aria-expanded="false" aria-controls="room-options"></button>
       <button class="sq" id="next-room" type="button" aria-label="Next room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="chip" id="check-chip" type="button" aria-controls="room-options"></button>
-      <button class="sq push-right" id="options-toggle" type="button" aria-label="Room options" aria-expanded="false" aria-controls="room-options">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button class="sq" id="new-room" type="button" aria-label="New room">
+      <button class="sq verdict" id="check-chip" type="button" aria-controls="room-options"></button>
+      <button class="sq push-right" id="new-room" type="button" aria-label="New room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
       <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
@@ -224,6 +225,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
     <div class="stage">
       <svg id="board" viewBox="0 0 11 17" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Room grid"></svg>
       <div class="float float-top" id="room-options" hidden>
+        <ul id="checks"></ul>
         <div class="row">
           <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
           <label class="grow">Type
@@ -234,7 +236,6 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
             </select>
           </label>
         </div>
-        <ul id="checks"></ul>
         <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
         <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
         <textarea id="room-json" readonly hidden></textarea>
@@ -555,7 +556,7 @@ function render() {
   $("room-view").hidden = state.view !== "room";
   document.body.classList.toggle("room-mode", state.view === "room");
   $("room-options").hidden = !state.options;
-  $("options-toggle").setAttribute("aria-expanded", String(state.options));
+  $("room-title").setAttribute("aria-expanded", String(state.options));
   $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
   $("tools-toggle").setAttribute("aria-expanded", String(!state.toolsHidden));
   $("tools-toggle").setAttribute("aria-label", state.toolsHidden ? "Show tools" : "Hide tools");
@@ -563,6 +564,7 @@ function render() {
 }
 function renderHead() {
   $("room-title").textContent = state.room.id + (state.dirty ? " *" : "");
+  $("room-title").setAttribute("aria-label", `Room ${state.room.id}${state.dirty ? ", unsaved" : ""}. Room options`);
   const others = pool.filter(r => r.id !== state.loadedId).length;
   $("prev-room").disabled = $("next-room").disabled = others === 0;
 }
@@ -758,9 +760,12 @@ function renderChecks() {
   if (!errs.length && !warns.length) list.append(el("li", { class: "check ok", text: "Room is valid." + (state.dirty ? " Unsaved changes." : "") }));
   $("save").disabled = errs.length > 0;
   // The header chip: the verdict at a glance. It opens the room options, which list every problem.
-  const chip = $("check-chip"), n = errs.length || warns.length;
-  chip.className = "chip " + (errs.length ? "err" : warns.length ? "warn" : "ok");
-  chip.textContent = errs.length ? `${n} problem${n === 1 ? "" : "s"}` : warns.length ? `${n} warning${n === 1 ? "" : "s"}` : "Valid";
+  // A green tick when the room is clean, a yellow exclamation mark when it has anything to look at.
+  const chip = $("check-chip"), issues = errs.length + warns.length;
+  chip.className = "sq verdict " + (issues ? "issue" : "ok");
+  chip.innerHTML = issues ? ISSUE_ICON : OK_ICON;   // fixed markup, never user data
+  const label = issues ? `${errs.length} problem${errs.length === 1 ? "" : "s"}, ${warns.length} warning${warns.length === 1 ? "" : "s"}. Show them.` : "Room is valid";
+  chip.setAttribute("aria-label", label);
   chip.title = errs.concat(warns).join("\n") || "Room is valid.";
 }
 function thumb(room) {
@@ -782,7 +787,7 @@ let confirmDelete = null;
 function renderPool() {
   const list = $("pool");
   list.replaceChildren();
-  $("pool-count").textContent = poolLoaded ? `${pool.length} room${pool.length === 1 ? "" : "s"} · ${pool.filter(r => r.type === "start").length} start · ${pool.filter(r => r.type === "exit").length} exit` : "";
+  $("pool-count").textContent = poolLoaded ? `${pool.length} room${pool.length === 1 ? "" : "s"}` : "";
   if (!poolLoaded) list.append(el("li", { class: "muted", text: "Loading the pool…" }));
   else if (!pool.length) list.append(el("li", { class: "muted", text: "The pool is empty. Save a room, or add rooms from JSON below." }));
   for (const r of pool) {
@@ -805,6 +810,8 @@ function renderPool() {
     list.append(item);
   }
 }
+const OK_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ISSUE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="8" cy="13" r="1.4" fill="currentColor"/></svg>';
 const TRASH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 9h6.6l.7-9M6.6 7v4.2M9.4 7v4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let toastTimer = 0;
 function toast(msg, isErr) {
@@ -987,8 +994,8 @@ function newRoom() {
   syncFields(); render(); toast("");
 }
 $("new-room").addEventListener("click", newRoom);
-$("options-toggle").addEventListener("click", () => { state.options = !state.options; render(); });
-$("check-chip").addEventListener("click", () => { state.options = true; render(); });
+$("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
+$("check-chip").addEventListener("click", () => { state.options = !state.options; render(); });
 $("tools-toggle").addEventListener("click", () => { state.toolsHidden = !state.toolsHidden; render(); });
 $("new-room-list").addEventListener("click", newRoom);
 $("close-room").addEventListener("click", () => {
@@ -1113,7 +1120,6 @@ function useDbStore(db) {
 async function connect() {
   if (EMBEDDED) {
     document.body.classList.add("embedded");
-    $("page-title").textContent = "Room editor";
     $("back-to-game").hidden = false;
     $("back-to-game").addEventListener("click", () => parent.postMessage("cloak-and-adder:close-editor", location.origin));
     return useGameStore();
