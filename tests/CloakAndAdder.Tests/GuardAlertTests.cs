@@ -155,6 +155,8 @@ public class GuardAlertTests
         Assert.Equal(2, game.Bites);
         // The first bite gets hit back (one segment lost); the kill is still being digested, so no growth yet.
         Assert.Equal(4, game.Length);
+        for (int t = 0; t < 8; t++) game.Tick(null);   // let the killing move finish
+        Assert.Equal(new Cell(5, 5), game.Head);          // the kill moved the head into the guard's cell
         Assert.Contains(game.Head, game.Digests);
         Assert.Contains(new Cell(5, 5), game.Splatters);
         Assert.Equal(GameStatus.Playing, game.Status);

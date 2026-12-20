@@ -189,10 +189,12 @@ public sealed class Game
     private readonly List<Cell> _digests = new();
     private bool _beat;
     /// <summary>
-    /// Tail segments, counted from the end, full of a digested guard. When every tail segment is full they
-    /// all empty and the tail grows by one, so a longer tail needs more kills to grow.
+    /// The food level: tail segments, counted from the end, full of a digested guard (drawn red). When every
+    /// tail segment is full they all empty and the tail grows by one, so a longer tail needs more kills to grow.
     /// </summary>
-    public int Filled { get; private set; }
+    public int Food { get; private set; }
+    /// <summary>The food to start the next level with: the food level plus any meals still on their way down.</summary>
+    public int CarriedFood => _growPops > 0 ? 0 : Food + _digests.Count;
     private readonly List<TailEffect> _effects = new();
     private int _effectIds, _growPops;
     /// <summary>Cells where a guard was eaten, marked for the rest of the level.</summary>
@@ -206,11 +208,18 @@ public sealed class Game
 
     /// <param name="length">The snake's full length, head included, if not <see cref="GameConfig.SnakeLength"/>:
     /// a snake starting a new level keeps the length it had at the end of the last one.</param>
-    public Game(Level level, GameConfig? config = null, int? length = null)
+    public Game(Level level, GameConfig? config = null, int? length = null, int food = 0)
     {
         Level = level;
         Config = config ?? new GameConfig();
         Length = Math.Max(1, length ?? Config.SnakeLength);
+        // Food carried from the last level; enough to fill the whole tail grows it straight away.
+        Food = Math.Max(0, food);
+        if (Length > 1 && Food >= Length - 1)
+        {
+            Length++;
+            Food = 0;
+        }
         _snake.Add(level.Spawn);
         ActiveRoom = Level.RoomOriginOf(level.Spawn);
         Guards = level.Guards.Select(g => new Guard(g, Config)).ToList();
@@ -411,17 +420,17 @@ public sealed class Game
         {
             Bites++;
             LastBiteTick = TickCount;
-            // A kill is eaten where the head is: it never enters the guard's cell.
-            if (++bitten.Hits >= Math.Max(1, Config.GuardHitPoints)) Eat(bitten, Head);
-            else
+            if (++bitten.Hits < Math.Max(1, Config.GuardHitPoints))
             {
-                // A guard that survives the bite strikes back on the same step.
+                // A guard that survives the bite strikes back on the same step, and the head stays put.
                 StopWalk(bitten);
                 HitSnake(bitten);
+                return false;
             }
-            return false;
+            // The killing bite: the guard is eaten and the head moves into its cell, as when eaten from behind.
+            Eat(bitten, target);
         }
-        if (bitten != null)
+        else if (bitten != null)
         {
             if (!CanEat(bitten, dir)) return false;
             Eat(bitten, target);
@@ -435,7 +444,7 @@ public sealed class Game
             // The segment a digested guard became joins the end of the tail, on the meal's cell.
             _growPops--;
             AddEffect(_snake[^1], grow: true);
-            Filled = 0;
+            Food = 0;
         }
         Digest();
         Heading = dir;
@@ -649,7 +658,7 @@ public sealed class Game
             AddEffect(_snake[^1], grow: false);
             _snake.RemoveAt(_snake.Count - 1);
             // Full segments are at the end of the tail, so they go first.
-            if (Filled > 0) Filled--;
+            if (Food > 0) Food--;
         }
     }
 
@@ -673,15 +682,15 @@ public sealed class Game
     /// </summary>
     private void Digest()
     {
-        bool full = Filled >= _snake.Count - 1;
+        bool full = _growPops > 0 || Food >= Length - 1;
         for (int i = _digests.Count - 1; i >= 0 && !full; i--)
         {
             int at = _snake.IndexOf(_digests[i]);
-            if (at >= 0 && at < _snake.Count - 1 - Filled) continue;
+            if (at >= 0 && at < _snake.Count - 1 - Food) continue;
             _digests.RemoveAt(i);
             if (at < 0) continue;
-            Filled++;
-            full = Filled >= _snake.Count - 1;
+            Food++;
+            full = Food >= Length - 1;
             if (full)
             {
                 Length++;

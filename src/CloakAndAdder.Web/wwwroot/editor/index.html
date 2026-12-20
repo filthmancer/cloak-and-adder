@@ -64,7 +64,15 @@ body.room-mode #toast { top: 50px; }
 
 /* Room view: one screen. The header row on top, the grid filling the rest, panels floating over it. */
 body.room-mode { padding: 8px; height: 100dvh; overflow: hidden; }
-body.room-mode #list-head { display: none; }
+body.room-mode #pool-panel { display: none; }
+#pool-panel { max-width: 600px; }
+#pool-panel #list-head h1 { min-width: 0; }
+#pool-sync { height: 34px; padding: 0 10px; flex: none; }
+/* In a room, the pool opens from the header's dropdown as a panel floating over the editor. */
+body.room-mode.pool-open #pool-panel { display: block; position: fixed; z-index: 20; top: 50px; left: 8px; right: 8px; margin: 0 auto;
+  max-height: calc(100dvh - 60px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+body.room-mode.pool-open #close-room svg { transform: rotate(180deg); }
 body.room-mode main { max-width: none; height: 100%; }
 #room-view { height: 100%; display: flex; flex-direction: column; gap: 8px; }
 #room-view[hidden] { display: none !important; }
@@ -240,9 +248,17 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 </style>
 </head>
 <body>
+<div id="pool-panel">
 <header class="row room-head" id="list-head">
-  <h1>Room pool</h1>
+  <button class="sq" id="pool-prev" type="button" aria-label="Show the other pool">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <h1 id="pool-title">Local pool</h1>
+  <button class="sq" id="pool-next" type="button" aria-label="Show the other pool">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
   <span class="muted" id="pool-count"></span>
+  <button id="pool-sync" type="button" hidden title="Load the remote pool again, dropping changes made to it here">Sync</button>
   <button class="sq push-right" id="new-room-list" type="button" aria-label="New room">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   </button>
@@ -251,9 +267,6 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   </button>
   <button id="back-to-game" type="button" hidden>Game</button>
 </header>
-
-<p id="toast" role="status"></p>
-<main>
   <div class="col" id="list-view">
     <p class="muted" id="store-status">Connecting to the room pool…</p>
     <section>
@@ -276,10 +289,14 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
     </section>
   </div>
 
+</div>
+
+<p id="toast" role="status"></p>
+<main>
   <div id="room-view" hidden>
     <div class="row room-head">
-      <button class="sq" id="close-room" type="button" aria-label="Close room and show the pool">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <button class="sq" id="close-room" type="button" aria-label="Show the room pool" aria-expanded="false" aria-controls="pool-panel">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <button class="sq" id="prev-room" type="button" aria-label="Previous room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -729,7 +746,9 @@ function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
   return t[0] === x && t[1] === y ? [x, y < H - 1 ? y + 1 : y - 1] : t;
 }
-const state = { settingsOpen: false, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
+// source: which pool the panel shows, "local" (saved on this device) or "remote" (the repo's rooms.json, kept
+// in memory only). roomSource: which one the open room came from, and is saved back to.
+const state = { source: "local", roomSource: "local", poolOpen: false, settingsOpen: false, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door" };
 
@@ -756,7 +775,11 @@ const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guar
 // ---------- Rendering ----------
 function render() {
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
-  $("list-view").hidden = state.view !== "list";
+  $("list-view").hidden = state.view !== "list" && !state.poolOpen;
+  document.body.classList.toggle("pool-open", state.view === "room" && state.poolOpen);
+  $("close-room").setAttribute("aria-expanded", String(state.poolOpen));
+  $("pool-title").textContent = state.source === "remote" ? "Remote pool" : "Local pool";
+  $("pool-sync").hidden = state.source !== "remote";
   $("room-view").hidden = state.view !== "room";
   document.body.classList.toggle("room-mode", state.view === "room");
   $("room-options").hidden = !state.options;
@@ -1206,12 +1229,13 @@ function renderPool() {
       e.stopPropagation();
       if (confirmDelete !== r.id) { confirmDelete = r.id; return renderPool(); }
       confirmDelete = null;
-      store.remove(r.id).then(() => toast(`Deleted "${r.id}".`), fail);
+      activeStore().remove(r.id).then(() => toast(`Deleted "${r.id}".`), fail);
     });
-    const open = () => { confirmDelete = null; loadRoom(r); };
+    const open = () => { confirmDelete = null; if (state.view === "room" && state.loadedId !== r.id && !leaving("open-" + r.id)) return; loadRoom(r); };
     const item = el("li", { class: "pool-item", role: "button", tabindex: "0", "aria-label": `Edit ${r.id}`, onclick: open,
       onkeydown: e => { if (e.target === item && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } } }, null, meta, del);
     item.prepend(thumb(r));
+    if (state.view === "room" && state.roomSource === state.source && r.id === state.loadedId) item.classList.add("current");
     list.append(item);
   }
 }
@@ -1229,6 +1253,7 @@ const fail = e => toast("That did not save: " + (e && e.message || e), true);
 // ---------- Editing ----------
 function loadRoom(r) {
   state.room = normalizeRoom(exportRoom(r));
+  state.poolOpen = false; state.roomSource = state.source;
   state.loadedId = r.id; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
   syncFields(); render();
   toast("");
@@ -1415,7 +1440,7 @@ $("room-id").addEventListener("change", e => { e.target.value = state.room.id; }
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
-  if (e.key === "Escape") { if (state.options) state.options = false; else if (state.settingsOpen) state.settingsOpen = false; else { state.tool = null; state.sel = null; } render(); }
+  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (state.options) state.options = false; else if (state.settingsOpen) state.settingsOpen = false; else { state.tool = null; state.sel = null; } render(); }
 });
 // Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
 let leaveArmed = "";
@@ -1428,6 +1453,7 @@ function leaving(key) {
 function newRoom() {
   if (state.view === "room" && !leaving("new")) return;
   state.room = blankRoom(); state.loadedId = null; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
+  state.poolOpen = false; state.roomSource = state.source;
   syncFields(); render(); toast("");
 }
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
@@ -1437,11 +1463,18 @@ $("tools-toggle").addEventListener("click", () => {
   render();
 });
 $("new-room-list").addEventListener("click", newRoom);
-$("close-room").addEventListener("click", () => {
-  if (!leaving("close")) return;
-  state.view = "list"; state.sel = null; state.tool = null; state.dirty = false;
-  render(); toast("");
-});
+$("close-room").addEventListener("click", () => { state.poolOpen = !state.poolOpen; confirmDelete = null; render(); });
+// The arrows swap between the two pools; the remote one is fetched the first time it is shown.
+function swapPool() {
+  state.source = state.source === "remote" ? "local" : "remote";
+  pool = state.source === "remote" ? remotePool : localPool;
+  confirmDelete = null;
+  if (state.source === "remote" && !remoteLoaded) syncRemote();
+  render();
+}
+$("pool-prev").addEventListener("click", swapPool);
+$("pool-next").addEventListener("click", swapPool);
+$("pool-sync").addEventListener("click", () => syncRemote(true));
 function stepRoom(by) {
   if (!pool.length || !leaving("step" + by)) return;
   // From a room that is not in the pool yet, the arrows go to the first or last room.
@@ -1454,11 +1487,13 @@ $("next-room").addEventListener("click", () => stepRoom(1));
 $("save").addEventListener("click", async () => {
   const room = normalizeRoom(exportRoom(state.room));
   if (validate(state.room, pool).errs.length) return;
+  const target = state.roomSource === "remote" ? remoteStore : store;
   const renamedFrom = state.loadedId && state.loadedId !== room.id ? state.loadedId : null;
   try {
-    await store.save(room);
+    await target.save(room);
     // Changing the id of a pool room renames it, so the old entry goes.
-    if (renamedFrom) await store.remove(renamedFrom);
+    if (renamedFrom) await target.remove(renamedFrom);
+    if (state.roomSource === "remote") toast("Saved to the remote pool here only: it resets when the page reloads.");
     state.loadedId = room.id; state.dirty = false; leaveArmed = ""; render();
   } catch (e) { fail(e); }
 });
@@ -1479,7 +1514,7 @@ $("import").addEventListener("click", async () => {
     rooms = (Array.isArray(data) ? data : Array.isArray(data.rooms) ? data.rooms : [data]).map(normalizeRoom);
   } catch (e) { return toast("Could not read that JSON: " + e.message, true); }
   try {
-    for (const r of rooms) await store.save(r);
+    for (const r of rooms) await activeStore().save(r);
     $("import-json").value = "";
     toast(`Added ${rooms.length} room${rooms.length === 1 ? "" : "s"} to the pool.`);
   } catch (e) { fail(e); }
@@ -1497,9 +1532,40 @@ let store = {
   remove: () => Promise.reject(new Error("the pool is still loading. Try again in a moment.")),
 };
 function setPool(rooms) {
-  pool = rooms.sort((a, b) => a.id.localeCompare(b.id));
+  localPool = rooms.sort((a, b) => a.id.localeCompare(b.id));
+  if (state.source === "local") pool = localPool;
   poolLoaded = true;
   renderPool(); renderChecks();
+}
+// The remote pool: the repo's rooms.json. Edits to it stay in this page and go when it reloads.
+const REMOTE_URLS = ["https://raw.githubusercontent.com/filthmancer/cloak-and-adder/main/src/CloakAndAdder.Web/wwwroot/rooms.json", "../rooms.json"];
+let localPool = [], remotePool = [], remoteLoaded = false;
+function setRemote(rooms) {
+  remotePool = rooms.sort((a, b) => a.id.localeCompare(b.id));
+  if (state.source === "remote") pool = remotePool;
+  renderPool(); renderChecks();
+}
+const remoteStore = {
+  save: async room => setRemote(remotePool.filter(r => r.id !== room.id).concat([room])),
+  remove: async id => setRemote(remotePool.filter(r => r.id !== id)),
+};
+const activeStore = () => state.source === "remote" ? remoteStore : store;
+async function syncRemote(announce) {
+  $("pool-sync").disabled = true;
+  let ok = false;
+  for (const url of REMOTE_URLS) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) continue;
+      const data = await res.json();
+      setRemote((Array.isArray(data) ? data : data.rooms || []).map(normalizeRoom));
+      remoteLoaded = ok = true;
+      if (announce) toast(`Loaded ${remotePool.length} rooms from the remote pool.`);
+      break;
+    } catch { }
+  }
+  if (!ok) toast("The remote pool could not be loaded.", true);
+  $("pool-sync").disabled = false;
 }
 function useLocalStore() {
   const read = () => { try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]").map(normalizeRoom); } catch { return []; } };
@@ -1535,6 +1601,8 @@ function useGameStore() {
   };
   $("store-status").textContent = "";
   setPool(read());
+  // Opened from the game: straight into the first room of the pool.
+  if (state.view === "list" && pool.length) loadRoom(pool[0]);
 }
 function useDbStore(db) {
   const rooms = db.collection("rooms");

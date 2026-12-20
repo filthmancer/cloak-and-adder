@@ -13,14 +13,15 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   where it is for 8 steps, walks back to the closest point of its patrol route and carries on from there. A
   guard only chases inside its own room. An alerted guard can be bitten from any side, even head-on:
   your head bumps it and stays put, and the guard strikes back on the same step (it costs you a
-  tail segment), and the second bump (`GameConfig.GuardHitPoints`) kills it and
-  is eaten the same way, so you are never stuck facing one. Tanks still cannot be bitten.
+  tail segment), and the second bump (`GameConfig.GuardHitPoints`) kills it: your head
+  moves into its cell and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.
 - Guards walk straight over your tail.
 - Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
   shows as a red tint that stays on that cell while your tail slides over it, until it reaches the
-  end of your tail (or the full segments there) and fills that segment. Once every tail segment is
-  full, they all empty and you grow one segment: a 3-segment tail takes 3 kills to grow, a 6-segment
-  tail 6. Segments lost from the end take their fill with them. Head-on
+  end of your tail (or the full segments there) and fills that segment: your food level. Once every
+  tail segment is full, they all empty and you grow one segment: a 3-segment tail takes 3 kills to
+  grow, a 6-segment tail 6. Segments lost from the end take their food with them. Your food level,
+  meals still on their way down included, carries over to the next level with your tail. Head-on
   (or into a tank) the guard blocks your way.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.

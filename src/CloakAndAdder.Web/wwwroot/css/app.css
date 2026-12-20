@@ -47,6 +47,7 @@ html, body {
 .exit { fill: var(--exit); }
 .exit-mark { fill: none; stroke: #fff; stroke-width: .08; }
 .vision { fill: var(--vision); }
+.head-seen { pointer-events: none; }
 .route { fill: none; stroke: var(--guard); stroke-width: .05; stroke-dasharray: .12 .2; opacity: .45; }
 .keycard { stroke: #0d1014; stroke-width: .04; }
 .grate { fill: #14181d; stroke: #4a3a30; stroke-width: .05; }

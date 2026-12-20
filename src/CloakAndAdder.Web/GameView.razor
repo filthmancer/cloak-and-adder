@@ -80,7 +80,7 @@
                 {
                     <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
-                        <rect x=".14" y=".14" width=".72" height=".72" rx=".2" class="@(i >= game.Snake.Count - game.Filled || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
+                        <rect x=".14" y=".14" width=".72" height=".72" rx=".2" class="@(i >= game.Snake.Count - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
                     </g>
                 }
 
@@ -111,6 +111,11 @@
                         </g>
                     </g>
                 </g>
+                @* The head would hide its own cell's red: tint it when a guard can see it. *@
+                @if (game.Vision.Contains(game.Head))
+                {
+                    <rect x="@game.Head.X" y="@game.Head.Y" width="1" height="1" class="vision head-seen" />
+                }
                 @* Tail segments popping off, and new ones spawning in. Each plays once, then stays invisible. *@
                 @foreach (var effect in game.Effects)
                 {
@@ -355,6 +360,8 @@
     private bool _helpOpen;
     /// <summary>The snake's full length at the start of this level: what the last level ended with. Null for the default.</summary>
     private int? _startLength;
+    /// <summary>The food level carried into the next level with the tail.</summary>
+    private int _startFood;
     /// <summary>
     /// How the snake and guards are drawn moving. Quick: in the cell the rules have them in, darting into
     /// each new cell over <see cref="_quickMs"/>. Smooth: partway along the move they are making, tick by
@@ -520,7 +527,7 @@
         int rooms = Math.Min(2 + _levelNumber, 8);
         int locks = Math.Min(1 + _levelNumber / 2, Level.KeyColors);
         _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, locks);
-        _game = new Game(_level, _config, _startLength);
+        _game = new Game(_level, _config, _startLength, _startFood);
         CancelHold();
     }
 
@@ -581,7 +588,7 @@
     private void Restart()
     {
         CancelHold();
-        if (_level is not null) _game = new Game(_level, _config, _startLength);
+        if (_level is not null) _game = new Game(_level, _config, _startLength, _startFood);
     }
 
     private void Continue()
@@ -591,6 +598,7 @@
         {
             // The tail carries over to the next level.
             _startLength = _game.Length;
+            _startFood = _game.CarriedFood;
             _levelNumber++;
             Regenerate();
         }
@@ -882,6 +890,7 @@
         catch { /* nothing usable was saved: keep the pool the game had */ }
         _levelNumber = 1;
         _startLength = null;
+        _startFood = 0;
         Regenerate();
         await _root.FocusAsync();
     }
@@ -913,6 +922,7 @@
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolStorageKey, _poolDraft); } catch { }
         _levelNumber = 1;
         _startLength = null;
+        _startFood = 0;
         Regenerate();
         await CloseRooms();
     }
@@ -924,6 +934,7 @@
         try { await JS.InvokeVoidAsync("localStorage.removeItem", PoolStorageKey); } catch { }
         _levelNumber = 1;
         _startLength = null;
+        _startFood = 0;
         Regenerate();
         await CloseRooms();
     }
