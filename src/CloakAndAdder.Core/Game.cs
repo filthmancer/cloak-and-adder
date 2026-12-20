@@ -188,8 +188,11 @@ public sealed class Game
     private readonly HashSet<Cell> _splatters = new();
     private readonly List<Cell> _digests = new();
     private bool _beat;
-    /// <summary>Meals that have reached the end of the tail: the snake has grown for them, and the new segment comes next move.</summary>
-    private readonly HashSet<Cell> _ripe = new();
+    /// <summary>
+    /// Tail segments, counted from the end, full of a digested guard. When every tail segment is full they
+    /// all empty and the tail grows by one, so a longer tail needs more kills to grow.
+    /// </summary>
+    public int Filled { get; private set; }
     private readonly List<TailEffect> _effects = new();
     private int _effectIds, _growPops;
     /// <summary>Cells where a guard was eaten, marked for the rest of the level.</summary>
@@ -388,8 +391,7 @@ public sealed class Game
             // The segment a digested guard became joins the end of the tail, on the meal's cell.
             _growPops--;
             AddEffect(_snake[^1], grow: true);
-            _digests.Remove(_snake[^1]);
-            _ripe.Remove(_snake[^1]);
+            Filled = 0;
         }
         Digest();
         Heading = dir;
@@ -602,13 +604,15 @@ public sealed class Game
         {
             AddEffect(_snake[^1], grow: false);
             _snake.RemoveAt(_snake.Count - 1);
+            // Full segments are at the end of the tail, so they go first.
+            if (Filled > 0) Filled--;
         }
     }
 
     /// <summary>
     /// A guard is eaten: gone, with a splatter left on its cell. Its body is digested from
     /// <paramref name="at"/>, the cell the head is on, and becomes a new tail segment once the end of the
-    /// tail reaches that cell.
+    /// tail reaches the full segments, filling one more.
     /// </summary>
     private void Eat(Guard g, Cell at)
     {
@@ -619,22 +623,22 @@ public sealed class Game
     }
 
     /// <summary>
-    /// A meal stays on the cell it was eaten on while the snake slides over it. Once the last segment is on
-    /// that cell (still tinted for that step) the snake grows by one, so the next move leaves a new segment
-    /// there and the meal is done. A meal on a segment that was burnt or knocked off is lost.
+    /// A meal stays on the cell it was eaten on while the snake slides over it, until the segment on it is
+    /// the last empty one: then that segment fills. Once every tail segment is full the snake grows by one,
+    /// so the next move adds a segment and empties the rest. A meal on a segment knocked off is lost.
     /// </summary>
     private void Digest()
     {
-        for (int i = _digests.Count - 1; i >= 0; i--)
+        bool full = Filled >= _snake.Count - 1;
+        for (int i = _digests.Count - 1; i >= 0 && !full; i--)
         {
-            var cell = _digests[i];
-            int at = _snake.IndexOf(cell);
-            if (at < 0)
-            {
-                _digests.RemoveAt(i);
-                _ripe.Remove(cell);
-            }
-            else if (at == _snake.Count - 1 && _ripe.Add(cell))
+            int at = _snake.IndexOf(_digests[i]);
+            if (at >= 0 && at < _snake.Count - 1 - Filled) continue;
+            _digests.RemoveAt(i);
+            if (at < 0) continue;
+            Filled++;
+            full = Filled >= _snake.Count - 1;
+            if (full)
             {
                 Length++;
                 _growPops++;

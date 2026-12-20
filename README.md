@@ -17,8 +17,10 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   is eaten the same way, so you are never stuck facing one. Tanks still cannot be bitten.
 - Guards walk straight over your tail.
 - Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
-  shows as a red tint that stays on that cell while your tail slides over it; when the end of your
-  tail gets there, you grow a tail segment. Head-on
+  shows as a red tint that stays on that cell while your tail slides over it, until it reaches the
+  end of your tail (or the full segments there) and fills that segment. Once every tail segment is
+  full, they all empty and you grow one segment: a 3-segment tail takes 3 kills to grow, a 6-segment
+  tail 6. Segments lost from the end take their fill with them. Head-on
   (or into a tank) the guard blocks your way.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
