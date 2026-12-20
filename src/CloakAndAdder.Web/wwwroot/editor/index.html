@@ -426,8 +426,9 @@ const W = 11, H = 17;
 const GUARD_SIGHT = 4;
 // How far old rooms' guards looked when they did not say, and the most they could. Mirrors GuardDef.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
-// Times are in steps, the game's one unit of time. One snake move is STEPS_PER_MOVE steps.
-const STEPS_PER_MOVE = 2, OLD_SPIN_EVERY = 4, MAX_STEPS = 200, FORMAT = 6;
+// Times are in steps, the game's one unit of time: one snake move (or one world step, when the game's
+// environment speed factor slows everything but the snake).
+const OLD_SPIN_EVERY = 2, MAX_STEPS = 200, FORMAT = 7;
 const edgeLen = side => side === "N" || side === "S" ? W : H;
 const mid = side => Math.floor(edgeLen(side) / 2);
 const SIDES = "NESW";
@@ -447,10 +448,10 @@ const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i =
 const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 // Walking speeds are global: steps a guard, or a tank, takes to walk one cell. Mirror GameConfig.
-const GUARD_SPEED = 2, TANK_SPEED = 4;
+const GUARD_SPEED = 1, TANK_SPEED = 2;
 const speedOf = g => g.tank ? TANK_SPEED : GUARD_SPEED;
 // Steps a guard waits at a node that does not say, and the wait a new node starts with. Mirrors GuardDef.DefaultWait.
-const DEFAULT_WAIT = 4;
+const DEFAULT_WAIT = 2;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
@@ -494,7 +495,7 @@ function blankRoom() {
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
   return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, startOnly: false };
 }
-const DEFAULT_GRATE = { on: 1, off: 9, delay: 0 };
+const DEFAULT_GRATE = { on: 1, off: 4, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
@@ -515,12 +516,12 @@ const isLinkTarget = (room, x, y) => tileAt(room, x, y) === "d" && inside(x, y);
 // Mirrors GrateDef.IsActive in the game.
 const grateLit = (g, step) => step >= g.delay && (step - g.delay) % (g.on + g.off) < g.on;
 // Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
-// Before format 2, rooms were 11 rows tall and counted time in snake moves (two steps each); format 2
-// counted ticks two to a step, and formats 3 to 5 ticks four to a step. From format 6 times are in steps.
+// Before format 2, rooms were 11 rows tall and counted time in snake moves; format 2 counted ticks four to a
+// move, formats 3 to 5 ticks eight to a move, and format 6 steps of half a move. From format 7 a step is a move.
 const OLD_H = 11;
 function upgradeRoom(raw) {
   const out = JSON.parse(JSON.stringify(raw));
-  const v = out.v | 0, scale = v >= 6 ? 1 : v >= 3 ? .25 : v === 2 ? .5 : STEPS_PER_MOVE;
+  const v = out.v | 0, scale = v >= 7 ? 1 : .5 * (v === 6 ? 1 : v >= 3 ? .25 : v === 2 ? .5 : 2);
   const T = n => Math.round((n | 0) * scale);
   const shift = Array.isArray(out.tiles) && out.tiles.length === OLD_H ? (H - OLD_H) / 2 : 0;
   if (shift) {
@@ -530,12 +531,15 @@ function upgradeRoom(raw) {
   }
   for (const g of Array.isArray(out.grates) ? out.grates : []) {
     if (g && Array.isArray(g.at)) g.at = [g.at[0], (g.at[1] | 0) + shift];
-    for (const k of ["on", "off", "delay"]) if (g && g[k] != null) g[k] = T(g[k]);
+    // A grate keeps its cycle's length: off is what is left of the scaled cycle. Mirrors RoomDef.FromJson.
+    if (g && g.on != null && g.off != null) { const on = Math.max(1, T(g.on)); g.off = Math.max(1, Math.max(2, T((g.on | 0) + (g.off | 0))) - on); g.on = on; }
+    else for (const k of ["on", "off"]) if (g && g[k] != null) g[k] = T(g[k]);
+    if (g && g.delay != null) g.delay = T(g.delay);
   }
   for (const g of Array.isArray(out.guards) ? out.guards : []) {
-    if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 6 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift, p[5], (p[6] | 0) + shift]
-      : p.length > 4 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift]
-      : p.length > 2 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale] : [p[0], (p[1] | 0) + shift]);
+    if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 6 ? [p[0], (p[1] | 0) + shift, T(p[2]), p[3], (p[4] | 0) + shift, p[5], (p[6] | 0) + shift]
+      : p.length > 4 ? [p[0], (p[1] | 0) + shift, T(p[2]), p[3], (p[4] | 0) + shift]
+      : p.length > 2 ? [p[0], (p[1] | 0) + shift, T(p[2])] : [p[0], (p[1] | 0) + shift]);
     if (g && g.speed != null) g.speed = T(g.speed);
   }
   out.v = FORMAT;
@@ -718,7 +722,7 @@ function buildRoute(room, g) {
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
 // Mirrors the guards in Game.StepWorld: stand for the cell's wait, then take `speed` steps to walk a cell.
-// A guard turns to a cell's look one snake move after it walks onto it (or as it leaves, if sooner) and keeps
+// A guard turns to a cell's look one step after it walks onto it (or as it leaves, if sooner) and keeps
 // it through the wait and the walk on. When the next cell is the same cell it turns there at once, without a
 // step. It starts on its first node, facing its look.
 function guardAt(g, route, step) {
@@ -728,7 +732,7 @@ function guardAt(g, route, step) {
   let i = 0, clock = 0, look = looks[0], due = -1;
   for (let t = 0; t < step; t++) {
     clock++;
-    if (due >= 0 && t - due >= STEPS_PER_MOVE) { look = looks[i]; due = -1; }
+    if (due >= 0 && t - due >= 1) { look = looks[i]; due = -1; }
     if (!same(i) && clock >= waits[i] + speedOf(g)) { clock = 0; look = looks[i]; i = (i + 1) % n; due = t; }
     for (let k = 0; k < n && clock >= waits[i] && same(i); k++) { i = (i + 1) % n; look = looks[i]; clock = 0; due = -1; }
   }
@@ -1282,7 +1286,7 @@ function renderBoard() {
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .126, y: y + .126, width: .748, height: .748, rx: .238, class: "m-spawn" }));
     if (ch === "f") {
-      const gr = grateAt(room, x, y), lit = grateLit(gr, preview.step) ? " lit" : grateLit(gr, preview.step + STEPS_PER_MOVE) ? " warm" : "";
+      const gr = grateAt(room, x, y), lit = grateLit(gr, preview.step) ? " lit" : grateLit(gr, preview.step + 1) ? " warm" : "";
       svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
       svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
@@ -1349,7 +1353,7 @@ function renderBoard() {
   }
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
-  const moves = preview.step / STEPS_PER_MOVE;
+  const moves = preview.step;
   $("pv-step").setAttribute("aria-label", `Step the guards one snake move${moves ? ` (now at move ${moves})` : ""}`);
   $("pv-step").title = moves ? `Guard preview: move ${Math.floor(moves)}` : "Step the guards one snake move";
   renderPlay();
@@ -1714,9 +1718,9 @@ $("import").addEventListener("click", async () => {
 });
 
 // Preview: step the guards one turn at a time.
-// Play runs the preview a step at a time, at the game's 100 ms step, for up to 128 snake moves. Anything that
+// Play runs the preview a step (one snake move) at a time, at the game's 180 ms step, for up to 128 moves. Anything that
 // moves the preview elsewhere (stepping, stopping, an edit that restarts it) stops the playing.
-const PLAY_MOVES = 128, PLAY_STEP_MS = 100;
+const PLAY_MOVES = 128, PLAY_STEP_MS = 180;
 let playTimer = 0, playAt = -1;
 function stopPlaying() { clearInterval(playTimer); playTimer = 0; renderPlay(); }
 function renderPlay() {
@@ -1727,13 +1731,13 @@ function renderPlay() {
   $("pv-count").textContent = `Step ${preview.step + 1}`;
 }
 function startPlaying() {
-  if (preview.step >= PLAY_MOVES * STEPS_PER_MOVE) preview.step = 0;
+  if (preview.step >= PLAY_MOVES) preview.step = 0;
   playAt = preview.step;
   playTimer = setInterval(() => {
     if (preview.step !== playAt || state.view !== "room") return stopPlaying();
     playAt = ++preview.step;
     renderBoard();
-    if (preview.step >= PLAY_MOVES * STEPS_PER_MOVE) stopPlaying();
+    if (preview.step >= PLAY_MOVES) stopPlaying();
   }, PLAY_STEP_MS);
   renderPlay();
 }

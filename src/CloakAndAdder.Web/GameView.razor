@@ -84,9 +84,8 @@
                           transform="rotate(45 @(cell.X).5 @(cell.Y).5)" />
                 }
 
-                @{ var snakeTo = game.SnakeTo; }
                 @* The body under the guards, so a guard walking over the tail stays in sight. *@
-                @for (int i = snakeTo.Count - 1; i >= 1; i--)
+                @for (int i = game.Snake.Count - 1; i >= 1; i--)
                 {
                     <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
@@ -96,9 +95,9 @@
 
                 @foreach (var guard in game.Guards)
                 {
-                    <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed))">
-                        @* For one step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
-                        <g class="@(game.Turn - guard.HitTurn < _config.StepsPerMove ? "attack" : null)" style="@AttackDir(guard)">
+                    <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor)))">
+                        @* For the world step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
+                        <g class="@(game.Turn == guard.HitTurn ? "attack" : null)" style="@AttackDir(guard)">
                             <g transform="rotate(@guard.FacingAngle .5 .5)">
                                 <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Hits > 0 ? "guard hurt" : "guard") + (guard.IsTank ? " tank" : ""))" />
                                 <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
@@ -122,7 +121,7 @@
                 <g @key="0" class="mover" style="@(SegmentStyle(game, 0))">
                     <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
                         @* Bumping an alerted guard: the head lunges forward. Bites alternate two classes so back-to-back ones each play. *@
-                        <g class="@(game.StepCount - game.LastBiteStep < _config.StepsPerMove ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
+                        <g class="@(game.StepCount == game.LastBiteStep ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
                             <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="@(game.Digests.Contains(game.Head) ? "snake-head digest" : "snake-head")" />
                             <circle cx=".347" cy=".33" r=".068" class="snake-eye" />
                             <circle cx=".653" cy=".33" r=".068" class="snake-eye" />
@@ -137,7 +136,7 @@
                 @* Tail segments popping off, and new ones spawning in. Each plays once, then stays invisible. *@
                 @foreach (var effect in game.Effects)
                 {
-                    if (game.StepCount - effect.Step > 8) continue;
+                    if (game.StepCount - effect.Step > 4) continue;
                     <g @key="effect" transform="translate(@effect.At.X @effect.At.Y)">
                         @if (effect.Grow)
                         {
@@ -304,16 +303,20 @@
     private const double TurnThreshold = 28;
     /// <summary>How much longer than its sideways drift a drag must be to count as a direction. 1.5 allows about 34 degrees off-axis.</summary>
     private const double AxisRatio = 1.5;
-    /// <summary>Real time of one step, the game's one unit of time. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
+    /// <summary>Real time of one step, the game's one unit of time: one snake move. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
     private int _stepMs = DefaultStepMs;
-    private const int DefaultStepMs = 90, MinStepMs = 20, MaxStepMs = 2000, StepMsStride = 10;
-    private const string StepMsStorageKey = "cloak-and-adder.step-ms";
-    /// <summary>The tick length saved when a step was four ticks. Four of them keep the game at the same pace.</summary>
-    private const string OldTickStorageKey = "cloak-and-adder.tick-ms-fine";
+    private const int DefaultStepMs = 180, MinStepMs = 20, MaxStepMs = 4000, StepMsStride = 10;
+    private const string StepMsStorageKey = "cloak-and-adder.move-ms";
+    /// <summary>
+    /// The step length saved when a snake move took several steps (the old SnakeSpeed, 2 unless changed), and
+    /// before that the tick length, when a step was four ticks. Either is scaled to keep the game at the same pace.
+    /// </summary>
+    private const string OldStepStorageKey = "cloak-and-adder.step-ms", OldTickStorageKey = "cloak-and-adder.tick-ms-fine";
     private const string MotionStorageKey = "cloak-and-adder.motion-time";
     private const string MovementStorageKey = "cloak-and-adder.movement";
-    // Settings saved before they were counted in steps held ticks, so they are left behind under the old key.
-    private const string ConfigStorageKey = "cloak-and-adder.config-steps";
+    // Settings counted in steps of one snake move. The old key held them in steps of SnakeSpeed per move, and is
+    // converted the first time; the one before that held ticks, and is left behind.
+    private const string ConfigStorageKey = "cloak-and-adder.config-moves", OldConfigStorageKey = "cloak-and-adder.config-steps";
     private const string TargetsStorageKey = "cloak-and-adder.show-targets";
     /// <summary>Outline the cell each alerted (or returning) guard is walking to. Saved on the device.</summary>
     private bool _showTargets;
@@ -331,7 +334,6 @@
     private static readonly Setting[] Settings =
     {
         new(SnakeSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
-        new(SnakeSection, "Move, steps", c => c.SnakeSpeed, (c, v) => c.SnakeSpeed = v, 1, 16, 1),
         new(PatrolSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
         new(PatrolSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
         new(PatrolSection, "Sight, cells", c => c.GuardSight, (c, v) => c.GuardSight = v, 1, 10, 1),
@@ -342,6 +344,7 @@
         new(AlertSection, "Search, steps", c => c.SearchSteps, (c, v) => c.SearchSteps = v, 1, 40, 1),
         new(AlertSection, "Hits to kill", c => c.GuardHitPoints, (c, v) => c.GuardHitPoints = v, 1, 10, 1),
         new(AlertSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
+        new(OtherSection, "Environment speed factor", c => c.EnvironmentFactor, (c, v) => c.EnvironmentFactor = v, 1, 8, 1),
         new(OtherSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
         new(OtherSection, "Coin base", c => c.CoinBase, (c, v) => c.CoinBase = v, 0, 50, 1),
         new(OtherSection, "Level coin multiplier", c => c.LevelCoinMultiplier, (c, v) => c.LevelCoinMultiplier = v, 0, 20, 1),
@@ -418,7 +421,7 @@
     private string Glide(int moveSteps) => _motionTenths == 0 ? "; transition: none"
         : FormattableString.Invariant($"; transition-duration: {_motionTenths * _stepMs * Math.Max(1, moveSteps) / 10}ms; transition-timing-function: ease-out");
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there.</summary>
-    private string SegmentStyle(Game game, int i) => Translate(game.Snake[Math.Min(i, game.Snake.Count - 1)]) + Glide(game.Config.StepsPerMove);
+    private string SegmentStyle(Game game, int i) => Translate(game.Snake[i]) + Glide(1);
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
     private PeriodicTimer? _clock;
     private TimeSpan StepTime => TimeSpan.FromMilliseconds(_stepMs);
@@ -494,12 +497,28 @@
 
         await LoadSelectedPool();
 
+        // Steps a snake move took under the old settings, for converting what they saved.
+        int oldStepsPerMove = 2;
+        string? oldConfig = null;
+        try
+        {
+            oldConfig = await JS.InvokeAsync<string?>("localStorage.getItem", OldConfigStorageKey);
+            if (!string.IsNullOrWhiteSpace(oldConfig))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(oldConfig);
+                if (doc.RootElement.TryGetProperty("SnakeSpeed", out var sp) && sp.TryGetInt32(out int speed)) oldStepsPerMove = Math.Max(1, speed);
+            }
+        }
+        catch { oldConfig = null; }
+
         try
         {
             if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", StepMsStorageKey), out int ms))
                 _stepMs = Math.Clamp(ms, MinStepMs, MaxStepMs);
+            else if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", OldStepStorageKey), out int step))
+                _stepMs = Math.Clamp(step * oldStepsPerMove, MinStepMs, MaxStepMs);
             else if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", OldTickStorageKey), out int old))
-                _stepMs = Math.Clamp(old * 4, MinStepMs, MaxStepMs);
+                _stepMs = Math.Clamp(old * 4 * oldStepsPerMove, MinStepMs, MaxStepMs);
         }
         catch { /* storage unavailable: keep the default */ }
 
@@ -511,6 +530,20 @@
             var json = await JS.InvokeAsync<string?>("localStorage.getItem", ConfigStorageKey);
             if (!string.IsNullOrWhiteSpace(json) && System.Text.Json.JsonSerializer.Deserialize<GameConfig>(json) is { } saved)
                 foreach (var s in Settings) s.Set(_config, Math.Clamp(s.Get(saved), s.Min, s.Max));
+            else if (!string.IsNullOrWhiteSpace(oldConfig) && System.Text.Json.JsonSerializer.Deserialize<GameConfig>(oldConfig) is { } old)
+            {
+                // Times saved in steps of half a move (or whatever the snake's speed was) become snake moves, rounded up.
+                int Moves(int steps) => Math.Max(1, (steps + oldStepsPerMove - 1) / oldStepsPerMove);
+                old.GuardSpeed = Moves(old.GuardSpeed);
+                old.TankSpeed = Moves(old.TankSpeed);
+                old.SussSteps = Moves(old.SussSteps);
+                old.SussLoseSightSteps = Moves(old.SussLoseSightSteps);
+                old.HitWaitSteps = Moves(old.HitWaitSteps);
+                old.LoseSightSteps = Moves(old.LoseSightSteps);
+                old.SearchSteps = Moves(old.SearchSteps);
+                old.EnvironmentFactor = 1;
+                foreach (var s in Settings) s.Set(_config, Math.Clamp(s.Get(old), s.Min, s.Max));
+            }
         }
         catch { /* storage unavailable or stale data: keep the defaults */ }
 
@@ -697,9 +730,9 @@
     private bool StepOnce()
     {
         if (Paused || _game is not { Status: GameStatus.Playing } game) return false;
-        var dir = game.IsMoving ? null : PickStep(game);
+        var dir = PickStep(game);
         // Turn-based guards: nothing happens while the snake stands still.
-        if (_config.TurnBased && !game.IsMoving && dir is null) return false;
+        if (_config.TurnBased && dir is null) return false;
         game.Step(dir);
         _lastStepAt = Environment.TickCount64;
         return true;
@@ -712,7 +745,7 @@
     /// </summary>
     private void StepOnInput()
     {
-        if (_autoRun || _game is not { Status: GameStatus.Playing, IsMoving: false }) return;
+        if (_autoRun || _game is not { Status: GameStatus.Playing }) return;
         if (!StepOnce()) return;
         // Setting the period restarts the timer's count from now.
         if (_clock is not null) _clock.Period = StepTime;
@@ -763,7 +796,7 @@
     private void StartHold(Dir dir)
     {
         // The snake cannot reverse, so that input could never apply.
-        if (_game is { } g && (g.HasMoved || g.IsMoving) && dir == g.Heading.Opposite()) return;
+        if (_game is { } g && g.HasMoved && dir == g.Heading.Opposite()) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
         _heldDir = dir;
         StepOnInput();

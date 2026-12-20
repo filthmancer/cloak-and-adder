@@ -130,15 +130,14 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void TheStepIsTheUnitOfTimeAndAMoveIsNeverBelowOne()
+    public void TheStepIsOneSnakeMoveAndTheWorldKeepsPace()
     {
-        // The step is the one unit of time: a snake move is two of them, and never less than one.
+        // The step is the one unit of time, one snake move; guards walk a cell a step, tanks every other step,
+        // and the world steps with the snake unless the environment factor slows it.
         var c = new GameConfig();
-        Assert.Equal(2, c.StepsPerMove);
-        Assert.Equal(2, c.GuardSpeed);
-        Assert.Equal(4, c.TankSpeed);
-        c.SnakeSpeed = 0;
-        Assert.Equal(1, c.StepsPerMove);
+        Assert.Equal(1, c.GuardSpeed);
+        Assert.Equal(2, c.TankSpeed);
+        Assert.Equal(1, c.EnvironmentFactor);
     }
 
     [Fact]
@@ -183,7 +182,7 @@ public class GuardAlertTests
         Assert.Equal(GuardMode.Suss, guard.Mode);
 
         // Let the guard come after the snake, then slip east into the next room.
-        for (int t = 0; t < 24; t++) game.Step(null);
+        for (int t = 0; t < 12; t++) game.Step(null);
         Assert.NotEqual(new Cell(5, 3), guard.Position);
         for (int t = 0; t < 200 && game.Head.X < 11; t++) game.Step(Dir.E);
 
@@ -226,7 +225,7 @@ public class GuardAlertTests
         level.Gates[door] = false;
         if (hold) level.HoldGates.Add(door);
         var game = new Game(level, new GameConfig { TurnBased = false }, length: 5);
-        void Move(Dir d) { for (int t = 0; t < game.Config.StepsPerMove; t++) game.Step(d); }
+        void Move(Dir d) => game.Step(d);
 
         game.Step(null);
         Assert.True(game.IsPressed(a));
@@ -370,7 +369,7 @@ public class GuardAlertTests
         var game = new Game(level, new GameConfig { TurnBased = false, SussSteps = 1, GuardSight = 6 }, length: 2);
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
-        for (int t = 0; t < 4; t++) game.Step(null);   // its suss runs out while the head waits
+        for (int t = 0; t < 3; t++) game.Step(null);   // its suss runs out while the head waits
         Assert.Equal(GuardMode.Chase, guard.Mode);
         bool slipped = false;
         for (int t = 0; t < 80 && !slipped && game.Status == GameStatus.Playing; t++)
@@ -445,7 +444,7 @@ public class GuardAlertTests
             if (guard.Mode != GuardMode.Chase || (turns.Count > 0 && turns[^1].Angle == guard.FacingAngle)) continue;
             turns.Add((t, guard.FacingAngle));
             if (turns.Count >= 3)
-                Assert.False(turns[^1].Angle == turns[^3].Angle && turns[^1].Tick - turns[^3].Tick <= game.Config.StepsPerMove,
+                Assert.False(turns[^1].Angle == turns[^3].Angle && turns[^1].Tick - turns[^3].Tick <= 1,
                     $"flipped back to {turns[^1].Angle} at tick {turns[^1].Tick}");
         }
         Assert.NotEmpty(turns);

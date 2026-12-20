@@ -7,17 +7,17 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   key, or keep your finger down after the swipe, to keep moving.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
-- A guard that sees your head stops with a yellow **?** over it while it susses you out (a step later it turns to look at the cell it spotted you on): once it has
-  seen your head for 3 steps, a red **!** takes its place and it chases you. If your head slips out of
-  its sight while it susses, it stands where it is looking at where it last saw you, and after 2 steps
+- A guard that sees your head stops with a yellow **?** over it while it susses you out (it turns to look at the cell it spotted you on): once it has
+  seen your head for 2 steps, a red **!** takes its place and it chases you. If your head slips out of
+  its sight while it susses, it stands where it is looking at where it last saw you, and after 1 step
   (`GameConfig.SussLoseSightSteps`, counted from the step after it lost you) without seeing you again it heads back to its route. A sussing guard looks straight at where it saw you, diagonals included;
   a chasing guard can look diagonally too. Either turns to keep your head in view: on the step your head
   slips out of its sight it turns to where the head went, and after that heads for that spot. A chasing guard keeps its facing while your
   head stays within its cone's angle, rather than snapping between two facings as it walks. A guard that walks into your
   head while patrolling or heading back is alerted rather than attacking, and one back on patrol
-  starts any later suss afresh. A guard never chases faster than you move. If it runs into your head you lose a tail segment and it stands for 6
-  steps, so you can get away. Keep your head out of its sight for 8 steps and it gives up: it waits
-  where it is for 8 steps, walks back to the closest point of its patrol route and carries on from there. A
+  starts any later suss afresh. A guard never chases faster than you move. If it runs into your head you lose a tail segment and it stands for 3
+  steps, so you can get away. Keep your head out of its sight for 4 steps and it gives up: it waits
+  where it is for 4 steps, walks back to the closest point of its patrol route and carries on from there. A
   guard only chases inside its own room. An alerted guard can be bitten from any side, even head-on:
   your head bumps it and stays put, and a chasing guard strikes back on the same step (it costs you a
   tail segment; a guard still sussing does not), and the second bump (`GameConfig.GuardHitPoints`) kills it: your head
@@ -40,21 +40,23 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter. Leaving a room sends its living guards back to where they
   started, patrolling and unhurt.
-- Everything runs on one clock, counted in **steps**, the game's one unit of time: a step every
-  90 ms ("Step, ms" in the menu, in 10 ms steps). Every speed and duration is a whole number of
-  steps, never less than one. A move from one cell to the next takes the snake 2 steps
-  (`GameConfig.SnakeSpeed`) and can start on any step, so the snake sets off on the very next step
-  after you swipe. Guards walk the same way, taking 2 steps per cell (`GameConfig.GuardSpeed`), and
-  tanks 4 (`GameConfig.TankSpeed`). Snake and guards count as being in the cell they are moving into from halfway
-  through the move. Every step the snake, guards and grates all update together and only then is
-  anything judged, so crossing into a cell a guard is looking at on the step it turns or walks away
+- Everything runs on one clock, counted in **steps**, the game's one unit of time: one step is one
+  snake move, a cell, every 180 ms ("Step, ms" in the menu, in 10 ms steps). Every speed and duration
+  is a whole number of steps, never less than one. Guards walk a cell a step (`GameConfig.GuardSpeed`)
+  and tanks a cell every 2 steps (`GameConfig.TankSpeed`), counting as being in the cell they walk into
+  from halfway through. Every step the snake moves, then the guards and grates take their step, and only
+  then is anything judged, so moving into a cell a guard is looking at on the step it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that step.
+- **Environment speed factor** (under Other in the menu, default 1): the world (guards, tanks, grates and
+  every guard timer) takes one step every this many snake moves. At 1 it keeps pace with the snake; at 2
+  the snake moves twice for every step of everything else, so raising it makes the snake faster than the
+  rest of the level, for example for a speed boost.
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
 - **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 0.6): how long the snake and
   guards take to glide into the cell they count as being in, as a share of the time that move takes (step
-  length times the steps it needs). At 1 the snake glides for its whole 2-step move; at 0 everything snaps.
+  length times the steps it needs). At 1 the snake glides for its whole move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
 - The restart button rolls a new layout for the current level. Retrying after losing keeps
   the same layout.
@@ -151,16 +153,18 @@ can be a door slot.
 }
 ```
 
-- Times in rooms are in **steps**. Speeds are global settings in `GameConfig`, also in steps: one
-  snake move is 2 steps (`SnakeSpeed`), a guard walks a cell in 2 (`GuardSpeed`) and a tank in 4 (`TankSpeed`).
-- `v`: format version, 6. Older rooms are converted when read by the game and the editor: formats 3
-  to 5 stored times in ticks, four to a step (times are divided by 4 and rounded); format 4
+- Times in rooms are in **steps**, one snake move each. Speeds are global settings in `GameConfig`, also in
+  steps: a guard walks a cell in 1 (`GuardSpeed`) and a tank in 2 (`TankSpeed`).
+- `v`: format version, 7. Older rooms are converted when read by the game and the editor: format 6
+  counted steps of half a move (times are halved and rounded up; a grate's `off` is what is left of its
+  halved cycle, so the cycle keeps its length), formats 3
+  to 5 stored times in ticks, four to a half-move step (times are divided by 8 and rounded); format 4
   had no back looks (they copy the look); before format 4 a guard had one `facing` and `sight` and
   looked the way it walked, so each node gets a look target `sight` cells along its first step
   towards the next node (the last node: towards the first if it loops, or back), and a back look
   along its first step towards the node before; a standing guard keeps its `facing`. Targets are kept
-  inside the room; format 2 counted ticks two to a step
-  (times are halved), and rooms without `v` are 11 rows tall with times in moves (times ×2, three
+  inside the room; format 2 counted ticks four to a move
+  (times are divided by 4), and rooms without `v` are 11 rows tall with times in moves (three
   floor rows added at the top and bottom).
 - Any room can have any number of `S` and `X` tiles. A level's main path starts in a room with an `S` and ends in a room with an `X`; one `S` in the first room becomes the spawn and one `X` in the last room the exit. Every other `S` and `X` in the level is plain floor. (Older files may still have a `type` field; it is ignored.)
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
@@ -176,7 +180,7 @@ can be a door slot.
   cell: going from one to the next on the same cell is a turn on the spot with no walk, so four
   looping nodes on one cell, each looking another way, make a guard that stands and turns every
   `wait` steps. Rooms that gave a standing guard `spin` (`1` clockwise, `-1` anticlockwise) get
-  such a path when read, turning every 4 steps as before. Left out, the wait is 4
+  such a path when read, turning every 2 steps as before. Left out, the wait is 2
   steps (or the guard's `speed`, in rooms from before speeds were global). The guard walks the shortest route
   between nodes and loops from the last node back to the first. Only a guard with no walkable way back
   retraces its steps, looking at `backX, backY` instead from the nodes between the two ends on its way
@@ -198,7 +202,7 @@ can be a door slot.
   up by moving onto it; the header shows the coins collected this run. Rooms from before rewards had
   `coins[]`, which load as coin rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
-  starting on step `delay` (defaults: on 1, off 9, delay 0). Guards ignore them. Tail segments lost per burn is
+  starting on step `delay` (defaults: on 1, off 4, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
 - `gates[]`: doors worked by buttons, on floor cells: `{"at":[x,y]}` starts shut, `"open":true` starts
   open. While every button linked to it is pressed, a door is triggered and the other way; with

@@ -18,9 +18,9 @@ namespace CloakAndAdder.Core;
 public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool IsTank)
 {
     /// <summary>Steps between quarter turns of a standing guard that spun, in rooms from before spins were paths.</summary>
-    public const int OldSpinInterval = 4;
+    public const int OldSpinInterval = 2;
     /// <summary>Steps a guard waits at a waypoint that does not say. Rooms that gave a guard a speed wait that long instead.</summary>
-    public const int DefaultWait = 4;
+    public const int DefaultWait = 2;
     /// <summary>How far away an old room's guard looked when it did not say: the distance given to its converted look targets.</summary>
     public const int DefaultSight = 4;
     /// <summary>The furthest an old room's guard could look.</summary>
@@ -72,15 +72,15 @@ public sealed record RewardDef(Cell At, RewardItem Item)
 /// 'k' a keycard-only reward spot (rooms from before rewards). Guards, fire grates, buttons, gates and
 /// rewards are listed separately and sit on floor tiles.
 ///
-/// Times (guard waits, grate cycles) are in steps, the game's one unit of time. One snake move is
-/// <see cref="GameConfig.StepsPerMove"/> steps.
+/// Times (guard waits, grate cycles) are in steps, the game's one unit of time: one snake move, or one
+/// world step when <see cref="GameConfig.EnvironmentFactor"/> slows the world down.
 /// </summary>
 public sealed class RoomDef
 {
     public const int Width = 11;
     public const int Height = 17;
-    /// <summary>Format version written by the editor: tall rooms, times in steps, look targets per guard waypoint.</summary>
-    public const int Version = 6;
+    /// <summary>Format version written by the editor: tall rooms, times in steps of one snake move, look targets per guard waypoint.</summary>
+    public const int Version = 7;
     /// <summary>Height of rooms saved before version 2. They are padded with floor rows when read.</summary>
     private const int OldHeight = 11;
     /// <summary>The longest time a room can give, in steps.</summary>
@@ -205,10 +205,10 @@ public sealed class RoomDef
             tiles = new[] { tiles[0] }.Concat(Enumerable.Repeat(open, shift)).Concat(tiles[1..^1])
                 .Concat(Enumerable.Repeat(open, shift)).Append(tiles[^1]).ToArray();
         }
-        // Times are in steps from format 6. Formats 3 to 5 counted ticks, four to a step; format 2 ticks twice
-        // as long (two to a step); format 1 snake moves (two steps each).
+        // Times are in steps of one snake move from format 7. Format 6 counted half-move steps; formats 3 to 5
+        // ticks, four to a half-move step; format 2 ticks two to one; format 1 snake moves.
         int version = e.TryGetProperty("v", out var vEl) && vEl.ValueKind == JsonValueKind.Number ? vEl.GetInt32() : 1;
-        double scale = version >= 6 ? 1 : version >= 3 ? .25 : version == 2 ? .5 : 2;
+        double scale = version >= 7 ? 1 : .5 * (version == 6 ? 1 : version >= 3 ? .25 : version == 2 ? .5 : 2);
         int Time(int raw, int min) => Math.Clamp((int)Math.Round(raw * scale, MidpointRounding.AwayFromZero), min, MaxSteps);
 
         // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
@@ -298,7 +298,12 @@ public sealed class RoomDef
                     throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
                 int Num(string name, int fallback, int min) =>
                     g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Time(v.GetInt32(), min) : fallback;
-                grates.Add(new GrateDef(c, Num("on", 1, 1), Num("off", 9, 1), Num("delay", 0, 0)));
+                // A grate keeps its cycle's length when its times are scaled: off is what is left of the cycle.
+                int on = Num("on", 1, 1), off = Num("off", 4, 1);
+                if (g.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.Number
+                    && g.TryGetProperty("off", out var offEl) && offEl.ValueKind == JsonValueKind.Number)
+                    off = Math.Max(1, Time(onEl.GetInt32() + offEl.GetInt32(), 2) - on);
+                grates.Add(new GrateDef(c, on, off, Num("delay", 0, 0)));
             }
         }
 
