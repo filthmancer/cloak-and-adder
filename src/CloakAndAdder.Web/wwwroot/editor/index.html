@@ -74,20 +74,21 @@ body.room-mode main { max-width: none; height: 100%; }
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .float-top { top: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
 /* Bottom-left, so on a wide screen it sits beside the grid and on a phone in the space below it. */
-.float-bottom { bottom: 0; margin: 0; max-width: none; background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
+.float-bottom { bottom: 0; right: auto; margin: 0; max-width: calc(100% - 70px); background: none; border: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .float-bottom > * { pointer-events: auto; }
 #settings { background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); width: min(380px, calc(100vw - 16px)); max-height: 40vh; overflow: auto; }
 /* One row: the toggle, the tools (which fold away to the left, so the bar grows to the right as they open),
    then the trash and the guard preview buttons, which always stay. */
-.tool-panel { width: 100%; height: 40px; display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
+.tool-panel { height: 40px; display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
 .tool-panel.collapsed #tools { display: none; }
 #tools-toggle svg { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle svg { transform: none; }
 #tools { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 #trash-slot { display: contents; }
-/* Trash, step and reset sit at the right end of the bar whether the tools are open or not. */
-#trash-slot > .tool { margin-left: auto; }
+/* The guard preview buttons stand on their own at the bottom right of the screen. */
+.pv-float { position: absolute; z-index: 5; right: 0; bottom: 5px; display: flex; gap: 4px; }
+.pv-float .sq { width: 30px; height: 30px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 /* Sized so the open bar fits a 375px-wide phone without scrolling. */
 .tool-panel .sq { width: 30px; height: 30px; }
 .tool-panel .tool { padding: 2px; }
@@ -259,13 +260,15 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
           </button>
           <div id="tools" role="group" aria-label="Tool"></div>
           <span id="trash-slot"></span>
-          <button class="sq" id="pv-step" type="button" aria-label="Step the guards one snake move">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
-          </button>
-          <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
-          </button>
         </div>
+      </div>
+      <div class="pv-float" role="group" aria-label="Guard preview">
+        <button class="sq" id="pv-step" type="button" aria-label="Step the guards one snake move">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l7-5.5z" fill="currentColor"/><rect x="11" y="2.5" width="2" height="11" fill="currentColor"/></svg>
+        </button>
+        <button class="sq" id="pv-reset" type="button" aria-label="Reset guards to their start positions">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.2 2.2v3.4h3.4z" fill="currentColor"/></svg>
+        </button>
       </div>
     </div>
   </div>
