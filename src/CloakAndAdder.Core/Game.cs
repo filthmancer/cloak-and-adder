@@ -2,8 +2,8 @@ namespace CloakAndAdder.Core;
 
 public enum GameStatus { Playing, Caught, Trapped, Burned, Escaped }
 
-/// <summary>A tail segment lost (popping) or grown (spawning in) on <see cref="Game.TickCount"/> <paramref name="Tick"/>.</summary>
-public sealed record TailEffect(int Id, Cell At, int Tick, bool Grow);
+/// <summary>A tail segment lost (popping) or grown (spawning in) on <see cref="Game.StepCount"/> <paramref name="Step"/>.</summary>
+public sealed record TailEffect(int Id, Cell At, int Step, bool Grow);
 
 public sealed class GameConfig
 {
@@ -11,28 +11,26 @@ public sealed class GameConfig
     public int SnakeLength { get; set; } = 3;
     /// <summary>How many cells ahead every guard sees. A guard's look only gives the direction.</summary>
     public int GuardSight { get; set; } = 4;
-    /// <summary>
-    /// Ticks in one step. Every speed and duration setting is counted in steps, never lower than one; room
-    /// data (node waits, grate timings) stays in ticks.
-    /// </summary>
-    public int TicksPerStep { get; set; } = 4;
     /// <summary>Steps the snake takes to move one cell: the snake's speed.</summary>
     public int SnakeSpeed { get; set; } = 2;
     /// <summary>Steps a guard takes to walk one cell.</summary>
     public int GuardSpeed { get; set; } = 2;
     /// <summary>Steps a tank takes to walk one cell.</summary>
     public int TankSpeed { get; set; } = 4;
-    /// <summary>Ticks one snake move takes: <see cref="SnakeSpeed"/> steps.</summary>
+    /// <summary>Steps one snake move takes: <see cref="SnakeSpeed"/>, at least one.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public int TicksPerMove => Ticks(SnakeSpeed);
-    /// <summary>A number of steps in ticks, at least one step.</summary>
-    public int Ticks(int steps) => Math.Max(1, steps) * Math.Max(1, TicksPerStep);
+    public int StepsPerMove => Math.Max(1, SnakeSpeed);
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
     /// <summary>Tail segments lost each time a guard runs into the snake's head.</summary>
     public int GuardDamage { get; set; } = 1;
-    /// <summary>Steps a guard that spots the head stands showing "!" before it gives chase.</summary>
-    public int AlertSteps { get; set; } = 2;
+    /// <summary>Steps a guard that spots the head stands sussing it out, showing "?", before it gives chase.</summary>
+    public int SussSteps { get; set; } = 2;
+    /// <summary>
+    /// Steps a sussing guard that lost sight of the head stands watching where it last saw it, counted from
+    /// the step after it lost it, before it gives up and heads back to its route.
+    /// </summary>
+    public int SussLoseSightSteps { get; set; } = 8;
     /// <summary>Steps a chasing guard stands still after running into the snake's head.</summary>
     public int HitWaitSteps { get; set; } = 6;
     /// <summary>Steps the head must stay out of a chasing guard's sight before the guard gives up.</summary>
@@ -42,8 +40,8 @@ public sealed class GameConfig
     /// <summary>Times the snake must run its head into an alerted guard (from any side) to kill it.</summary>
     public int GuardHitPoints { get; set; } = 2;
     /// <summary>
-    /// When true, the world only takes its ticks while the snake is moving. When false, it runs on
-    /// every <see cref="Game.Tick"/> whether the snake moves or not.
+    /// When true, the world only takes its steps while the snake is moving. When false, it runs on
+    /// every <see cref="Game.Step"/> whether the snake moves or not.
     /// </summary>
     public bool TurnBased { get; set; } = true;
 }
@@ -53,7 +51,7 @@ public sealed class GameConfig
 /// towards the head. Search: lost sight of the head and waits where it is. Return: walks back to the
 /// closest cell of its route, then patrols on from there.
 /// </summary>
-public enum GuardMode { Patrol, Alert, Chase, Search, Return }
+public enum GuardMode { Patrol, Suss, Chase, Search, Return }
 
 public sealed class Guard
 {
@@ -61,15 +59,20 @@ public sealed class Guard
     public IReadOnlyList<Cell> Route { get; }
     public GuardMode Mode { get; internal set; }
     /// <summary>Spotted the snake and is about to chase it or chasing it: drawn with a "!".</summary>
-    public bool IsAlerted => Mode is GuardMode.Alert or GuardMode.Chase;
-    /// <summary>Ticks left of the alert pause, a hit pause while chasing, or the search wait.</summary>
+    public bool IsAlerted => Mode is GuardMode.Suss or GuardMode.Chase;
+    /// <summary>Steps left of the alert pause, a hit pause while chasing, or the search wait.</summary>
     internal int ModeClock;
     /// <summary>Times the snake's head has run into this guard while it was alerted.</summary>
     public int Hits { get; internal set; }
     /// <summary>The level turn on which the guard last ran into the snake's head, for the attack animation.</summary>
     public int HitTurn { get; internal set; } = int.MinValue / 2;
-    /// <summary>Ticks a chasing guard has gone without seeing the head.</summary>
+    /// <summary>Steps a chasing guard has gone without seeing the head.</summary>
     internal int Unseen;
+    /// <summary>Whether the guard saw the head last step, so it notices the step the head slips out of view.</summary>
+    internal bool SawHead;
+    /// <summary>When and where the guard last spotted the head: it turns to look at that cell a step later.</summary>
+    internal int SpotStep = int.MinValue / 2;
+    internal Cell SpotCell;
     /// <summary>Where an alerted guard last saw (or hit) the snake's head: where it heads, until it sees it again.</summary>
     public Cell LastSeen { get; internal set; }
     /// <summary>The way the head was heading when last seen: where a guard that lost it goes looking.</summary>
@@ -86,8 +89,8 @@ public sealed class Guard
     public int FacingAngle => Look.EighthAngle;
     /// <summary>A tank: a guard that cannot be eaten, which walks at <see cref="GameConfig.TankSpeed"/>.</summary>
     public bool IsTank { get; }
-    /// <summary>Ticks it takes to walk one cell. Read live, so settings changed mid-game apply at once.</summary>
-    public int Speed => _config.Ticks(IsTank ? _config.TankSpeed : _config.GuardSpeed);
+    /// <summary>Steps it takes to walk one cell. Read live, so settings changed mid-game apply at once.</summary>
+    public int Speed => Math.Max(1, IsTank ? _config.TankSpeed : _config.GuardSpeed);
     internal int StepClock;
     /// <summary>Whether the guard has crossed into the next cell on the walk it is on.</summary>
     internal bool Crossed;
@@ -131,8 +134,8 @@ public sealed class Guard
 
 /// <summary>
 /// The whole simulation, free of any rendering or input code.
-/// Time runs in ticks, and everything moves on the same tick. A move takes
-/// <see cref="GameConfig.TicksPerMove"/> ticks and can start on any tick; an entity counts as being in
+/// Time runs in steps (one update each), and everything moves on the same step. A move takes
+/// <see cref="GameConfig.StepsPerMove"/> steps and can start on any step; an entity counts as being in
 /// the cell it is moving into from halfway through the move, and guards walk the same way.
 /// Rules: the snake moves one cell at a time, never backwards and never onto its own body.
 /// Guards only detect the head. A guard that sees it goes on alert, then chases it at no more than the
@@ -181,11 +184,11 @@ public sealed class Game
     public Dictionary<Cell, int> LockedDoors { get; }
     /// <summary>Every cell a guard can currently see.</summary>
     public IReadOnlySet<Cell> Vision => _vision;
-    /// <summary>Every <see cref="Tick"/> taken, moving or not.</summary>
-    public int TickCount { get; private set; }
-    /// <summary>Times the head has run into an alerted guard, and the <see cref="TickCount"/> of the last time, for the bite animation.</summary>
+    /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
+    public int StepCount { get; private set; }
+    /// <summary>Times the head has run into an alerted guard, and the <see cref="StepCount"/> of the last time, for the bite animation.</summary>
     public int Bites { get; private set; }
-    public int LastBiteTick { get; private set; } = int.MinValue / 2;
+    public int LastBiteStep { get; private set; } = int.MinValue / 2;
     private readonly HashSet<Cell> _splatters = new();
     private readonly List<Cell> _digests = new();
     private bool _beat;
@@ -222,10 +225,14 @@ public sealed class Game
             Food = 0;
         }
         _snake.Add(level.Spawn);
-        ActiveRoom = Level.RoomOriginOf(level.Spawn);
+        // The room the snake starts in: the placed room that holds the spawn. A spawn in a doorway on a room's
+        // right or bottom wall would otherwise count as the next room over, which may not exist.
+        ActiveRoom = level.Rooms.Select(r => r.Origin).Where(o => level.Spawn.X >= o.X && level.Spawn.X <= o.X + Level.RoomStrideX
+            && level.Spawn.Y >= o.Y && level.Spawn.Y <= o.Y + Level.RoomStrideY).DefaultIfEmpty(Level.RoomOriginOf(level.Spawn)).First();
         Guards = level.Guards.Select(g => new Guard(g, Config)).ToList();
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
+        _crates.UnionWith(level.Crates);
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
         UpdateVision();
@@ -233,45 +240,57 @@ public sealed class Game
     }
 
     /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
-    public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c);
+    public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.Contains(c);
 
-    private readonly HashSet<Cell> _shut = new(), _pressed = new(), _active = new();
-    /// <summary>Whether a button-worked door is open now.</summary>
-    public bool IsGateOpen(Cell c) => Level.Gates.ContainsKey(c) && !_shut.Contains(c);
-    /// <summary>Whether something is lying on a button.</summary>
-    public bool IsPressed(Cell button) => _pressed.Contains(button);
-    /// <summary>Whether a button is triggering its targets: pressed, with every button chained into it pressed too.</summary>
-    public bool IsActive(Cell button) => _active.Contains(button);
+    private readonly HashSet<Cell> _crates = new();
+    /// <summary>
+    /// Where the crates are now. A crate blocks guards and their sight like a wall, presses a button it sits
+    /// on, and moves a cell when the head pushes into it.
+    /// </summary>
+    public IReadOnlyCollection<Cell> Crates => _crates;
 
     /// <summary>
-    /// Presses the buttons the snake lies on, works out which are triggered through their chains, and opens or
-    /// shuts the doors. A door that would shut on the snake or a guard stays open until its cell is clear.
+    /// Whether the head can push the crate at <paramref name="crate"/> one cell <paramref name="dir"/>: into an
+    /// open floor cell of the same room (never a doorway or the next room), clear of guards, the snake,
+    /// keycards and the exit.
+    /// </summary>
+    private bool CanPush(Cell crate, Dir dir)
+    {
+        var to = crate.Step(dir);
+        return IsOpen(to) && !Level.IsOnRoomBorder(to) && Level.RoomOriginOf(to) == Level.RoomOriginOf(crate)
+            && Level[to] != Tile.Exit && !Keycards.ContainsKey(to) && !_snake.Contains(to)
+            && !Guards.Any(g => g.Position == to || g.WalkTo == to);
+    }
+
+    private readonly HashSet<Cell> _shut = new(), _pressed = new(), _held = new();
+    /// <summary>Whether a button-worked door is open now.</summary>
+    public bool IsGateOpen(Cell c) => Level.Gates.ContainsKey(c) && !_shut.Contains(c);
+    /// <summary>Whether a button is pressed: something lies on it, or it triggered a door that keeps its state.</summary>
+    public bool IsPressed(Cell button) => _pressed.Contains(button);
+    /// <summary>Whether a button is pressed, lighting its links.</summary>
+    public bool IsActive(Cell button) => _pressed.Contains(button);
+
+    /// <summary>
+    /// Presses the buttons the snake lies on, and opens or shuts the doors: a door is triggered while every
+    /// button linked to it is pressed. A door that keeps its state stays triggered once it is, holding its
+    /// buttons down. A door that would shut on the snake or a guard stays open until its cell is clear.
     /// </summary>
     private void UpdateGates()
     {
         if (Level.Buttons.Count == 0 && Level.Gates.Count == 0) return;
+        var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (Button: b.Key, Gate: t))).ToLookup(l => l.Gate, l => l.Button);
         _pressed.Clear();
         foreach (var b in Level.Buttons.Keys)
-            if (_snake.Contains(b)) _pressed.Add(b);
-        var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (From: b.Key, To: t)))
-            .Where(l => Level.Buttons.ContainsKey(l.To)).ToLookup(l => l.To, l => l.From);
-        var memo = new Dictionary<Cell, bool>();
-        bool Active(Cell b, HashSet<Cell> path)
-        {
-            if (memo.TryGetValue(b, out bool known)) return known;
-            // A button in a loop of links needs the rest of the loop pressed, not itself again.
-            bool on = _pressed.Contains(b) && path.Add(b) && feeds[b].All(f => path.Contains(f) || Active(f, path));
-            path.Remove(b);
-            return memo[b] = on;
-        }
-        _active.Clear();
-        foreach (var b in Level.Buttons.Keys)
-            if (Active(b, new HashSet<Cell>())) _active.Add(b);
+            if (_snake.Contains(b) || _crates.Contains(b)) _pressed.Add(b);
+        foreach (var gate in Level.Gates.Keys)
+            if (!_held.Contains(gate) && Level.HoldGates.Contains(gate) && feeds[gate].Any() && feeds[gate].All(_pressed.Contains))
+                _held.Add(gate);
+        foreach (var gate in _held) _pressed.UnionWith(feeds[gate]);
         foreach (var (gate, startsOpen) in Level.Gates)
         {
-            bool triggered = Level.Buttons.Any(b => _active.Contains(b.Key) && b.Value.Contains(gate));
+            bool triggered = _held.Contains(gate) || (feeds[gate].Any() && feeds[gate].All(_pressed.Contains));
             bool shut = startsOpen == triggered;
-            if (shut && (_snake.Contains(gate) || Guards.Any(g => g.Position == gate || g.WalkTo == gate))) shut = false;
+            if (shut && (_snake.Contains(gate) || _crates.Contains(gate) || Guards.Any(g => g.Position == gate || g.WalkTo == gate))) shut = false;
             if (shut) _shut.Add(gate); else _shut.Remove(gate);
         }
     }
@@ -302,7 +321,7 @@ public sealed class Game
         var body = SnakeTo;
         if ((HasMoved || IsMoving) && dir == Heading.Opposite()) return false;
         var target = body[0].Step(dir);
-        if (!IsOpen(target)) return false;
+        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir))) return false;
         if (guardsBlock && Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir))) return false;
         // The tail tip moves out of the way unless the snake is still growing.
         int solid = body.Count < Length ? body.Count : body.Count - 1;
@@ -312,16 +331,16 @@ public sealed class Game
     }
 
     private Dir? _moveDir;
-    private int _moveTick;
+    private int _moveStep;
     private bool _crossed;
     private readonly List<Cell> _from = new();
-    /// <summary>Burning grates, with the ticks left before each can burn again.</summary>
+    /// <summary>Burning grates, with the steps left before each can burn again.</summary>
     private readonly Dictionary<Cell, int> _grateCooldown = new();
 
     /// <summary>Whether the snake is partway through a move.</summary>
     public bool IsMoving => _moveDir != null;
     /// <summary>How far through its move the snake is, from 0 to 1.</summary>
-    public double MoveProgress => _moveDir == null ? 0 : (double)_moveTick / Config.TicksPerMove;
+    public double MoveProgress => _moveDir == null ? 0 : (double)_moveStep / Config.StepsPerMove;
     /// <summary>The snake's cells when its current move started.</summary>
     public IReadOnlyList<Cell> SnakeFrom => IsMoving ? _from : _snake;
     /// <summary>The snake's cells when its current move ends.</summary>
@@ -338,20 +357,20 @@ public sealed class Game
     }
 
     /// <summary>
-    /// One tick of the whole game. A standing snake given a direction it can take starts moving at
+    /// One step of the whole game. A standing snake given a direction it can take starts moving at
     /// once; it crosses into the next cell halfway through the move and finishes it
-    /// <see cref="GameConfig.TicksPerMove"/> ticks after it started. The room the snake is in takes
-    /// its tick in the same update, and then the result is judged on the new state. Ask for the next
+    /// <see cref="GameConfig.StepsPerMove"/> steps after it started. The room the snake is in takes
+    /// its step in the same update, and then the result is judged on the new state. Ask for the next
     /// move once <see cref="IsMoving"/> is false; directions given mid-move are ignored.
     /// </summary>
-    public void Tick(Dir? dir)
+    public void Step(Dir? dir)
     {
         if (Status != GameStatus.Playing) return;
-        TickCount++;
+        StepCount++;
         if (_moveDir == null && dir is { } d && CanMove(d))
         {
             _moveDir = d;
-            _moveTick = 0;
+            _moveStep = 0;
             _crossed = false;
             _from.Clear();
             _from.AddRange(_snake);
@@ -369,13 +388,13 @@ public sealed class Game
         }
 
         bool moving = _moveDir != null;
-        // Guards only cross into a new cell on a beat, so they move on the same frame as the snake: the tick
-        // the snake crosses while it is moving, or a steady once-per-move tick while it is still (real time).
-        _beat = !moving && (Turn + 1) % Config.TicksPerMove == 0;
+        // Guards only cross into a new cell on a beat, so they move on the same frame as the snake: the step
+        // the snake crosses while it is moving, or a steady once-per-move step while it is still (real time).
+        _beat = !moving && (Turn + 1) % Config.StepsPerMove == 0;
         if (_moveDir is { } m)
         {
-            _moveTick++;
-            if (!_crossed && _moveTick * 2 >= Config.TicksPerMove)
+            _moveStep++;
+            if (!_crossed && _moveStep * 2 >= Config.StepsPerMove)
             {
                 _beat = true;
                 _crossed = MoveSnake(m);
@@ -383,11 +402,11 @@ public sealed class Game
                 // A bite, or a guard in the way: the snake stays where it is.
                 if (!_crossed) _moveDir = null;
             }
-            if (_moveTick >= Config.TicksPerMove) _moveDir = null;
+            if (_moveStep >= Config.StepsPerMove) _moveDir = null;
         }
         bool world = !Config.TurnBased || moving;
         UpdateGates();
-        if (world) TickWorld();
+        if (world) StepWorld();
         UpdateVision();
 
         // Judge the new state as a whole. Reaching the exit gets you out before anyone can react.
@@ -416,16 +435,24 @@ public sealed class Game
     private bool MoveSnake(Dir dir)
     {
         var target = Head.Step(dir);
+        if (_crates.Contains(target))
+        {
+            // Pushing a crate: it moves on a cell, or, if something got in its way since the move began, the head stays put.
+            if (!CanPush(target, dir)) return false;
+            _crates.Remove(target);
+            _crates.Add(target.Step(dir));
+        }
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
         if (bitten != null && CanHit(bitten))
         {
             Bites++;
-            LastBiteTick = TickCount;
+            LastBiteStep = StepCount;
             if (++bitten.Hits < Math.Max(1, Config.GuardHitPoints))
             {
-                // A guard that survives the bite strikes back on the same step, and the head stays put.
+                // A guard that survives the bite strikes back on the same step, unless it is still in its first
+                // alert (the "!" before the chase), and the head stays put.
                 StopWalk(bitten);
-                HitSnake(bitten);
+                if (bitten.Mode == GuardMode.Chase) HitSnake(bitten);
                 return false;
             }
             // The killing bite: the guard is eaten and the head moves into its cell, as when eaten from behind.
@@ -470,8 +497,8 @@ public sealed class Game
         return true;
     }
 
-    /// <summary>One tick of the room the snake is in: its guards step and turn, and its grates cycle.</summary>
-    private void TickWorld()
+    /// <summary>One step of the room the snake is in: its guards step and turn, and its grates cycle.</summary>
+    private void StepWorld()
     {
         Turn++;
         _roomTurns[ActiveRoom] = RoomTurn(ActiveRoom) + 1;
@@ -483,14 +510,15 @@ public sealed class Game
                 case GuardMode.Patrol:
                     Patrol(g);
                     break;
-                case GuardMode.Alert:
-                    if (--g.ModeClock > 0) break;
-                    // The alert is over: give chase on this same tick.
+                case GuardMode.Suss:
+                    // Its suss clock only runs while it can see the head.
+                    if (g.Unseen > 0 || --g.ModeClock > 0) break;
+                    // Sussed: give chase on this same step.
                     g.Mode = GuardMode.Chase;
                     if (WalkToward(g, g.LastSeen)) FollowTrail(g);
                     break;
                 case GuardMode.Chase:
-                    // Stands after a hit, then heads for the snake on the tick the wait runs out.
+                    // Stands after a hit, then heads for the snake on the step the wait runs out.
                     if (g.ModeClock > 0 && --g.ModeClock > 0) break;
                     if (WalkToward(g, g.LastSeen)) FollowTrail(g);
                     break;
@@ -509,6 +537,8 @@ public sealed class Game
                         g.Look = g.Looks[g.RouteIndex];
                         g.TurnDue = false;
                         g.Mode = GuardMode.Patrol;
+                        // Its alert is over: spotting the snake again starts a fresh one.
+                        g.ModeClock = g.Unseen = g.StepClock = 0;
                     }
                     break;
             }
@@ -520,7 +550,7 @@ public sealed class Game
         if (g.Route.Count < 2) return;
         // A guard that walked onto a cell turns to its look on the step after, not the one it arrived on.
         if (g.TurnDue && _beat) { g.Look = g.Looks[g.RouteIndex]; g.TurnDue = false; }
-        // Stand for this cell's wait, then spend Speed ticks walking to the next one, crossing into
+        // Stand for this cell's wait, then spend Speed steps walking to the next one, crossing into
         // it halfway. The next waypoint can be on the same cell: then the guard turns without walking.
         int wait = g.Crossed ? g.Waits[(g.RouteIndex - 1 + g.Route.Count) % g.Route.Count] : g.Waits[g.RouteIndex];
         int walked = ++g.StepClock - wait;
@@ -543,7 +573,7 @@ public sealed class Game
                     if (Bump(g, step)) return;
                     if (!IsOpen(step) || Guards.Any(o => o != g && o.Mode != GuardMode.Patrol && o.Position == step))
                     {
-                        // A shut door or an off-route guard in the way: hold here and try again next tick.
+                        // A shut door or an off-route guard in the way: hold here and try again next step.
                         g.StepClock--;
                         return;
                     }
@@ -565,7 +595,7 @@ public sealed class Game
     /// <summary>
     /// Moves a standing guard on to its next waypoints for as long as they are on its own cell and
     /// it has waited out the one it is at. It turns to each one's look as it reaches it and waits there
-    /// facing that way. A wait of 16 ticks lasts 16 ticks.
+    /// facing that way. A wait of 4 steps lasts 4 steps.
     /// </summary>
     private static void TurnInPlace(Guard g)
     {
@@ -579,12 +609,12 @@ public sealed class Game
     }
 
     /// <summary>
-    /// One tick of an off-route walk towards <paramref name="target"/> inside the guard's room, a cell at a
+    /// One step of an off-route walk towards <paramref name="target"/> inside the guard's room, a cell at a
     /// time and never faster than the snake. Returns whether the guard is standing on the target.
     /// </summary>
     private bool WalkToward(Guard g, Cell target)
     {
-        int speed = Math.Max(g.Speed, Config.TicksPerMove);
+        int speed = Math.Max(g.Speed, Config.StepsPerMove);
         if (g.StepClock == 0)
         {
             if (g.Position == target) return true;
@@ -609,13 +639,15 @@ public sealed class Game
             if (Bump(g, g.WalkTo)) return false;
             if (Guards.Any(o => o != g && o.Position == g.WalkTo))
             {
-                // Another guard got there first: stay and pick a way again next tick.
+                // Another guard got there first: stay and pick a way again next step.
                 StopWalk(g);
                 return false;
             }
             // Turn and step into the cell together, so the guard never turns on one step and moves on the next.
             // An alerted guard keeps its eyes on its target, diagonals included; otherwise it looks where it walks.
-            g.Look = g.IsAlerted && target != g.WalkTo ? target - g.WalkTo : g.WalkTo - g.Position;
+            // Turn and step into the cell together, so the guard never turns on one step and moves on the next.
+            // An alerted guard keeps its eyes on its target, diagonals included; otherwise it looks where it walks.
+            g.Look = g.IsAlerted && target != g.WalkTo ? Aim(g, target - g.WalkTo) : g.WalkTo - g.Position;
             g.Position = g.WalkTo;
             g.Crossed = true;
         }
@@ -632,8 +664,24 @@ public sealed class Game
     {
         if (step != Head) return false;
         StopWalk(g);
-        HitSnake(g);
+        // Only a chasing guard attacks. One that walks into the head on patrol or on its way back is alerted.
+        if (g.Mode == GuardMode.Chase) HitSnake(g);
+        else if (g.Mode != GuardMode.Suss) Spot(g);
         return true;
+    }
+
+    /// <summary>The guard spots the head: it stops, faces it and goes on alert, its timers starting afresh.</summary>
+    private void Spot(Guard g)
+    {
+        StopWalk(g);
+        g.Mode = GuardMode.Suss;
+        // It does not turn yet: a step from now it looks at the cell it spotted the head on (UpdateAlerts).
+        g.SpotStep = StepCount;
+        g.SpotCell = Head;
+        g.ModeClock = Math.Max(1, Config.SussSteps);
+        g.Unseen = 0;
+        g.LastSeen = Head;
+        g.LastHeading = Heading;
     }
 
     /// <summary>The guard hits the snake's head: tail lost, and the guard stands facing it, chasing, for the hit wait.</summary>
@@ -641,7 +689,7 @@ public sealed class Game
     {
         LoseTail(Config.GuardDamage);
         g.Mode = GuardMode.Chase;
-        g.ModeClock = Config.Ticks(Config.HitWaitSteps);
+        g.ModeClock = Math.Max(1, Config.HitWaitSteps);
         g.Unseen = 0;
         g.LastSeen = Head;
         g.LastHeading = Heading;
@@ -652,6 +700,17 @@ public sealed class Game
             Status = GameStatus.Caught;
             Spotter = g;
         }
+    }
+
+    /// <summary>
+    /// Debugging: makes the tail <paramref name="segments"/> long (not counting the head). Shorter, the end
+    /// pops off as when hit; longer, the new segments grow in as the snake moves.
+    /// </summary>
+    public void SetTailSegments(int segments)
+    {
+        int length = Math.Max(1, segments + 1);
+        if (length < Length) LoseTail(Length - length);
+        else Length = length;
     }
 
     /// <summary>Tail segments lost: always from the end of the tail, each one popping.</summary>
@@ -706,8 +765,8 @@ public sealed class Game
 
     private void AddEffect(Cell at, bool grow)
     {
-        _effects.RemoveAll(e => TickCount - e.Tick > 64);
-        _effects.Add(new TailEffect(++_effectIds, at, TickCount, grow));
+        _effects.RemoveAll(e => StepCount - e.Step > 16);
+        _effects.Add(new TailEffect(++_effectIds, at, StepCount, grow));
     }
 
     private static void StopWalk(Guard g)
@@ -731,8 +790,16 @@ public sealed class Game
 
     private static void Face(Guard g, Cell at)
     {
-        if (at != g.Position) g.Look = at - g.Position;
+        if (at != g.Position) g.Look = Aim(g, at - g.Position);
     }
+
+    /// <summary>
+    /// The look of a guard turning towards offset <paramref name="d"/>. A chaser that already has it inside its
+    /// cone's angle keeps the look it has: rounding the way to the nearest eighth of a turn would otherwise flip
+    /// it between two facings as it walks, the head standing still.
+    /// </summary>
+    private static Cell Aim(Guard g, Cell d) =>
+        g.Mode == GuardMode.Chase && InCone(g.Look, d, double.MaxValue) ? g.Look : d;
 
     /// <summary>
     /// The first cell of a shortest way from the guard to <paramref name="target"/> (which may be a doorway),
@@ -765,9 +832,13 @@ public sealed class Game
         return cells;
     }
 
-    /// <summary>A cell a guard can walk through off its route: open and inside its own room. Guards walk over the tail, not the head.</summary>
+    /// <summary>
+    /// A cell a guard can walk through off its route: open and inside its own room. Guards walk over the tail,
+    /// and the head does not block a way either: a guard that reaches it bumps it (a chasing one attacks), so
+    /// a head in a one-cell corridor does not send it the long way round.
+    /// </summary>
     private bool CanWalk(Guard g, Cell c) =>
-        IsOpen(c) && Level.RoomOriginOf(c) == g.Room && !Level.IsOnRoomBorder(c) && c != Head;
+        IsOpen(c) && Level.RoomOriginOf(c) == g.Room && !Level.IsOnRoomBorder(c);
 
     /// <summary>
     /// Steps from <paramref name="from"/> to every cell the guard can walk to, and to the guard itself, not
@@ -810,19 +881,38 @@ public sealed class Game
     /// </summary>
     public Cell? TargetOf(Guard g) => !IsAwake(g) ? null : g.Mode switch
     {
-        GuardMode.Alert or GuardMode.Chase => g.LastSeen,
+        GuardMode.Suss or GuardMode.Chase => g.LastSeen,
         GuardMode.Return => g.Route[g.ReturnIndex],
         _ => null,
     };
 
+    /// <summary>
+    /// The cells an off-route guard means to walk to reach <see cref="TargetOf"/>, not counting its own: a
+    /// shortest way, choosing steps as it does (other guards aside). Empty with no target or no way there.
+    /// </summary>
+    public IReadOnlyList<Cell> PathOf(Guard g)
+    {
+        var path = new List<Cell>();
+        if (TargetOf(g) is not { } target || !IsOpen(target)) return path;
+        var dist = Distances(g, target, null);
+        if (!dist.TryGetValue(g.Position, out int d)) return path;
+        for (var at = g.Position; d > 0; d--)
+        {
+            var here = at;
+            at = DirExtensions.All.Select(here.Step).Where(n => dist.TryGetValue(n, out int dn) && dn == d - 1).MinBy(n => (target - n).Length);
+            path.Add(at);
+        }
+        return path;
+    }
+
     /// <summary>Whether the grate is lit this turn.</summary>
     public bool IsLit(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)));
     /// <summary>Whether the grate will be lit one snake move from now.</summary>
-    public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + Config.TicksPerMove);
+    public bool IsLitNext(GrateDef grate) => grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + Config.StepsPerMove);
 
     /// <summary>
     /// A lit grate with any part of the snake on it burns off tail segments, then again every
-    /// <see cref="GameConfig.TicksPerMove"/> ticks while it stays lit and occupied.
+    /// <see cref="GameConfig.StepsPerMove"/> steps while it stays lit and occupied.
     /// Losing the whole tail is game over.
     /// </summary>
     private void ApplyGrates()
@@ -835,7 +925,7 @@ public sealed class Game
         {
             if (!IsLit(g) || !_snake.Contains(g.At) || _grateCooldown.ContainsKey(g.At)) continue;
             burns++;
-            _grateCooldown[g.At] = Config.TicksPerMove;
+            _grateCooldown[g.At] = Config.StepsPerMove;
         }
         if (burns == 0) return;
         LoseTail(burns * Config.GrateDamage);
@@ -863,17 +953,19 @@ public sealed class Game
     public static IEnumerable<Cell> Cone(Cell look, int sight)
     {
         if (look.Length == 0 || sight < 1) yield break;
+        for (int dy = -sight; dy <= sight; dy++)
+            for (int dx = -sight; dx <= sight; dx++)
+                if (InCone(look, new Cell(dx, dy), sight)) yield return new Cell(dx, dy);
+    }
+
+    /// <summary>Whether offset <paramref name="d"/> is inside the cone of <paramref name="look"/>, out to <paramref name="reach"/> cells.</summary>
+    private static bool InCone(Cell look, Cell d, double reach)
+    {
         // Aim along the eighth of a turn the guard is drawn facing, so the cone matches its nose.
-        double angle = look.EighthAngle * Math.PI / 180;
-        double reach = sight, ux = Math.Round(Math.Sin(angle), 12), uy = Math.Round(-Math.Cos(angle), 12);
+        double angle = look.EighthAngle * Math.PI / 180, ux = Math.Round(Math.Sin(angle), 12), uy = Math.Round(-Math.Cos(angle), 12);
         const double eps = 1e-9;
-        int r = (int)Math.Ceiling(reach);
-        for (int dy = -r; dy <= r; dy++)
-            for (int dx = -r; dx <= r; dx++)
-            {
-                double ahead = dx * ux + dy * uy, side = Math.Abs(dx * uy - dy * ux);
-                if (ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps) yield return new Cell(dx, dy);
-            }
+        double ahead = d.X * ux + d.Y * uy, side = Math.Abs(d.X * uy - d.Y * ux);
+        return ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps;
     }
 
     private bool HasLineOfSight(Cell a, Cell b)
@@ -901,11 +993,12 @@ public sealed class Game
     }
 
     /// <summary>
-    /// Guards that see the head go on alert. A chasing guard that has not seen it for
+    /// Guards that see the head go on alert. Alerted guards turn to keep it in view, and a chasing guard that
+    /// sees only tail heads for the segment nearest the head. One that has seen no part of the snake for
     /// <see cref="GameConfig.LoseSightSteps"/> gives up and waits where it is.
     /// </summary>
-    /// <param name="worldTicked">Whether the world took a tick, so a chasing guard's lost-sight clock runs.</param>
-    private void UpdateAlerts(bool worldTicked)
+    /// <param name="worldStepped">Whether the world took a step, so a chasing guard's lost-sight clock runs.</param>
+    private void UpdateAlerts(bool worldStepped)
     {
         bool headSeen = _vision.Contains(Head), turned = false;
         foreach (var g in Guards)
@@ -914,36 +1007,54 @@ public sealed class Game
             bool sees = headSeen && VisibleCells(g).Contains(Head);
             if (sees && g.Mode is GuardMode.Patrol or GuardMode.Search or GuardMode.Return)
             {
-                StopWalk(g);
-                Face(g, Head);
-                g.Mode = GuardMode.Alert;
-                g.ModeClock = Config.Ticks(Config.AlertSteps);
-                g.Unseen = 0;
-                g.LastSeen = Head;
-                g.LastHeading = Heading;
+                Spot(g);
                 turned = true;
             }
-            else if (g.Mode == GuardMode.Chase)
+            else if (g.IsAlerted)
             {
+                // Standing, an alerted guard turns to keep the head in view: towards it, or, once it has slipped
+                // out of sight, towards where it was last seen going.
+                var aim = sees ? Head : g.LastSeen;
+                // The step the head slips out of view, the guard saw where it went: it turns to its new cell,
+                // even mid-step, and heads there.
+                bool slipped = !sees && g.SawHead && g.Mode == GuardMode.Chase;
+                if (slipped)
+                {
+                    aim = g.LastSeen = Head;
+                    g.LastHeading = Heading;
+                }
+                // A guard that just spotted the head holds still for a step, then looks at the cell it spotted it on.
+                int sinceSpot = StepCount - g.SpotStep;
+                bool holding = g.Mode == GuardMode.Suss && sinceSpot < 1;
+                if (g.Mode == GuardMode.Suss && sinceSpot == 1) aim = g.SpotCell;
+                if (!holding && (g.StepClock == 0 || slipped) && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
+                {
+                    Face(g, aim);
+                    turned = true;
+                    sees = VisibleCells(g).Contains(Head);
+                }
                 if (sees)
                 {
-                    // Standing, it turns to keep the head in view.
-                    if (g.StepClock == 0 && g.Position != Head && (Head - g.Position).EighthAngle != g.FacingAngle)
-                    {
-                        Face(g, Head);
-                        turned = true;
-                    }
                     g.Unseen = 0;
                     g.LastSeen = Head;
                     g.LastHeading = Heading;
                 }
-                else if (worldTicked && ++g.Unseen >= Config.Ticks(Config.LoseSightSteps))
+                // The step it loses the head counts 1, so it watches for the full number of steps after that.
+                else if (g.Mode == GuardMode.Suss && worldStepped && ++g.Unseen > Math.Max(1, Config.SussLoseSightSteps))
+                {
+                    // It stood looking where it last saw the head, and it did not come back: back to its route.
+                    g.Unseen = 0;
+                    g.ReturnIndex = ClosestRouteIndex(g);
+                    g.Mode = GuardMode.Return;
+                }
+                else if (g.Mode == GuardMode.Chase && worldStepped && ++g.Unseen >= Math.Max(1, Config.LoseSightSteps))
                 {
                     StopWalk(g);
                     g.Mode = GuardMode.Search;
-                    g.ModeClock = Config.Ticks(Config.SearchSteps);
+                    g.ModeClock = Math.Max(1, Config.SearchSteps);
                 }
             }
+            g.SawHead = sees;
         }
         // A guard that spotted the head turned to face it: draw its cone the way it now looks.
         if (turned) UpdateVision();

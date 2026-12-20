@@ -5,7 +5,7 @@ namespace CloakAndAdder.Core;
 
 /// <summary>
 /// A guard in a room template. <see cref="Waits"/>, <see cref="Looks"/> and <see cref="BackLooks"/> have
-/// one entry per waypoint: the ticks the guard stands there before moving on, and where it looks, as an
+/// one entry per waypoint: the steps the guard stands there before moving on, and where it looks, as an
 /// offset from itself, from the moment it reaches that waypoint until it reaches the next. Every guard loops
 /// back to its first waypoint; only one with no way back retraces its steps, using <see cref="BackLooks"/>
 /// at the waypoints between the ends on its way back. It sees a cone in the direction of the look offset, as far as <see cref="GameConfig.GuardSight"/>.
@@ -17,10 +17,10 @@ namespace CloakAndAdder.Core;
 /// </summary>
 public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool IsTank)
 {
-    /// <summary>Ticks between quarter turns of a standing guard that spun, in rooms from before spins were paths.</summary>
-    public const int OldSpinInterval = 16;
-    /// <summary>Ticks a guard waits at a waypoint that does not say. Rooms that gave a guard a speed wait that long instead.</summary>
-    public const int DefaultWait = 16;
+    /// <summary>Steps between quarter turns of a standing guard that spun, in rooms from before spins were paths.</summary>
+    public const int OldSpinInterval = 4;
+    /// <summary>Steps a guard waits at a waypoint that does not say. Rooms that gave a guard a speed wait that long instead.</summary>
+    public const int DefaultWait = 4;
     /// <summary>How far away an old room's guard looked when it did not say: the distance given to its converted look targets.</summary>
     public const int DefaultSight = 4;
     /// <summary>The furthest an old room's guard could look.</summary>
@@ -37,18 +37,18 @@ public sealed record GrateDef(Cell At, int On, int Off, int Delay)
 }
 
 /// <summary>
-/// A floor button in a room template. The snake presses it by lying on it. It triggers each cell in
-/// <see cref="Links"/>: a door there, or another button. A button linked to another button only chains: the
-/// last button in a chain triggers its targets only while every button leading into it is pressed too.
+/// A floor button in a room template. The snake presses it by lying on it. Each cell in <see cref="Links"/>
+/// is a door it helps work: a door triggers only while every button linked to it is pressed.
 /// </summary>
 public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links);
 
 /// <summary>
 /// A door worked by buttons (a "gate" in room data, to keep it apart from the doorways between rooms). It
-/// starts open or shut, and is the other way while a button linked to it is triggered. Shut, it blocks the
+/// starts open or shut, and is the other way while triggered (every button linked to it pressed). With
+/// <see cref="Hold"/>, once triggered it stays that way, and its buttons stay pressed. Shut, it blocks the
 /// snake, guards and sight like a wall.
 /// </summary>
-public sealed record GateDef(Cell At, bool Open);
+public sealed record GateDef(Cell At, bool Open, bool Hold = false);
 
 /// <summary>
 /// A room template. Every room is a Width x Height grid. Any cell of the border except the corners
@@ -58,19 +58,19 @@ public sealed record GateDef(Cell At, bool Open);
 /// Tile characters: '#' wall, '.' floor, 'S' possible snake spawn, 'X' possible exit,
 /// 'k' keycard spot. Guards, fire grates, buttons and gates are listed separately and sit on floor tiles.
 ///
-/// Times (guard speed and waits, grate cycles) are in ticks. One snake move is
-/// <see cref="GameConfig.TicksPerMove"/> ticks.
+/// Times (guard waits, grate cycles) are in steps, the game's one unit of time. One snake move is
+/// <see cref="GameConfig.StepsPerMove"/> steps.
 /// </summary>
 public sealed class RoomDef
 {
     public const int Width = 11;
     public const int Height = 17;
-    /// <summary>Format version written by the editor: tall rooms, times in ticks, look targets per guard waypoint.</summary>
-    public const int Version = 5;
+    /// <summary>Format version written by the editor: tall rooms, times in steps, look targets per guard waypoint.</summary>
+    public const int Version = 6;
     /// <summary>Height of rooms saved before version 2. They are padded with floor rows when read.</summary>
     private const int OldHeight = 11;
-    /// <summary>Rooms saved before version 2 counted time in snake moves.</summary>
-    private const int MaxTicks = 800;
+    /// <summary>The longest time a room can give, in steps.</summary>
+    private const int MaxSteps = 200;
 
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
@@ -87,6 +87,8 @@ public sealed class RoomDef
     public IReadOnlyList<GrateDef> Grates { get; init; } = Array.Empty<GrateDef>();
     public IReadOnlyList<ButtonDef> Buttons { get; init; } = Array.Empty<ButtonDef>();
     public IReadOnlyList<GateDef> Gates { get; init; } = Array.Empty<GateDef>();
+    /// <summary>Pushable crates, by the floor cell each starts on.</summary>
+    public IReadOnlyList<Cell> Crates { get; init; } = Array.Empty<Cell>();
 
     public char this[int x, int y] => Tiles[y][x];
 
@@ -155,6 +157,7 @@ public sealed class RoomDef
             Grates = Grates.Select(g => g with { At = Map(g.At) }).ToList(),
             Buttons = Buttons.Select(b => new ButtonDef(Map(b.At), b.Links.Select(Map).ToList())).ToList(),
             Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
+            Crates = Crates.Select(Map).ToList(),
         };
     }
 
@@ -179,10 +182,11 @@ public sealed class RoomDef
             tiles = new[] { tiles[0] }.Concat(Enumerable.Repeat(open, shift)).Concat(tiles[1..^1])
                 .Concat(Enumerable.Repeat(open, shift)).Append(tiles[^1]).ToArray();
         }
-        // Older rooms count time in coarser ticks: format 1 in snake moves, format 2 in ticks twice as
-        // long as today's.
+        // Times are in steps from format 6. Formats 3 to 5 counted ticks, four to a step; format 2 ticks twice
+        // as long (two to a step); format 1 snake moves (two steps each).
         int version = e.TryGetProperty("v", out var vEl) && vEl.ValueKind == JsonValueKind.Number ? vEl.GetInt32() : 1;
-        int scale = version >= 3 ? 1 : version == 2 ? 2 : 8;
+        double scale = version >= 6 ? 1 : version >= 3 ? .25 : version == 2 ? .5 : 2;
+        int Time(int raw, int min) => Math.Clamp((int)Math.Round(raw * scale, MidpointRounding.AwayFromZero), min, MaxSteps);
 
         // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
         var doors = new Dictionary<Dir, IReadOnlyList<int>>();
@@ -212,7 +216,7 @@ public sealed class RoomDef
                 // A waypoint without its own wait pauses for the guard's old speed if the room gave one (speed
                 // itself is global now and otherwise ignored), or else for the default wait.
                 int speed = g.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number
-                    ? Math.Clamp(sp.GetInt32() * scale, 1, MaxTicks) : GuardDef.DefaultWait;
+                    ? Time(sp.GetInt32(), 1) : GuardDef.DefaultWait;
                 // Older rooms gave a guard one sight range and looked where it walked.
                 int sight = g.TryGetProperty("sight", out var si) && si.ValueKind == JsonValueKind.Number
                     ? Math.Clamp(si.GetInt32(), 1, GuardDef.MaxSight) : GuardDef.DefaultSight;
@@ -227,8 +231,8 @@ public sealed class RoomDef
                         if (!IsInterior(c) || tiles[c.Y][c.X] == '#')
                             throw Bad($"guard waypoint [{c.X},{c.Y}] is not on a floor tile inside the room.");
                         path.Add(c);
-                        // Optional third number: ticks to wait at this waypoint.
-                        waits.Add(p.GetArrayLength() > 2 ? Math.Clamp(p[2].GetInt32() * scale, 0, MaxTicks) : speed);
+                        // Optional third number: steps to wait at this waypoint.
+                        waits.Add(p.GetArrayLength() > 2 ? Time(p[2].GetInt32(), 0) : speed);
                         // Optional fourth and fifth: the cell the guard looks at from here; sixth and seventh:
                         // the one it looks at from here on its way back.
                         targets.Add(p.GetArrayLength() > 4 ? new Cell(p[3].GetInt32(), p[4].GetInt32() + shift) : null);
@@ -248,7 +252,7 @@ public sealed class RoomDef
                 {
                     // A standing guard that spun: four waypoints on its cell, looping, each looking a quarter
                     // turn on in the way it spun. It starts looking the way it faced (the first waypoint's
-                    // look) and turns every 16 ticks, as it used to.
+                    // look) and turns every 4 steps, as it used to.
                     var face = Cardinal(looks[0]);
                     path = Enumerable.Repeat(path[0], 4).ToList();
                     waits = Enumerable.Repeat(GuardDef.OldSpinInterval, 4).ToList();
@@ -270,8 +274,8 @@ public sealed class RoomDef
                 if (!IsInterior(c) || tiles[c.Y][c.X] == '#')
                     throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
                 int Num(string name, int fallback, int min) =>
-                    g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Math.Clamp(v.GetInt32() * scale, min, MaxTicks) : fallback;
-                grates.Add(new GrateDef(c, Num("on", 4, 1), Num("off", 36, 1), Num("delay", 0, 0)));
+                    g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Time(v.GetInt32(), min) : fallback;
+                grates.Add(new GrateDef(c, Num("on", 1, 1), Num("off", 9, 1), Num("delay", 0, 0)));
             }
         }
 
@@ -284,7 +288,8 @@ public sealed class RoomDef
         var gates = new List<GateDef>();
         if (e.TryGetProperty("gates", out var gatesEl) && gatesEl.ValueKind == JsonValueKind.Array)
             foreach (var g in gatesEl.EnumerateArray())
-                gates.Add(new GateDef(FloorCell(g.GetProperty("at"), "door"), g.TryGetProperty("open", out var o) && o.ValueKind == JsonValueKind.True));
+                gates.Add(new GateDef(FloorCell(g.GetProperty("at"), "door"), g.TryGetProperty("open", out var o) && o.ValueKind == JsonValueKind.True,
+                    g.TryGetProperty("hold", out var h) && h.ValueKind == JsonValueKind.True));
         var buttons = new List<ButtonDef>();
         if (e.TryGetProperty("buttons", out var buttonsEl) && buttonsEl.ValueKind == JsonValueKind.Array)
             foreach (var b in buttonsEl.EnumerateArray())
@@ -293,14 +298,21 @@ public sealed class RoomDef
                     ? l.EnumerateArray().Select(t => new Cell(t[0].GetInt32(), t[1].GetInt32() + shift)).ToList() : new List<Cell>();
                 buttons.Add(new ButtonDef(FloorCell(b.GetProperty("at"), "button"), links));
             }
-        // A link only counts if it points at a door or another button.
-        var linkable = gates.Select(g => g.At).Concat(buttons.Select(b => b.At)).ToHashSet();
+        // A link only counts if it points at a door (older rooms also linked buttons to buttons; those are dropped).
+        var linkable = gates.Select(g => g.At).ToHashSet();
         buttons = buttons.Select(b => b with { Links = b.Links.Where(t => t != b.At && linkable.Contains(t)).Distinct().ToList() }).ToList();
+
+        // Crates: {"at":[x,y]} on floor cells, one per cell.
+        var crates = new List<Cell>();
+        if (e.TryGetProperty("crates", out var cratesEl) && cratesEl.ValueKind == JsonValueKind.Array)
+            foreach (var c in cratesEl.EnumerateArray())
+                crates.Add(FloorCell(c.GetProperty("at"), "crate"));
 
         return new RoomDef
         {
             Buttons = buttons,
             Gates = gates,
+            Crates = crates.Distinct().ToList(),
             Id = id,
             Name = Str(e, "name") ?? id,
             DoorSlots = doors,

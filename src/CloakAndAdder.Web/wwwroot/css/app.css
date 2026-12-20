@@ -36,9 +36,20 @@ html, body {
     -webkit-tap-highlight-color: transparent;
 }
 
-.board { display: block; width: 100%; height: 100%; }
+.game { overflow: hidden; }
+/* One cell is the same size on screen as in the room editor, whose 11 by 17 grid fits the window less its
+   8px edges, 50px header and 46px footer bar. The board's box is its 12 by 18 viewBox at that size, with
+   the room (half a cell in from the box's edges) placed where the editor's grid is: centred across, its top
+   50px down. The level beyond it still draws (overflow visible) out to the window's edges. */
+.board {
+    --tile: min(calc((100vw - 16px) / 11), calc((100dvh - 104px) / 17));
+    display: block; position: absolute; left: 50%; top: calc(50px - var(--tile) / 2);
+    width: calc(var(--tile) * 12); height: calc(var(--tile) * 18);
+    transform: translateX(-50%); overflow: visible;
+}
 
 .camera { transition: transform .3s ease-out; }
+.camera.snap { transition: none; }
 .mover { transition: transform .12s linear; }
 
 .floor { fill: var(--floor); }
@@ -66,6 +77,10 @@ html, body {
 .guard.tank.spotter { stroke: #fff; }
 /* A guard that has spotted the snake and is chasing it. */
 .alert-mark { fill: var(--keycard); }
+.alert-mark.chase { fill: var(--guard); }
+.suss-mark { fill: none; stroke: var(--keycard); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
+/* Rooms other than the snake's, hidden. */
+.fog { fill: #0d1014; opacity: .94; pointer-events: none; }
 /* A guard running into the snake's head lunges at it and springs back. */
 .attack { animation: guard-attack .2s ease-out; }
 @keyframes guard-attack {
@@ -81,9 +96,11 @@ html, body {
 .button { fill: var(--floor); stroke: #2dd4bf; stroke-width: .08; }
 .button.pressed { fill: #2dd4bf; }
 .gate { fill: #3d5c63; }
+.crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; }
+.crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; }
 .gate-bar { stroke: #2dd4bf; stroke-width: .1; stroke-linecap: round; }
 .gate.open { fill: none; stroke: #2dd4bf; stroke-width: .05; stroke-dasharray: .12 .1; opacity: .6; }
-.link { stroke: #2dd4bf; stroke-width: .05; stroke-dasharray: .1 .12; opacity: .25; }
+.link { fill: none; stroke-linejoin: round; stroke: #2dd4bf; stroke-width: .05; stroke-dasharray: .1 .12; opacity: .25; }
 .link.on { opacity: .8; }
 /* Where a guard was eaten. */
 .splatter { fill: var(--guard); opacity: .3; }
@@ -101,6 +118,8 @@ html, body {
 .guard.hurt { fill: #9e2f33; }
 /* Where an alerted guard is heading, when Show targets is on. */
 .guard-target { fill: none; stroke: var(--keycard); stroke-width: .06; stroke-dasharray: .14 .1; }
+/* The way it means to walk there. */
+.guard-path { fill: none; stroke: var(--keycard); stroke-width: .05; stroke-linejoin: round; stroke-linecap: round; opacity: .55; }
 .guard-nose { fill: #fff; }
 
 .hud {
@@ -135,6 +154,8 @@ html, body {
 .help-panel h2 { margin: 0 0 6px; font-size: 15px; }
 .help-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .hud-buttons { display: flex; flex: none; flex-wrap: nowrap; gap: 6px; align-items: center; }
+/* Which pool the level came from, small, just before the restart button. */
+.hud-pool { font: 11px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; white-space: nowrap; margin-right: 2px; }
 /* The header's buttons match the room editor's: 34px squares on the panel colour. */
 .hud button.icon { width: 34px; height: 34px; background: #232a31; border-color: #36404a; }
 .hud button.icon:hover { border-color: #9aa6b2; }

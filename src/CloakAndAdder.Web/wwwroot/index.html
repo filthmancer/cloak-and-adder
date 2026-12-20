@@ -40,6 +40,7 @@
                 if (e.origin !== location.origin) return;
                 if (e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");
                 if (e.data === "cloak-and-adder:settings") game.invokeMethodAsync("ToggleMenuFromFrame");
+                if (e.data && e.data.type === "cloak-and-adder:play-room") game.invokeMethodAsync("PlayRoomFromFrame", e.data.room);
             }),
         };
     </script>

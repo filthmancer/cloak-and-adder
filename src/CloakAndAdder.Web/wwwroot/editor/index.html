@@ -181,6 +181,7 @@ button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--exit); border-color: var(--exit); color: #fff; font-weight: 600; }
+button.play { background: var(--snake); border-color: var(--snake); color: var(--void); }
 button.danger { color: #ff9ea1; }
 button[aria-pressed="true"] { background: var(--text); color: var(--void); border-color: var(--text); font-weight: 600; }
 :focus-visible { outline: 2px solid var(--exit); outline-offset: 2px; }
@@ -208,16 +209,19 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .t-door-off { fill: #56616c; stroke: #6f7a85; stroke-width: .02; }
 .t-exit { fill: var(--exit); }
 .m-spawn { fill: var(--snake); }
-.m-grate { fill: #3a3f4d; }
-.m-grate.lit { fill: var(--fire); }
-.m-grate-bars { fill: none; stroke: var(--void); stroke-width: .07; pointer-events: none; }
+.m-grate { fill: #14181d; stroke: #4a3a30; stroke-width: .05; }
+.m-grate.warm { fill: #4a2410; stroke: #a8501c; }
+.m-grate.lit { fill: #ff6a1a; stroke: #ffd08a; }
+.m-grate-bars { fill: none; stroke: #0d1014; stroke-width: .07; opacity: .7; pointer-events: none; }
 .hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.35; max-width: 220px; }
 .m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
 .m-button { fill: var(--floor); stroke: var(--switch); stroke-width: .08; }
 .m-gate { fill: #3d5c63; }
+.m-crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; pointer-events: none; }
+.m-crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; pointer-events: none; }
 .m-gate-bar { stroke: var(--switch); stroke-width: .1; stroke-linecap: round; pointer-events: none; }
-.m-gate.open { fill: none; stroke: var(--switch); stroke-width: .06; stroke-dasharray: .12 .1; }
-.m-link { stroke: var(--switch); stroke-width: .05; stroke-dasharray: .1 .12; opacity: .35; pointer-events: none; }
+.m-gate.open { fill: none; stroke: var(--switch); stroke-width: .05; stroke-dasharray: .12 .1; opacity: .6; }
+.m-link { fill: none; stroke-linejoin: round; stroke: var(--switch); stroke-width: .05; stroke-dasharray: .1 .12; opacity: .35; pointer-events: none; }
 .m-link.sel, .m-link.drag { opacity: .95; }
 .m-link-end { fill: var(--switch); pointer-events: none; }
 .vision { fill: rgba(229, 72, 77, .28); pointer-events: none; }
@@ -225,7 +229,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .route.sel { stroke: #fff; opacity: .9; }
 .guard { fill: var(--guard); pointer-events: none; }
 /* A tank: a guard with a grey rim, which cannot be eaten. */
-.guard.tank { stroke: var(--muted); stroke-width: .09; }
+.guard.tank { stroke: #9aa6b2; stroke-width: .1; }
 .guard.tank.sel { stroke: #fff; }
 .guard.sel { stroke: #fff; stroke-width: .08; }
 .nose { fill: #fff; pointer-events: none; }
@@ -240,6 +244,8 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 
 .sq { width: 34px; height: 34px; flex: none; padding: 0; display: inline-grid; place-items: center; }
 .sq svg { width: 16px; height: 16px; }
+/* The header's left and right arrows are half-width. */
+#prev-room, #next-room, #pool-prev, #pool-next { width: 17px; }
 .box:empty { display: none; }
 .box { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px;  }
 .box strong { font-family: var(--display); font-size: 13px; }
@@ -352,6 +358,9 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       </button>
+      <button class="sq play" id="play-room" type="button" aria-label="Play this room in the game" title="Play this room" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z" fill="currentColor"/></svg>
+      </button>
       <button class="sq" id="game-settings" type="button" aria-label="Game settings" hidden>
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>
       </button>
@@ -411,8 +420,8 @@ const W = 11, H = 17;
 const GUARD_SIGHT = 4;
 // How far old rooms' guards looked when they did not say, and the most they could. Mirrors GuardDef.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
-// Times are in ticks. One snake move is TICKS_PER_MOVE ticks.
-const TICKS_PER_MOVE = 8, OLD_SPIN_EVERY = 16, MAX_TICKS = 800, FORMAT = 5;
+// Times are in steps, the game's one unit of time. One snake move is STEPS_PER_MOVE steps.
+const STEPS_PER_MOVE = 2, OLD_SPIN_EVERY = 4, MAX_STEPS = 200, FORMAT = 6;
 const edgeLen = side => side === "N" || side === "S" ? W : H;
 const mid = side => Math.floor(edgeLen(side) / 2);
 const SIDES = "NESW";
@@ -431,20 +440,21 @@ const isDoorCell = (room, x, y) => { const e = edgeOf(x, y); return !!e && room.
 const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i => ({ side, i, cell: edgeCell(side, i) })));
 const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
-// Walking speeds are global: ticks a guard, or a tank, takes to walk one cell. Mirror GameConfig.
-const GUARD_SPEED = 8, TANK_SPEED = 16;
+// Walking speeds are global: steps a guard, or a tank, takes to walk one cell. Mirror GameConfig.
+const GUARD_SPEED = 2, TANK_SPEED = 4;
 const speedOf = g => g.tank ? TANK_SPEED : GUARD_SPEED;
-// Ticks a guard waits at a node that does not say, and the wait a new node starts with. Mirrors GuardDef.DefaultWait.
-const DEFAULT_WAIT = 16;
+// Steps a guard waits at a node that does not say, and the wait a new node starts with. Mirrors GuardDef.DefaultWait.
+const DEFAULT_WAIT = 4;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
-  { id: "S", label: "Start", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".24" fill="var(--snake)"/>' },
+  { id: "S", label: "Start", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".126" y=".126" width=".748" height=".748" rx=".238" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
   { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
-  { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".3" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/><circle cx=".5" cy=".5" r=".12" fill="var(--switch)"/>' },
+  { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".44" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
   { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><path d="M.2 .5H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
+  { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .24L.76 .76M.76 .24L.24 .76" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
@@ -478,27 +488,29 @@ function blankRoom() {
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
   return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {} };
 }
-const DEFAULT_GRATE = { on: 4, off: 36, delay: 0 };
+const DEFAULT_GRATE = { on: 1, off: 9, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
   return room.grates[key] || (room.grates[key] = { ...DEFAULT_GRATE });
 }
-// A button is a "b" tile and a door a "d" tile while editing. A button's links (the cells of the doors and
-// buttons it triggers) live in room.buttons under "x,y"; whether a door starts open, in room.gates.
-const DEFAULT_GATE = { open: false };
+// A button is a "b" tile and a door a "d" tile while editing. A button's links (the doors it helps trigger)
+// live in room.buttons under "x,y"; whether a door starts open and keeps its state once triggered, in room.gates.
+const DEFAULT_GATE = { open: false, hold: false };
 function buttonAt(room, x, y) { const key = x + "," + y; return room.buttons[key] || (room.buttons[key] = { links: [] }); }
 function gateAt(room, x, y) { const key = x + "," + y; return room.gates[key] || (room.gates[key] = { ...DEFAULT_GATE }); }
-const isLinkTarget = (room, x, y) => "bd".includes(tileAt(room, x, y)) && inside(x, y);
+// Buttons link only to doors: a door triggers while every button linked to it is pressed.
+const isLinkTarget = (room, x, y) => tileAt(room, x, y) === "d" && inside(x, y);
 // Mirrors GrateDef.IsActive in the game.
-const grateLit = (g, tick) => tick >= g.delay && (tick - g.delay) % (g.on + g.off) < g.on;
+const grateLit = (g, step) => step >= g.delay && (step - g.delay) % (g.on + g.off) < g.on;
 // Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
-// Before format 2, rooms were 11 rows tall and counted time in snake moves instead of ticks;
-// format 2 counted in ticks twice as long as today's.
+// Before format 2, rooms were 11 rows tall and counted time in snake moves (two steps each); format 2
+// counted ticks two to a step, and formats 3 to 5 ticks four to a step. From format 6 times are in steps.
 const OLD_H = 11;
 function upgradeRoom(raw) {
   const out = JSON.parse(JSON.stringify(raw));
-  const scale = (out.v | 0) >= 3 ? 1 : (out.v | 0) === 2 ? 2 : TICKS_PER_MOVE;
+  const v = out.v | 0, scale = v >= 6 ? 1 : v >= 3 ? .25 : v === 2 ? .5 : STEPS_PER_MOVE;
+  const T = n => Math.round((n | 0) * scale);
   const shift = Array.isArray(out.tiles) && out.tiles.length === OLD_H ? (H - OLD_H) / 2 : 0;
   if (shift) {
     const open = "#" + ".".repeat(W - 2) + "#";
@@ -507,13 +519,13 @@ function upgradeRoom(raw) {
   }
   for (const g of Array.isArray(out.grates) ? out.grates : []) {
     if (g && Array.isArray(g.at)) g.at = [g.at[0], (g.at[1] | 0) + shift];
-    for (const k of ["on", "off", "delay"]) if (g && g[k] != null) g[k] = (g[k] | 0) * scale;
+    for (const k of ["on", "off", "delay"]) if (g && g[k] != null) g[k] = T(g[k]);
   }
   for (const g of Array.isArray(out.guards) ? out.guards : []) {
     if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 6 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift, p[5], (p[6] | 0) + shift]
       : p.length > 4 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale, p[3], (p[4] | 0) + shift]
       : p.length > 2 ? [p[0], (p[1] | 0) + shift, (p[2] | 0) * scale] : [p[0], (p[1] | 0) + shift]);
-    if (g && g.speed != null) g.speed = (g.speed | 0) * scale;
+    if (g && g.speed != null) g.speed = T(g.speed);
   }
   out.v = FORMAT;
   return out;
@@ -543,14 +555,14 @@ function normalizeRoom(raw) {
     const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
     setTile(room, x, y, "f");
-    room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_TICKS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_TICKS), delay: clamp(g.delay | 0, 0, MAX_TICKS) };
+    room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_STEPS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_STEPS), delay: clamp(g.delay | 0, 0, MAX_STEPS) };
   }
   // Buttons and doors worked by them ("gates" in room data). Mirrors RoomDef.FromJson.
   for (const g of Array.isArray(raw.gates) ? raw.gates : []) {
     const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
     setTile(room, x, y, "d");
-    room.gates[x + "," + y] = { open: g.open === true };
+    room.gates[x + "," + y] = { open: g.open === true, hold: g.hold === true };
   }
   for (const b of Array.isArray(raw.buttons) ? raw.buttons : []) {
     const x = b && b.at ? b.at[0] | 0 : -1, y = b && b.at ? b.at[1] | 0 : -1;
@@ -559,13 +571,17 @@ function normalizeRoom(raw) {
     room.buttons[x + "," + y] = { links: (Array.isArray(b.links) ? b.links : []).map(t => [t[0] | 0, t[1] | 0]) };
   }
   pruneLinks(room);
+  for (const c of Array.isArray(raw.crates) ? raw.crates : []) {
+    const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
+    if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "c");
+  }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
-    // A node is [x, y, ticks to wait there, look x, look y, back look x, back look y]: the cells the guard
+    // A node is [x, y, steps to wait there, look x, look y, back look x, back look y]: the cells the guard
     // looks at from there, and from there on its way back. With no wait given, the guard pauses for its old
     // speed if the room gave one (speed is global now and otherwise ignored), or else the default wait.
-    const speed = clamp(g.speed == null ? DEFAULT_WAIT : g.speed | 0, 1, MAX_TICKS);
+    const speed = clamp(g.speed == null ? DEFAULT_WAIT : g.speed | 0, 1, MAX_STEPS);
     const nodes = (Array.isArray(g.path) ? g.path : []).filter(p => inside(p[0] | 0, p[1] | 0));
-    const path = nodes.map(p => [p[0] | 0, p[1] | 0, clamp(p.length > 2 ? p[2] | 0 : speed, 0, MAX_TICKS)]);
+    const path = nodes.map(p => [p[0] | 0, p[1] | 0, clamp(p.length > 2 ? p[2] | 0 : speed, 0, MAX_STEPS)]);
     if (!path.length) continue;
     const sight = clamp(g.sight == null ? DEFAULT_SIGHT : g.sight | 0, 1, MAX_SIGHT);
     const old = oldLooks(room, path, !!g.loop, SIDES.includes(g.facing) ? g.facing : "S", sight);
@@ -606,7 +622,7 @@ const inRoom = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 // The nearest compass step to an offset (ties go north or south). Mirrors RoomDef.Cardinal.
 const cardinal = ([x, y]) => Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, y < 0 ? -1 : 1];
 // Turns a guard into one that stands at `at` and turns a quarter (clockwise for spin 1) every `wait`
-// ticks: four looping nodes on that cell. The first node looks the way it starts, `face`, and each other
+// steps: four looping nodes on that cell. The first node looks the way it starts, `face`, and each other
 // node a quarter on from the one before.
 function spinPath(g, at, face, spin, wait) {
   g.path = [0, 1, 2, 3].map(k => { const d = turnLook(face, spin * k), t = lookTarget(at[0], at[1], [d[0] * DEFAULT_SIGHT, d[1] * DEFAULT_SIGHT]); return [at[0], at[1], wait, ...t, ...t]; });
@@ -622,7 +638,8 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const slug = s => s.toLowerCase().trim().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 const inside = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
 const tileAt = (room, x, y) => room.tiles[y][x];
-const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#";
+// Crates block guards and their sight like walls. Mirrors Game.IsOpen.
+const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#" && tileAt(room, x, y) !== "c";
 function setTile(room, x, y, ch) {
   const row = room.tiles[y];
   room.tiles[y] = row.slice(0, x) + ch + row.slice(x + 1);
@@ -675,18 +692,18 @@ function buildRoute(room, g) {
   return { cells, waits, looks };
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
-// Mirrors the guards in Game.TickWorld: stand for the cell's wait, then take `speed` ticks to step.
+// Mirrors the guards in Game.StepWorld: stand for the cell's wait, then take `speed` steps to walk a cell.
 // A guard turns to a cell's look one snake move after it walks onto it (or as it leaves, if sooner) and keeps
 // it through the wait and the walk on. When the next cell is the same cell it turns there at once, without a
 // step. It starts on its first node, facing its look.
-function guardAt(g, route, tick) {
+function guardAt(g, route, step) {
   const { cells, waits, looks } = route, n = cells.length;
   if (n < 2) return { pos: cells[0], look: looks[0] };
   const same = i => cells[(i + 1) % n][0] === cells[i][0] && cells[(i + 1) % n][1] === cells[i][1];
   let i = 0, clock = 0, look = looks[0], due = -1;
-  for (let t = 0; t < tick; t++) {
+  for (let t = 0; t < step; t++) {
     clock++;
-    if (due >= 0 && t - due >= TICKS_PER_MOVE) { look = looks[i]; due = -1; }
+    if (due >= 0 && t - due >= STEPS_PER_MOVE) { look = looks[i]; due = -1; }
     if (!same(i) && clock >= waits[i] + speedOf(g)) { clock = 0; look = looks[i]; i = (i + 1) % n; due = t; }
     for (let k = 0; k < n && clock >= waits[i] && same(i); k++) { i = (i + 1) % n; look = looks[i]; clock = 0; due = -1; }
   }
@@ -760,20 +777,18 @@ function validate(room, pool) {
         errs.push(`${label} sees the start tile at ${sp[0]},${sp[1]} on the first turn.`);
     }
   });
-  // Buttons and doors: a door nothing opens, a button that does nothing, or links in a loop.
+  // Buttons and doors: a door nothing opens, or a button that does nothing.
   const linked = new Set(allLinks(room).map(([, t]) => t.join()));
   for (const c of findAll(room, "d")) if (!linked.has(c.join()) && !gateAt(room, c[0], c[1]).open) warns.push(`The door at ${c[0]},${c[1]} starts shut and no button opens it.`);
   for (const c of findAll(room, "b")) if (!buttonAt(room, c[0], c[1]).links.length) warns.push(`The button at ${c[0]},${c[1]} is not linked to anything.`);
-  const loops = c => { const seen = new Set(); let frontier = [c.join()]; while (frontier.length) { const next = []; for (const k of frontier) for (const t of (room.buttons[k] || { links: [] }).links) { const tk = t.join(); if (tk === c.join()) return true; if (!seen.has(tk)) { seen.add(tk); next.push(tk); } } frontier = next; } return false; };
-  for (const c of findAll(room, "b")) if (loops(c)) { warns.push(`The button at ${c[0]},${c[1]} is in a loop of links.`); break; }
   if (pool && pool.some(r => r.id === room.id) && state.loadedId !== room.id) warns.push(`Saving will replace the pool room with id "${room.id}".`);
   return { errs, warns };
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  const gates = findAll(room, "d").map(c => ({ at: c, ...(gateAt(room, c[0], c[1]).open ? { open: true } : {}) }));
+  const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
   const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
-  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbd]/g, ".")), grates, gates, buttons, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdc]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -782,7 +797,8 @@ function roomJson(room, indent) {
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.gates.length ? `${p}  "gates": [${r.gates.map(g => q(g)).join(", ")}],\n` : "") +
-    (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
+    (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") +
+    (r.crates.length ? `${p}  "crates": [${r.crates.map(c => q(c)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
@@ -792,7 +808,8 @@ let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
-const brush = { G: { look: [0, DEFAULT_SIGHT] }, T: { look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE } };
+// New guards and tanks face north.
+const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -800,15 +817,18 @@ function lookTarget(x, y, [dx, dy]) {
 }
 // source: which pool the panel shows, "local" (saved on this device) or "remote" (the repo's rooms.json, kept
 // in memory only). roomSource: which one the open room came from, and is saved back to.
-const state = { source: "local", roomSource: "local", poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
-const preview = { tick: 0 };
+// Which pool is selected (the game plays the same one), kept on this device.
+const SOURCE_KEY = "cloak-and-adder.pool-source";
+const savedSource = (() => { try { return localStorage.getItem(SOURCE_KEY) === "remote" ? "remote" : "local"; } catch { return "local"; } })();
+const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
+const preview = { step: 0 };
 const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door" };
 
 function touch() {
   const r = state.room;
   for (const key of Object.keys(r.grates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "f") delete r.grates[key]; }
   pruneLinks(r);
-  state.dirty = true; preview.tick = 0; render();
+  state.dirty = true; preview.step = 0; render();
 }
 // Drops button and door data whose tile has gone, and links that no longer point at a door or another button.
 function pruneLinks(r) {
@@ -955,11 +975,9 @@ const stopStepping = () => { clearTimeout(stepTimer); stepTimer = 0; };
 addEventListener("pointerup", stopStepping);
 addEventListener("pointercancel", stopStepping);
 // A number set with minus and plus only. Holding a button keeps stepping.
-// One step is STEP ticks (GameConfig.TicksPerStep). Rooms store ticks; the settings show and change steps.
-const STEP = 4;
-const steps = ticks => String(Math.round(ticks / STEP * 100) / 100);
-// The next value up or down: the next multiple of STEP, so odd values left by old rooms line up again.
-function stepFrom(v, dir) { return dir > 0 ? Math.floor(v / STEP) * STEP + STEP : Math.ceil(v / STEP) * STEP - STEP; }
+// Times are whole steps, as rooms store them.
+const steps = n => String(n);
+function stepFrom(v, dir) { return v + dir; }
 function stepper(id, label, value, min, max, apply, commit = touch) {
   let current = value;
   const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); commit(); return true; };
@@ -1007,24 +1025,25 @@ function settingsFor() {
 const toolHasSettings = id => id === "f" || id === "d";
 function gateFields(prefix, g, commit = touch) {
   return [pick(prefix + "-open", "Starts", g.open ? 1 : 0, [[0, "Shut"], [1, "Open"]], v => g.open = v === "1", commit),
-    el("p", { class: "hint", text: "A button linked to it turns it the other way while pressed." })];
+    pick(prefix + "-hold", "Keep state when triggered", g.hold ? 1 : 0, [[0, "No"], [1, "Yes"]], v => g.hold = v === "1", commit),
+    el("p", { class: "hint", text: g.hold ? "Turns the other way once every button linked to it is pressed, and stays that way, holding its buttons down." : "Turns the other way while every button linked to it is pressed." })];
 }
 function buttonFields(b) {
   const n = b.links.length;
-  return [el("p", { class: "hint", text: "Drag from the button onto a door or another button to link it; drag onto a linked one again to unlink. Linked buttons must all be pressed at once." }),
+  return [el("p", { class: "hint", text: "Drag from the button onto a door to link it; drag onto a linked one again to unlink. A door needs every button linked to it pressed at once." }),
     el("p", { class: "hint", text: n ? `${n} link${n > 1 ? "s" : ""}.` : "No links yet." }),
     el("button", { type: "button", class: "add-node", text: "Clear links", disabled: !n, onclick: () => { b.links = []; touch(); } })];
 }
 function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
-      number(prefix + "-on", "Lit (steps)", g.on, 1, MAX_TICKS, v => g.on = v, commit, true),
-      number(prefix + "-off", "Off (steps)", g.off, 1, MAX_TICKS, v => g.off = v, commit, true)),
-    number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
+      number(prefix + "-on", "Lit (steps)", g.on, 1, MAX_STEPS, v => g.on = v, commit, true),
+      number(prefix + "-off", "Off (steps)", g.off, 1, MAX_STEPS, v => g.off = v, commit, true)),
+    number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_STEPS, v => g.delay = v, commit)];
 }
 // Quick paths, below the path list.
 function guardFields(g) {
   return [el("div", { class: "quick" },
-      el("button", { type: "button", id: "quick-spin", text: "Spin", title: "Stand on this node and turn a quarter every 16 ticks", onclick: quickSpin }),
+      el("button", { type: "button", id: "quick-spin", text: "Spin", title: "Stand on this node and turn a quarter every 4 steps", onclick: quickSpin }),
       el("button", { type: "button", id: "quick-loop", text: "4 loop", title: "Walk a square loop through four corners, starting here", onclick: quickLoop }))];
 }
 // The quick paths start from the selected node.
@@ -1118,7 +1137,7 @@ function nodeList(g) {
     list.append(el("div", { class: "node-row" },
       el("button", { type: "button", class: "idx", text: String(j + 1), "aria-label": `Select node ${j + 1}`, "aria-pressed": String(state.sel.node === j),
         onclick: () => { state.sel.node = j; render(); } }),
-      stepper(`g-wait-${j}`, `Wait at node ${j + 1}`, n[2], 0, MAX_TICKS, v => n[2] = v),
+      stepper(`g-wait-${j}`, `Wait at node ${j + 1}`, n[2], 0, MAX_STEPS, v => n[2] = v),
       remove));
   });
   list.append(gap(g.path.length, "Add a node after the last one", addNode));
@@ -1179,6 +1198,8 @@ function setDoorCell(x, y, on) {
   r.doors = sidesOf(r);
   touch();
 }
+// A button's guide line, as the game draws it: from the button's centre along its row, then along the target's column.
+const linkPoints = (f, t) => `${f[0] + .5},${f[1] + .5} ${t[0] + .5},${f[1] + .5} ${t[0] + .5},${t[1] + .5}`;
 function renderBoard() {
   const room = state.room, svg = $("board"), sel = state.sel;
   svg.replaceChildren();
@@ -1190,29 +1211,34 @@ function renderBoard() {
     svg.append(sv("rect", { x, y, width: 1, height: 1, class: cls }));
     if (door) svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: edge[0] }));
     if (!inside(x, y)) continue;
-    if (ch === "S") svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .24, class: "m-spawn" }));
+    if (ch === "S") svg.append(sv("rect", { x: x + .126, y: y + .126, width: .748, height: .748, rx: .238, class: "m-spawn" }));
     if (ch === "f") {
-      svg.append(sv("rect", { x: x + .1, y: y + .1, width: .8, height: .8, rx: .08, class: "m-grate" + (grateLit(grateAt(room, x, y), preview.tick) ? " lit" : "") }));
-      svg.append(sv("path", { d: `M${x + .3} ${y + .18}v.64M${x + .5} ${y + .18}v.64M${x + .7} ${y + .18}v.64`, class: "m-grate-bars" }));
+      const gr = grateAt(room, x, y), lit = grateLit(gr, preview.step) ? " lit" : grateLit(gr, preview.step + STEPS_PER_MOVE) ? " warm" : "";
+      svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
+      svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
-    if (ch === "k") svg.append(sv("rect", { x: x + .32, y: y + .32, width: .36, height: .36, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
+    if (ch === "k") svg.append(sv("rect", { x: x + .3, y: y + .3, width: .4, height: .4, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
     if (ch === "d") {
-      if (gateAt(room, x, y).open) svg.append(sv("rect", { x: x + .1, y: y + .1, width: .8, height: .8, rx: .06, class: "m-gate open" }));
+      if (gateAt(room, x, y).open) svg.append(sv("rect", { x: x + .08, y: y + .08, width: .84, height: .84, rx: .06, class: "m-gate open" }));
       else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
     }
-    if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .3, class: "m-button" }));
+    if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
+    if (ch === "c") {
+      svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
+      svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));
+    }
     if (ch === "S" || ch === "X") svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: ch }));
   }
   // Button links: bright for the selected button, with a dot at each target.
   for (const [from, t] of allLinks(room)) {
     const on = sel && sel.kind === "tile" && sel.x === from[0] && sel.y === from[1] ? " sel" : "";
-    svg.append(sv("line", { x1: from[0] + .5, y1: from[1] + .5, x2: t[0] + .5, y2: t[1] + .5, class: "m-link" + on }));
+    svg.append(sv("polyline", { points: linkPoints(from, t), class: "m-link" + on }));
     svg.append(sv("circle", { cx: t[0] + .5, cy: t[1] + .5, r: .08, class: "m-link-end" }));
   }
   if (linkDrag && linkDrag.cell) {
     const [fx, fy] = linkDrag.from, [cx, cy] = linkDrag.cell;
     if (cx !== fx || cy !== fy) {
-      svg.append(sv("line", { x1: fx + .5, y1: fy + .5, x2: cx + .5, y2: cy + .5, class: "m-link drag" }));
+      svg.append(sv("polyline", { points: linkPoints(linkDrag.from, linkDrag.cell), class: "m-link drag" }));
       svg.append(sv("rect", { x: cx + .04, y: cy + .04, width: .92, height: .92, class: "drop" + (linkDrag.ok ? "" : " bad") }));
     }
   }
@@ -1222,14 +1248,14 @@ function renderBoard() {
     if (!route) return;
     const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
-    const now = guardAt(g, route, preview.tick);
+    const now = guardAt(g, route, preview.step);
     for (const c of visionCells(room, now.pos, now.look)) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: "vision" }));
     live.push({ now, on: on + (g.tank ? " tank" : "") });
   });
   for (const { now, on } of live) {
     const [x, y] = now.pos, rot = `rotate(${eighthAngle(now.look)} ${x + .5} ${y + .5})`;
-    svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .3, class: "guard" + on, transform: rot }));
-    svg.append(sv("polygon", { points: `${x + .5},${y + .04} ${x + .7},${y + .3} ${x + .3},${y + .3}`, class: "nose", transform: rot }));
+    svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .34, class: "guard" + on, transform: rot }));
+    svg.append(sv("polygon", { points: `${x + .5},${y + .02} ${x + .7},${y + .3} ${x + .3},${y + .3}`, class: "nose", transform: rot }));
   }
   // Path nodes: always for the selected guard, and for every guard while the Guard path tool is picked.
   const picked = selGuard();
@@ -1249,7 +1275,7 @@ function renderBoard() {
   }
   if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
-  const moves = preview.tick / TICKS_PER_MOVE;
+  const moves = preview.step / STEPS_PER_MOVE;
   $("pv-step").setAttribute("aria-label", `Step the guards one snake move${moves ? ` (now at move ${moves})` : ""}`);
   $("pv-step").title = moves ? `Guard preview: move ${Math.floor(moves)}` : "Step the guards one snake move";
   renderPlay();
@@ -1299,7 +1325,8 @@ function renderPool() {
       el("div", { class: "row" }, el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` }),
         ...(findAll(r, "S").length ? [el("span", { class: "badge start", text: "start" })] : []),
         ...(findAll(r, "X").length ? [el("span", { class: "badge exit", text: "exit" })] : []),
-        ...(tokenPush && changed[state.source].has(r.id) ? [el("span", { class: "badge changed", text: "changed", title: "Saved here since it was last pushed" })] : [])));
+        ...(state.source === "remote" ? (editedRemote(r) ? [el("span", { class: "badge changed", text: "local changes", title: "Changed on this device since the remote pool was loaded" })] : [])
+          : tokenPush && changed.local.has(r.id) ? [el("span", { class: "badge changed", text: "changed", title: "Saved here since it was last pushed" })] : [])));
     const sure = confirmDelete === r.id;
     const del = el("button", { type: "button", class: "sq danger" + (sure ? " confirm" : ""), "aria-label": sure ? `Confirm deleting ${r.id}` : `Delete ${r.id}`, title: sure ? "Tap again to delete" : "Delete" });
     del.innerHTML = TRASH_ICON;   // fixed markup, never user data
@@ -1332,7 +1359,7 @@ const fail = e => toast("That did not save: " + (e && e.message || e), true);
 function loadRoom(r) {
   state.room = normalizeRoom(exportRoom(r));
   state.poolOpen = false; state.roomSource = state.source;
-  state.loadedId = r.id; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
+  state.loadedId = r.id; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.step = 0;
   syncFields(); render();
   toast("");
 }
@@ -1375,7 +1402,7 @@ function paint(e, first) {
   if (!first && linkDrag) {
     const t = tileAt(room, x, y), [fx, fy] = linkDrag.from;
     linkDrag.cell = [x, y];
-    linkDrag.ok = (x !== fx || y !== fy) && ("bd".includes(t) || t === ".");
+    linkDrag.ok = (x !== fx || y !== fy) && (t === "d" || t === ".");
     pendingToggle = false;
     return renderBoard();
   }
@@ -1413,13 +1440,13 @@ function moveSelection(x, y) {
 function guardOn(x, y, tank) {
   const room = state.room, kind = g => tank == null || !!g.tank === tank;
   let i = room.guards.findIndex(g => kind(g) && g.path[0][0] === x && g.path[0][1] === y);
-  if (i < 0) i = room.guards.findIndex(g => { if (!kind(g)) return false; const r = buildRoute(room, g); if (!r) return false; const p = guardAt(g, r, preview.tick).pos; return p[0] === x && p[1] === y; });
+  if (i < 0) i = room.guards.findIndex(g => { if (!kind(g)) return false; const r = buildRoute(room, g); if (!r) return false; const p = guardAt(g, r, preview.step).pos; return p[0] === x && p[1] === y; });
   return i;
 }
 // Removes what the tool places, if it is on this cell. Returns whether anything went.
 function removeAt(tool, x, y) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
-  if ("#SXkfbd".includes(tool)) {
+  if ("#SXkfbdc".includes(tool)) {
     if (tileAt(room, x, y) !== tool) return false;
     setTile(room, x, y, ".");
     if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
@@ -1475,6 +1502,8 @@ function applyAt(tool, x, y, first, dropped) {
     if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
     room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], tank: tool === "T" });
+    // Placed by pressing on the grid: keep dragging and its first node's look node follows the cursor.
+    if (first && !dropped) { state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 }; lookDrag = 3; }
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     if (tool === "d") room.gates[x + "," + y] = { ...brush.d };
@@ -1529,7 +1558,7 @@ function leaving(key) {
 }
 function newRoom() {
   if (state.view === "room" && !leaving("new")) return;
-  state.room = blankRoom(); state.loadedId = null; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.tick = 0;
+  state.room = blankRoom(); state.loadedId = null; state.sel = null; state.tool = null; state.dirty = false; state.view = "room"; preview.step = 0;
   state.poolOpen = false; state.roomSource = state.source;
   syncFields(); render(); toast("");
 }
@@ -1544,6 +1573,7 @@ $("close-room").addEventListener("click", () => { state.poolOpen = !state.poolOp
 // The arrows swap between the two pools; the remote one is fetched the first time it is shown.
 function swapPool() {
   state.source = state.source === "remote" ? "local" : "remote";
+  try { localStorage.setItem(SOURCE_KEY, state.source); } catch { }
   pool = state.source === "remote" ? remotePool : localPool;
   confirmDelete = null;
   if (state.source === "remote" && !remoteLoaded) syncRemote();
@@ -1599,9 +1629,9 @@ $("import").addEventListener("click", async () => {
 });
 
 // Preview: step the guards one turn at a time.
-// Play runs the preview a tick at a time, at the game's 25 ms tick, for up to 128 snake moves. Anything that
+// Play runs the preview a step at a time, at the game's 100 ms step, for up to 128 snake moves. Anything that
 // moves the preview elsewhere (stepping, stopping, an edit that restarts it) stops the playing.
-const PLAY_MOVES = 128, PLAY_TICK_MS = 25;
+const PLAY_MOVES = 128, PLAY_STEP_MS = 100;
 let playTimer = 0, playAt = -1;
 function stopPlaying() { clearInterval(playTimer); playTimer = 0; renderPlay(); }
 function renderPlay() {
@@ -1609,22 +1639,22 @@ function renderPlay() {
   const b = $("pv-play"), away = !!playTimer;
   b.firstElementChild.innerHTML = away ? '<rect x="3.5" y="2.5" width="3" height="11" rx=".5" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx=".5" fill="currentColor"/>' : '<path d="M4 2.5v11l9-5.5z" fill="currentColor"/>';
   b.setAttribute("aria-label", playTimer ? "Pause the guards" : "Play the guards for 128 snake moves");
-  $("pv-count").textContent = `Step ${Math.floor(preview.tick / TICKS_PER_MOVE) + 1}`;
+  $("pv-count").textContent = `Step ${preview.step + 1}`;
 }
 function startPlaying() {
-  if (preview.tick >= PLAY_MOVES * TICKS_PER_MOVE) preview.tick = 0;
-  playAt = preview.tick;
+  if (preview.step >= PLAY_MOVES * STEPS_PER_MOVE) preview.step = 0;
+  playAt = preview.step;
   playTimer = setInterval(() => {
-    if (preview.tick !== playAt || state.view !== "room") return stopPlaying();
-    playAt = ++preview.tick;
+    if (preview.step !== playAt || state.view !== "room") return stopPlaying();
+    playAt = ++preview.step;
     renderBoard();
-    if (preview.tick >= PLAY_MOVES * TICKS_PER_MOVE) stopPlaying();
-  }, PLAY_TICK_MS);
+    if (preview.step >= PLAY_MOVES * STEPS_PER_MOVE) stopPlaying();
+  }, PLAY_STEP_MS);
   renderPlay();
 }
 $("pv-play").addEventListener("click", () => playTimer ? stopPlaying() : startPlaying());
-$("pv-step").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.tick = (Math.floor(preview.tick / TICKS_PER_MOVE) + 1) * TICKS_PER_MOVE; renderBoard(); });
-$("pv-reset").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.tick = 0; renderBoard(); });
+$("pv-step").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.step++; renderBoard(); });
+$("pv-reset").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.step = 0; renderBoard(); });
 
 // ---------- Pool storage ----------
 // The shared database when the page has one; otherwise this browser only.
@@ -1639,14 +1669,25 @@ function setPool(rooms) {
   poolLoaded = true;
   renderPool(); renderChecks();
 }
-// The remote pool: the repo's rooms.json. Edits to it stay in this page and go when it reloads.
+// The remote pool: the repo's rooms.json. This device keeps a clean copy as it was last loaded and an
+// edited one, so rooms changed here can be shown without loading it again. Sync replaces both.
 const REMOTE_URLS = ["https://raw.githubusercontent.com/filthmancer/cloak-and-adder/main/src/CloakAndAdder.Web/wwwroot/rooms.json", "../rooms.json"];
-let localPool = [], remotePool = [], remoteLoaded = false;
+const REMOTE_CLEAN_KEY = "cloak-and-adder.remote-clean", REMOTE_EDIT_KEY = "cloak-and-adder.remote-edit";
+const readRooms = key => { try { const d = JSON.parse(localStorage.getItem(key) || "null"); const l = Array.isArray(d) ? d : d && d.rooms; return Array.isArray(l) ? l.map(normalizeRoom) : null; } catch { return null; } };
+const roomKey = r => JSON.stringify(exportRoom(r));
+let localPool = [], remotePool = [], remoteLoaded = false, remoteClean = new Map();
+function setClean(rooms) {
+  remoteClean = new Map(rooms.map(r => [r.id, roomKey(r)]));
+  try { localStorage.setItem(REMOTE_CLEAN_KEY, poolJson(rooms)); } catch { }
+}
 function setRemote(rooms) {
   remotePool = rooms.sort((a, b) => a.id.localeCompare(b.id));
+  try { localStorage.setItem(REMOTE_EDIT_KEY, poolJson(remotePool)); } catch { }
   if (state.source === "remote") pool = remotePool;
   renderPool(); renderChecks();
 }
+// A remote room saved here that differs from the clean copy (or is not in it).
+const editedRemote = r => remoteClean.get(r.id) !== roomKey(r);
 const remoteStore = {
   save: async room => setRemote(remotePool.filter(r => r.id !== room.id).concat([room])),
   remove: async id => setRemote(remotePool.filter(r => r.id !== id)),
@@ -1660,8 +1701,9 @@ async function syncRemote(announce) {
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) continue;
       const data = await res.json();
-      changed.remote.clear();
-      setRemote((Array.isArray(data) ? data : data.rooms || []).map(normalizeRoom));
+      const rooms = (Array.isArray(data) ? data : data.rooms || []).map(normalizeRoom);
+      setClean(rooms);
+      setRemote(rooms.slice());
       remoteLoaded = ok = true;
       if (announce) toast(`Loaded ${remotePool.length} rooms from the remote pool.`);
       break;
@@ -1726,6 +1768,16 @@ function useDbStore(db) {
     poolLoaded = true; renderPool();
   });
 }
+// The remote pool kept on this device from last time, if any; otherwise it loads when first shown.
+{
+  const clean = readRooms(REMOTE_CLEAN_KEY);
+  if (clean) {
+    remoteClean = new Map(clean.map(r => [r.id, roomKey(r)]));
+    remotePool = (readRooms(REMOTE_EDIT_KEY) || clean).sort((a, b) => a.id.localeCompare(b.id));
+    remoteLoaded = true;
+    if (state.source === "remote") pool = remotePool;
+  } else if (state.source === "remote") syncRemote();
+}
 async function connect() {
   if (EMBEDDED) {
     document.body.classList.add("embedded");
@@ -1733,6 +1785,13 @@ async function connect() {
     $("back-to-game").addEventListener("click", () => parent.postMessage("cloak-and-adder:close-editor", location.origin));
     // The game's settings menu, the same one as its header's, opens over this frame.
     $("game-settings").hidden = false;
+    // Play: the game builds a level of just this room, as it is now (saved or not), and drops the snake in.
+    $("play-room").hidden = false;
+    $("play-room").addEventListener("click", () => {
+      const { errs } = validate(state.room, pool);
+      if (errs.length) return toast(errs[0], true);
+      parent.postMessage({ type: "cloak-and-adder:play-room", room: JSON.stringify(exportRoom(state.room)) }, location.origin);
+    });
     $("game-settings").addEventListener("click", () => parent.postMessage("cloak-and-adder:settings", location.origin));
     useGameStore();
     return connectPush();
@@ -1771,7 +1830,7 @@ function markChanged(source, id, on = true) {
   if (on) set.add(id); else set.delete(id);
   if (set === changed.local) try { localStorage.setItem(UNPUSHED_KEY, JSON.stringify([...set])); } catch { }
 }
-const changedRooms = () => pool.filter(r => changed[state.source].has(r.id));
+const changedRooms = () => pool.filter(r => state.source === "remote" ? editedRemote(r) : changed.local.has(r.id));
 function updatePushButton() {
   if (!tokenPush || pushing) return;
   const n = changedRooms().length, button = $("push-live");
@@ -1851,8 +1910,12 @@ async function pushChanged() {
         const now = (source === "remote" ? remotePool : localPool).find(r => r.id === room.id);
         if (!now || JSON.stringify(exportRoom(now)) === json) markChanged(source, room.id, false);
       }
-      // The remote pool shown here now matches what was pushed.
-      if (remoteLoaded) setRemote(remotePool.filter(r => !ids.includes(r.id)).concat(batches[i].map(x => normalizeRoom(JSON.parse(x.json)))));
+      // The remote pool kept here now matches what was pushed, clean copy included.
+      if (remoteLoaded) {
+        const sent = batches[i].map(x => normalizeRoom(JSON.parse(x.json)));
+        setClean([...remoteClean.values()].map(j => normalizeRoom(JSON.parse(j))).filter(r => !ids.includes(r.id)).concat(sent));
+        setRemote(remotePool.filter(r => !ids.includes(r.id)).concat(sent));
+      }
       pushSay(`Live: ${names}${part}.${state.dirty ? " The room open in the editor has unsaved changes, which were not sent." : ""} The game picks them up when it next starts (GitHub can take up to 5 minutes to serve the new file).`, false, run.html);
     }
   } catch (e) {

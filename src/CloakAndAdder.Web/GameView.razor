@@ -15,7 +15,7 @@
     {
         var game = _game;
         <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet">
-            <g class="camera" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
+            <g class="@(_game == _cameraGame ? "camera" : "camera snap")" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
 
                 @* Where guards were eaten: a faint splatter for the rest of the level. *@
@@ -43,7 +43,7 @@
                 {
                     foreach (var t in links)
                     {
-                        <line x1="@(button.X).5" y1="@(button.Y).5" x2="@(t.X).5" y2="@(t.Y).5" class="@(game.IsActive(button) ? "link on" : "link")" />
+                        <polyline points="@LinkPoints(button, t)" class="@(game.IsActive(button) ? "link on" : "link")" />
                     }
                 }
                 @foreach (var gate in game.Level.Gates.Keys)
@@ -60,7 +60,13 @@
                 }
                 @foreach (var button in game.Level.Buttons.Keys)
                 {
-                    <circle cx="@(button.X).5" cy="@(button.Y).5" r=".3" class="@(game.IsPressed(button) ? "button pressed" : "button")" />
+                    <circle cx="@(button.X).5" cy="@(button.Y).5" r=".44" class="@(game.IsPressed(button) ? "button pressed" : "button")" />
+                }
+                @* Crates over the buttons they press (the button's ring shows round the crate). *@
+                @foreach (var crate in game.Crates)
+                {
+                    <rect x="@(crate.X).12" y="@(crate.Y).12" width=".76" height=".76" rx=".06" class="crate" />
+                    <path d="M@(crate.X).24 @(crate.Y).24l.52 .52M@(crate.X).76 @(crate.Y).24l-.52 .52" class="crate-cross" />
                 }
                 @foreach (var (cell, color) in game.LockedDoors)
                 {
@@ -80,7 +86,7 @@
                 {
                     <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
-                        <rect x=".14" y=".14" width=".72" height=".72" rx=".2" class="@(i >= game.Snake.Count - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
+                        <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Snake.Count - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
                     </g>
                 }
 
@@ -88,7 +94,7 @@
                 {
                     <g @key="guard" class="mover" style="@((_motion == Motion.Smooth ? Translate(guard.WalkFrom, guard.WalkTo, guard.WalkProgress) : Translate(guard.Position)) + Glide)">
                         @* For one step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
-                        <g class="@(game.Turn - guard.HitTurn < _config.TicksPerMove ? "attack" : null)" style="@AttackDir(guard)">
+                        <g class="@(game.Turn - guard.HitTurn < _config.StepsPerMove ? "attack" : null)" style="@AttackDir(guard)">
                             <g transform="rotate(@guard.FacingAngle .5 .5)">
                                 <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Hits > 0 ? "guard hurt" : "guard") + (guard.IsTank ? " tank" : ""))" />
                                 <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
@@ -96,7 +102,15 @@
                         </g>
                         @if (guard.IsAlerted)
                         {
-                            <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark" /><circle cx=".5" cy=".03" r=".07" class="alert-mark" />
+                            if (guard.Mode == GuardMode.Suss)
+                            {
+                                @* "?" while it susses the head out. *@
+                                <path d="M.39 -.27a.11 .11 0 1 1 .16 .1q-.05 .03 -.05 .09" class="suss-mark" /><circle cx=".5" cy=".03" r=".07" class="alert-mark" />
+                            }
+                            else
+                            {
+                                <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark chase" /><circle cx=".5" cy=".03" r=".07" class="alert-mark chase" />
+                            }
                         }
                     </g>
                 }
@@ -104,10 +118,10 @@
                 <g @key="0" class="mover" style="@(SegmentStyle(game, 0))">
                     <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
                         @* Bumping an alerted guard: the head lunges forward. Bites alternate two classes so back-to-back ones each play. *@
-                        <g class="@(game.TickCount - game.LastBiteTick < _config.TicksPerMove ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
-                            <rect x=".06" y=".06" width=".88" height=".88" rx=".28" class="@(game.Digests.Contains(game.Head) ? "snake-head digest" : "snake-head")" />
-                            <circle cx=".32" cy=".3" r=".08" class="snake-eye" />
-                            <circle cx=".68" cy=".3" r=".08" class="snake-eye" />
+                        <g class="@(game.StepCount - game.LastBiteStep < _config.StepsPerMove ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
+                            <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="@(game.Digests.Contains(game.Head) ? "snake-head digest" : "snake-head")" />
+                            <circle cx=".347" cy=".33" r=".068" class="snake-eye" />
+                            <circle cx=".653" cy=".33" r=".068" class="snake-eye" />
                         </g>
                     </g>
                 </g>
@@ -119,15 +133,15 @@
                 @* Tail segments popping off, and new ones spawning in. Each plays once, then stays invisible. *@
                 @foreach (var effect in game.Effects)
                 {
-                    if (game.TickCount - effect.Tick > 32) continue;
+                    if (game.StepCount - effect.Step > 8) continue;
                     <g @key="effect" transform="translate(@effect.At.X @effect.At.Y)">
                         @if (effect.Grow)
                         {
-                            <circle cx=".5" cy=".5" r=".36" class="pop-in" />
+                            <circle cx=".5" cy=".5" r=".306" class="pop-in" />
                         }
                         else
                         {
-                            <rect x=".14" y=".14" width=".72" height=".72" rx=".2" class="pop-out" />
+                            <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="pop-out" />
                         }
                     </g>
                 }
@@ -137,16 +151,27 @@
                     {
                         if (game.TargetOf(guard) is { } target)
                         {
+                            var path = game.PathOf(guard);
+                            if (path.Count > 0)
+                            {
+                                <polyline class="guard-path" points="@PathPoints(guard.Position, path)" />
+                            }
                             <rect x="@(target.X).08" y="@(target.Y).08" width=".84" height=".84" rx=".1" class="guard-target" />
                         }
                     }
                 }
+                @* Fog over everything outside the room the snake is in (its walls stay clear), so other rooms stay unseen. *@
+                <path class="fog" fill-rule="evenodd" d="@FogPath(game)" />
             </g>
         </svg>
 
+        @* While a room is being tried the editor stays loaded, hidden, so going back to it keeps its edits. *@
+        @if (_editorOpen || _testRoom is not null)
+        {
+            <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1" hidden="@(!_editorOpen)"></iframe>
+        }
         @if (_editorOpen)
         {
-            <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1"></iframe>
             @* The editor's pool header has a settings button that opens the same menu over the frame. *@
             @if (_menuOpen)
             {
@@ -175,6 +200,7 @@
                 <span class="hud-room">@RoomName(game)</span>
             </span>
             <span class="hud-buttons">
+                <span class="hud-pool" title="@(_testRoom is null ? "The room pool this level was built from, as selected in the editor" : "Trying a room from the editor: the pencil goes back to it")">@(_testRoom is not null ? $"Testing {_testRoom.Id}" : _remoteSelected ? "Remote pool" : "Local pool")</span>
                 <button class="icon" @onclick="Regenerate" aria-label="New layout for this level" title="New layout for this level">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                 </button>
@@ -203,7 +229,7 @@
             <div class="overlay" @onclick="Continue">
                 <div class="panel">
                     <h1>@Headline(game.Status)</h1>
-                    <p>@(game.Status == GameStatus.Escaped ? "Tap or press Enter for the next level" : "Tap or press Enter to retry")</p>
+                    <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the next level" : "Tap or press Enter to retry")</p>
                 </div>
             </div>
         }
@@ -220,7 +246,7 @@
                     <h2>How to play</h2>
                     <ul>
                         <li>Swipe or use the arrow keys to set off. You keep moving until you hit a wall.</li>
-                        <li>Guards only see your head. One that spots you shows <b>!</b> and chases you; if it runs into your head you lose a tail segment. Stay out of its sight and it gives up.</li>
+                        <li>Guards only see your head. One that spots you shows <b>?</b> while it susses you out, then <b>!</b> and chases you; if it runs into your head you lose a tail segment. Stay out of its sight and it gives up.</li>
                         <li>Bite a guard from the side or behind to eat it. A chasing guard can be bitten from any side: two bites kill it. Guards walk straight over your tail.</li>
                         <li>Coloured doors need the keycard of the same colour.</li>
                         <li>A lit fire grate burns off a tail segment. Lose your whole tail and the run is over.</li>
@@ -255,22 +281,39 @@
 
 @code {
     // The camera sits on the centre of the room the snake is in.
+    /// <summary>A button's guide line: from the button's centre along its row, then along the target's column, through cell centres.</summary>
+    private static string LinkPoints(Cell from, Cell to) =>
+        FormattableString.Invariant($"{from.X + .5},{from.Y + .5} {to.X + .5},{from.Y + .5} {to.X + .5},{to.Y + .5}");
+
+    private static string PathPoints(Cell from, IReadOnlyList<Cell> path) =>
+        string.Join(" ", path.Prepend(from).Select(c => FormattableString.Invariant($"{c.X + .5},{c.Y + .5}")));
+
+    private static string FogPath(Game g)
+    {
+        int w = g.Level.Width + 40, h = g.Level.Height + 40, x = g.ActiveRoom.X, y = g.ActiveRoom.Y;
+        return $"M-20 -20h{w}v{h}h{-w}z M{x} {y}h{Level.RoomStrideX + 1}v{Level.RoomStrideY + 1}h{-(Level.RoomStrideX + 1)}z";
+    }
+
     private Cell CameraCell => new(_game!.ActiveRoom.X + Level.RoomStrideX / 2, _game.ActiveRoom.Y + Level.RoomStrideY / 2);
 
     private const string PoolStorageKey = "cloak-and-adder.pool";
     private const string PoolBaseStorageKey = "cloak-and-adder.pool-base";
+    // The pool selected in the editor ("local" or "remote") and the remote pool as edited on this device.
+    private const string PoolSourceStorageKey = "cloak-and-adder.pool-source";
+    private const string RemoteEditStorageKey = "cloak-and-adder.remote-edit";
+    private const string RemoteCleanStorageKey = "cloak-and-adder.remote-clean";
     private const string LivePoolUrl = "https://raw.githubusercontent.com/filthmancer/cloak-and-adder/main/src/CloakAndAdder.Web/wwwroot/rooms.json";
     private const double SwipeThreshold = 24;
     /// <summary>Distance a held swipe must travel sideways before it counts as a turn.</summary>
     private const double TurnThreshold = 28;
     /// <summary>How much longer than its sideways drift a drag must be to count as a direction. 1.5 allows about 34 degrees off-axis.</summary>
     private const double AxisRatio = 1.5;
-    /// <summary>Real time of one tick. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
-    private int _tickMs = DefaultTickMs;
-    private const int DefaultTickMs = 25, MinTickMs = 5, MaxTickMs = 500, TickStepMs = 5;
-    private const string TickStorageKey = "cloak-and-adder.tick-ms-fine";
-    /// <summary>The tick saved before ticks were halved. Half of it keeps the game at the same pace.</summary>
-    private const string OldTickStorageKey = "cloak-and-adder.tick-ms";
+    /// <summary>Real time of one step, the game's one unit of time. Everything that runs on its own (snake, guards, grates) runs on this clock.</summary>
+    private int _stepMs = DefaultStepMs;
+    private const int DefaultStepMs = 100, MinStepMs = 20, MaxStepMs = 2000, StepMsStride = 10;
+    private const string StepMsStorageKey = "cloak-and-adder.step-ms";
+    /// <summary>The tick length saved when a step was four ticks. Four of them keep the game at the same pace.</summary>
+    private const string OldTickStorageKey = "cloak-and-adder.tick-ms-fine";
     private const string MotionStorageKey = "cloak-and-adder.motion";
     private const string MovementStorageKey = "cloak-and-adder.movement";
     // Settings saved before they were counted in steps held ticks, so they are left behind under the old key.
@@ -282,12 +325,13 @@
     /// <summary>One <see cref="GameConfig"/> value in the menu, with its section and the range and step of its stepper.</summary>
     private sealed record Setting(string Section, string Label, Func<GameConfig, int> Get, Action<GameConfig, int> Set, int Min, int Max, int Step);
 
-    private const string SnakeSection = "Snake", PatrolSection = "Enemy patrol", AlertSection = "Enemy alert", OtherSection = "Other";
-    private static readonly string[] Sections = { SnakeSection, PatrolSection, AlertSection, OtherSection };
+    private const string SnakeSection = "Snake", PatrolSection = "Enemy patrol", AlertSection = "Enemy alert", OtherSection = "Other", DebugSection = "Debug";
+    private static readonly string[] Sections = { SnakeSection, PatrolSection, AlertSection, OtherSection, DebugSection };
+    private const int MaxDebugTail = 60;
     /// <summary>Menu sections the player has opened. All start closed.</summary>
     private readonly HashSet<string> _openSections = new();
 
-    /// <summary>Every number in <see cref="GameConfig"/>. Movement is its own menu item (<see cref="GameConfig.TurnBased"/>).</summary>
+    /// <summary>Every number in <see cref="GameConfig"/>. Update (real-time or step) is its own menu item (<see cref="GameConfig.TurnBased"/>).</summary>
     private static readonly Setting[] Settings =
     {
         new(SnakeSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
@@ -295,13 +339,13 @@
         new(PatrolSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
         new(PatrolSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
         new(PatrolSection, "Sight, cells", c => c.GuardSight, (c, v) => c.GuardSight = v, 1, 10, 1),
-        new(AlertSection, "Alert, steps", c => c.AlertSteps, (c, v) => c.AlertSteps = v, 1, 20, 1),
+        new(AlertSection, "Suss, steps", c => c.SussSteps, (c, v) => c.SussSteps = v, 1, 20, 1),
+        new(AlertSection, "Suss lose sight, steps", c => c.SussLoseSightSteps, (c, v) => c.SussLoseSightSteps = v, 1, 20, 1),
         new(AlertSection, "Hit wait, steps", c => c.HitWaitSteps, (c, v) => c.HitWaitSteps = v, 1, 20, 1),
         new(AlertSection, "Lose sight, steps", c => c.LoseSightSteps, (c, v) => c.LoseSightSteps = v, 1, 40, 1),
         new(AlertSection, "Search, steps", c => c.SearchSteps, (c, v) => c.SearchSteps = v, 1, 40, 1),
         new(AlertSection, "Hits to kill", c => c.GuardHitPoints, (c, v) => c.GuardHitPoints = v, 1, 10, 1),
         new(AlertSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
-        new(OtherSection, "Ticks per step", c => c.TicksPerStep, (c, v) => c.TicksPerStep = v, 1, 16, 1),
         new(OtherSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
     };
 
@@ -309,8 +353,6 @@
     {
         <div class="menu-list" role="menu">
             @* Settings change in place and the menu stays open; only Room pool, which opens a panel, closes it. *@
-            <button role="menuitem" @onclick="ToggleMovement">Movement: @(_autoRun ? "Real-time" : "Step")</button>
-            <button role="menuitem" @onclick="NextMotion">Motion: @_motion</button>
             @if (!_editorOpen)
             {
                 <button role="menuitem" @onclick="() => { _menuOpen = false; OpenRooms(); }">Room pool</button>
@@ -331,9 +373,16 @@
                         {
                             <button role="menuitemcheckbox" aria-checked="@(_showTargets ? "true" : "false")" @onclick="ToggleTargets">Show targets: @(_showTargets ? "On" : "Off")</button>
                         }
+                        @if (group == DebugSection && _game is { } debugGame)
+                        {
+                            @* The game in play, changed at once; not saved. *@
+                            @Num("Tail segments", debugGame.Length - 1, 0, MaxDebugTail, by => { debugGame.SetTailSegments(debugGame.Length - 1 + by); return Task.CompletedTask; })
+                        }
                         @if (group == OtherSection)
                         {
-                            @Num("Tick, ms", _tickMs, MinTickMs, MaxTickMs, by => ChangeTick(by * TickStepMs))
+                            <button role="menuitem" @onclick="ToggleMovement">Update: @(_autoRun ? "Real-time" : "Step")</button>
+                            <button role="menuitem" @onclick="NextMotion">Motion: @_motion</button>
+                            @Num("Step, ms", _stepMs, MinStepMs, MaxStepMs, by => ChangeStepMs(by * StepMsStride))
                             @Num("Quick glide, ms", _quickMs, MinQuickMs, MaxQuickMs, by => ChangeQuick(by * QuickStepMs))
                         }
                     </div>
@@ -366,8 +415,8 @@
     private int _startFood;
     /// <summary>
     /// How the snake and guards are drawn moving. Quick: in the cell the rules have them in, darting into
-    /// each new cell over <see cref="_quickMs"/>. Smooth: partway along the move they are making, tick by
-    /// tick, gliding between ticks. Snap: in the cell the rules have them in, with no glide.
+    /// each new cell over <see cref="_quickMs"/>. Smooth: partway along the move they are making, step by
+    /// step, gliding between steps. Snap: in the cell the rules have them in, with no glide.
     /// </summary>
     private enum Motion { Quick, Smooth, Snap }
     private Motion _motion = Motion.Quick;
@@ -377,9 +426,9 @@
     private const string QuickStorageKey = "cloak-and-adder.quick-ms";
     private string Glide => _motion switch
     {
-        Motion.Smooth => FormattableString.Invariant($"; transition-duration: {_tickMs}ms"),
+        Motion.Smooth => FormattableString.Invariant($"; transition-duration: {_stepMs}ms"),
         // Never longer than a whole snake move, so a dart always lands before the next one starts.
-        Motion.Quick => FormattableString.Invariant($"; transition-duration: {Math.Min(_quickMs, _tickMs * _config.TicksPerMove)}ms; transition-timing-function: ease-out"),
+        Motion.Quick => FormattableString.Invariant($"; transition-duration: {Math.Min(_quickMs, _stepMs * _config.StepsPerMove)}ms; transition-timing-function: ease-out"),
         _ => "; transition: none",
     };
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn, for the motion setting.</summary>
@@ -395,7 +444,7 @@
     private static string Translate(Cell from, Cell to, double t) =>
         FormattableString.Invariant($"transform: translate({from.X + (to.X - from.X) * t:0.###}px, {from.Y + (to.Y - from.Y) * t:0.###}px)");
     private PeriodicTimer? _clock;
-    private TimeSpan TickTime => TimeSpan.FromMilliseconds(_tickMs);
+    private TimeSpan StepTime => TimeSpan.FromMilliseconds(_stepMs);
     /// <summary>Keycard and door colours, by colour number.</summary>
     private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
@@ -429,7 +478,7 @@
     private bool _skipRender;
 
     private string _poolSummary => _pool is null ? "" :
-        $"{(_customPool ? "Custom pool" : _livePool ? "Live pool from the repo" : "Built-in pool")}: {_pool.Rooms.Count} rooms " +
+        $"{(_remoteSelected ? "Remote pool" : _customPool ? "Custom pool" : _livePool ? "Live pool from the repo" : "Built-in pool")}: {_pool.Rooms.Count} rooms " +
         $"({_pool.Rooms.Count(r => r.HasSpawn)} with a start, {_pool.Rooms.Count(r => r.HasExit)} with an exit).";
 
     protected override async Task OnInitializedAsync()
@@ -464,24 +513,14 @@
             catch { /* offline, slow or invalid: keep the built-in pool */ }
         }
 
-        // A pool pasted on this device earlier takes priority over the built-in one.
-        try
-        {
-            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PoolStorageKey);
-            if (!string.IsNullOrWhiteSpace(saved))
-            {
-                _pool = RoomPool.Parse(saved);
-                _customPool = true;
-            }
-        }
-        catch { /* storage unavailable or stale data: keep the built-in pool */ }
+        await LoadSelectedPool();
 
         try
         {
-            if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", TickStorageKey), out int ms))
-                _tickMs = Math.Clamp(ms, MinTickMs, MaxTickMs);
+            if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", StepMsStorageKey), out int ms))
+                _stepMs = Math.Clamp(ms, MinStepMs, MaxStepMs);
             else if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", OldTickStorageKey), out int old))
-                _tickMs = Math.Clamp((old / 2 + TickStepMs / 2) / TickStepMs * TickStepMs, MinTickMs, MaxTickMs);
+                _stepMs = Math.Clamp(old * 4, MinStepMs, MaxStepMs);
         }
         catch { /* storage unavailable: keep the default */ }
 
@@ -512,9 +551,19 @@
         try { await JS.InvokeVoidAsync("cloakAndAdder.listenForEditor", _self); } catch { /* no way back from the editor but reloading */ }
     }
 
+    /// <summary>The game the camera last settled on. A new one (new level, restart, room test) jumps there with no pan.</summary>
+    private Game? _cameraGame;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) await _root.FocusAsync();
+        if (_game != _cameraGame)
+        {
+            // Give the browser a frame to place the camera without its transition, then turn the glide back on.
+            await Task.Delay(50);
+            _cameraGame = _game;
+            StateHasChanged();
+        }
     }
 
     protected override bool ShouldRender()
@@ -536,16 +585,17 @@
     /// <summary>A completely new layout for the current level.</summary>
     private void Regenerate()
     {
+        if (_testRoom is not null) { StartTest(); return; }
         if (_pool is null) return;
         _levelSeed = Random.Shared.Next();
         StartLevel();
     }
 
-    private async Task ChangeTick(int by)
+    private async Task ChangeStepMs(int by)
     {
-        _tickMs = Math.Clamp(_tickMs + by, MinTickMs, MaxTickMs);
-        if (_clock is not null) _clock.Period = TickTime;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", TickStorageKey, _tickMs.ToString()); } catch { }
+        _stepMs = Math.Clamp(_stepMs + by, MinStepMs, MaxStepMs);
+        if (_clock is not null) _clock.Period = StepTime;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", StepMsStorageKey, _stepMs.ToString()); } catch { }
     }
 
     /// <summary>Settings apply to the game in play at once (start length on the next start) and are saved on the device.</summary>
@@ -596,6 +646,7 @@
     private void Continue()
     {
         if (_game is null || _game.Status == GameStatus.Playing) return;
+        if (_testRoom is not null) { StartTest(); return; }
         if (_game.Status == GameStatus.Escaped)
         {
             // The tail carries over to the next level.
@@ -650,51 +701,51 @@
     }
 
     /// <summary>
-    /// The one clock. Every tick the whole game takes one tick in one update: a standing snake given a
+    /// The one clock. Every step the whole game takes one step in one update: a standing snake given a
     /// way to go starts moving straight away, a moving one carries on, and the guards and grates take
-    /// their tick. The screen redraws once with everything in its new place.
+    /// their step. The screen redraws once with everything in its new place.
     /// </summary>
     private async Task RunClock()
     {
-        using var timer = _clock = new PeriodicTimer(TickTime);
+        using var timer = _clock = new PeriodicTimer(StepTime);
         try
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                // A tick already signalled just before an input ran its own tick is dropped, so the next
-                // one comes a whole tick after the input.
-                if (Environment.TickCount64 - _lastTickAt < _tickMs / 2) continue;
-                if (TickOnce()) StateHasChanged();
+                // A step already signalled just before an input ran its own step is dropped, so the next
+                // one comes a whole step after the input.
+                if (Environment.TickCount64 - _lastStepAt < _stepMs / 2) continue;
+                if (StepOnce()) StateHasChanged();
             }
         }
         catch (OperationCanceledException) { }
     }
 
-    private long _lastTickAt;
+    private long _lastStepAt;
 
-    /// <summary>One tick of the game, if anything is to happen. Returns whether it ticked.</summary>
-    private bool TickOnce()
+    /// <summary>One step of the game, if anything is to happen. Returns whether it stepped.</summary>
+    private bool StepOnce()
     {
         if (Paused || _game is not { Status: GameStatus.Playing } game) return false;
         var dir = game.IsMoving ? null : PickStep(game);
         // Turn-based guards: nothing happens while the snake stands still.
         if (_config.TurnBased && !game.IsMoving && dir is null) return false;
-        game.Tick(dir);
-        _lastTickAt = Environment.TickCount64;
+        game.Step(dir);
+        _lastStepAt = Environment.TickCount64;
         return true;
     }
 
     /// <summary>
     /// In Step movement the world waits for the snake, so an input does not wait for the clock: it
-    /// ticks at once, and the clock starts again from that moment, so while the input is held the
-    /// ticks that follow come at the usual rate.
+    /// steps at once, and the clock starts again from that moment, so while the input is held the
+    /// steps that follow come at the usual rate.
     /// </summary>
-    private void TickOnInput()
+    private void StepOnInput()
     {
         if (_autoRun || _game is not { Status: GameStatus.Playing, IsMoving: false }) return;
-        if (!TickOnce()) return;
+        if (!StepOnce()) return;
         // Setting the period restarts the timer's count from now.
-        if (_clock is not null) _clock.Period = TickTime;
+        if (_clock is not null) _clock.Period = StepTime;
     }
 
     /// <summary>
@@ -745,7 +796,7 @@
         if (_game is { } g && (g.HasMoved || g.IsMoving) && dir == g.Heading.Opposite()) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
         _heldDir = dir;
-        TickOnInput();
+        StepOnInput();
     }
 
     /// <summary>The key or finger was lifted: the move already asked for still happens, repeats stop.</summary>
@@ -853,6 +904,8 @@
     {
         CancelHold();
         _menuOpen = false;
+        // Back from trying a room: the editor is still loaded, just hidden.
+        if (_testRoom is not null) { _editorOpen = true; return; }
         // The editor starts from the pool the game is using, unless this device already has its own.
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolBaseStorageKey, _builtInJson); } catch { }
         _editorOpen = true;
@@ -876,24 +929,70 @@
         StateHasChanged();
     }
 
-    private async Task CloseEditor()
+    private bool _remoteSelected;
+
+    /// <summary>
+    /// Uses the pool selected in the editor: the local one (a pool saved on this device, else the game's own)
+    /// or the remote one as kept and edited on this device (else the game's own, which is the repo's).
+    /// </summary>
+    private async Task LoadSelectedPool()
     {
-        _editorOpen = false;
-        _menuOpen = false;
         try
         {
-            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", PoolStorageKey);
-            if (!string.IsNullOrWhiteSpace(saved))
-            {
-                _pool = RoomPool.Parse(saved);
-                _customPool = true;
-            }
+            _remoteSelected = await JS.InvokeAsync<string?>("localStorage.getItem", PoolSourceStorageKey) == "remote";
+            string? saved = null;
+            foreach (var key in _remoteSelected ? new[] { RemoteEditStorageKey, RemoteCleanStorageKey } : new[] { PoolStorageKey })
+                if (string.IsNullOrWhiteSpace(saved)) saved = await JS.InvokeAsync<string?>("localStorage.getItem", key);
+            _pool = string.IsNullOrWhiteSpace(saved) ? RoomPool.Parse(_builtInJson) : RoomPool.Parse(saved);
+            _customPool = !string.IsNullOrWhiteSpace(saved) && !_remoteSelected;
         }
-        catch { /* nothing usable was saved: keep the pool the game had */ }
-        _levelNumber = 1;
-        _startLength = null;
-        _startFood = 0;
-        Regenerate();
+        catch { /* storage unavailable or stale data: keep the pool the game had */ }
+    }
+
+
+    /// <summary>The room being tried from the editor, and the level that was in play before, to go back to.</summary>
+    private RoomDef? _testRoom;
+    private Game? _savedGame;
+    private Level? _savedLevel;
+
+    /// <summary>The editor's play button: a level of just that room, with the snake dropped in.</summary>
+    [JSInvokable]
+    public async Task PlayRoomFromFrame(string json)
+    {
+        RoomDef room;
+        try { room = RoomPool.Parse($"{{\"rooms\":[{json}]}}").Rooms[0]; }
+        catch { return; }
+        if (_testRoom is null) { _savedGame = _game; _savedLevel = _level; }
+        _testRoom = room;
+        _editorOpen = false;
+        _menuOpen = false;
+        StartTest();
+        StateHasChanged();
+        await _root.FocusAsync();
+    }
+
+    private void StartTest()
+    {
+        _level = LevelGenerator.TestRoom(_testRoom!, Random.Shared.Next());
+        _game = new Game(_level, _config, _startLength, _startFood);
+        CancelHold();
+    }
+
+    private async Task CloseEditor()
+    {
+        // Done trying rooms: back to the level that was in play.
+        if (_testRoom is not null)
+        {
+            _testRoom = null;
+            _game = _savedGame;
+            _level = _savedLevel;
+            _savedGame = null;
+            _savedLevel = null;
+        }
+        _editorOpen = false;
+        _menuOpen = false;
+        await LoadSelectedPool();
+        // The level being played carries on; the edited pool is used from the next level or a restart.
         await _root.FocusAsync();
     }
 
@@ -922,6 +1021,8 @@
         }
         _customPool = true;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolStorageKey, _poolDraft); } catch { }
+        _remoteSelected = false;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", PoolSourceStorageKey, "local"); } catch { }
         _levelNumber = 1;
         _startLength = null;
         _startFood = 0;
@@ -934,6 +1035,8 @@
         _pool = RoomPool.Parse(_builtInJson);
         _customPool = false;
         try { await JS.InvokeVoidAsync("localStorage.removeItem", PoolStorageKey); } catch { }
+        _remoteSelected = false;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", PoolSourceStorageKey, "local"); } catch { }
         _levelNumber = 1;
         _startLength = null;
         _startFood = 0;

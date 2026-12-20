@@ -91,6 +91,31 @@ public static class LevelGenerator
         return level;
     }
 
+    /// <summary>
+    /// A level of just <paramref name="room"/>, to try it out: one slot of each side's doors is opened (a
+    /// dead end, as nothing lies beyond), the snake starts on one of its spawn tiles or else in one of those
+    /// doorways, and one of its exit tiles, if it has any, is the exit. No keycards or locks.
+    /// </summary>
+    public static Level TestRoom(RoomDef room, int seed)
+    {
+        var rng = new Random(seed);
+        var level = new Level(RoomDef.Width, RoomDef.Height) { Seed = seed };
+        var doorCells = room.Doors.Select(side => { var slots = room.SlotsOn(side); return RoomDef.EdgeCell(side, slots[rng.Next(slots.Count)]); }).ToList();
+        var marks = Stamp(level, room, new Cell(0, 0), doorCells.ToHashSet());
+        var spawns = marks.Where(m => m.Mark == 'S').Select(m => m.At).ToList();
+        if (spawns.Count == 0) spawns = doorCells;
+        if (spawns.Count == 0)
+            for (int y = 1; y < RoomDef.Height - 1 && spawns.Count == 0; y++)
+                for (int x = 1; x < RoomDef.Width - 1 && spawns.Count == 0; x++)
+                    if (level.IsWalkable(new Cell(x, y))) spawns.Add(new Cell(x, y));
+        level.Spawn = spawns.Count > 0 ? spawns[rng.Next(spawns.Count)] : new Cell(1, 1);
+        var exits = marks.Where(m => m.Mark == 'X').Select(m => m.At).ToList();
+        if (exits.Count > 0) level[exits[rng.Next(exits.Count)]] = Tile.Exit;
+        foreach (var def in room.Guards)
+            if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
+        return level;
+    }
+
     private static List<Cell> WalkPath(Random rng, int count)
     {
         while (true)
@@ -166,7 +191,12 @@ public static class LevelGenerator
             }
         level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
         foreach (var b in room.Buttons) level.Buttons[origin + b.At] = b.Links.Select(t => origin + t).ToList();
-        foreach (var g in room.Gates) level.Gates[origin + g.At] = g.Open;
+        foreach (var g in room.Gates)
+        {
+            level.Gates[origin + g.At] = g.Open;
+            if (g.Hold) level.HoldGates.Add(origin + g.At);
+        }
+        foreach (var c in room.Crates) level.Crates.Add(origin + c);
         level.Rooms.Add(new PlacedRoom(room, origin));
         return marks;
     }

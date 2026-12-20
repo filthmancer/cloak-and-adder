@@ -4,7 +4,7 @@ public enum Tile : byte { Void, Wall, Floor, Exit }
 
 /// <summary>
 /// A guard placed in a level. <see cref="Route"/> is a closed cycle of adjacent cells,
-/// <see cref="Waits"/> the ticks to stand at each of them before moving on, and <see cref="Looks"/>
+/// <see cref="Waits"/> the steps to stand at each of them before moving on, and <see cref="Looks"/>
 /// the way the guard looks from reaching each cell (through its wait there) until it reaches the next, as an
 /// offset from itself. It starts on the first cell facing its look. Consecutive cells can be the same cell:
 /// the guard turns there without walking.
@@ -34,10 +34,14 @@ public sealed class Level
     public List<GuardSpawn> Guards { get; } = new();
     /// <summary>Fire grates, with cells in level coordinates.</summary>
     public List<GrateDef> Grates { get; } = new();
-    /// <summary>Floor buttons, by cell, with the cells they trigger (doors or other buttons).</summary>
+    /// <summary>Floor buttons, by cell, with the doors they help trigger.</summary>
     public Dictionary<Cell, IReadOnlyList<Cell>> Buttons { get; } = new();
     /// <summary>Doors worked by buttons, by cell, with whether each starts open.</summary>
     public Dictionary<Cell, bool> Gates { get; } = new();
+    /// <summary>Doors that keep their triggered state once triggered (and keep their buttons pressed).</summary>
+    public HashSet<Cell> HoldGates { get; } = new();
+    /// <summary>Where the pushable crates start.</summary>
+    public HashSet<Cell> Crates { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 
