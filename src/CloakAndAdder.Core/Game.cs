@@ -8,11 +8,15 @@ public sealed class GameConfig
     public int SnakeLength { get; set; } = 3;
     /// <summary>How many cells ahead every guard sees. A guard's look only gives the direction.</summary>
     public int GuardSight { get; set; } = 4;
+    /// <summary>Ticks a guard takes to walk one cell.</summary>
+    public int GuardSpeed { get; set; } = 8;
+    /// <summary>Ticks a tank takes to walk one cell.</summary>
+    public int TankSpeed { get; set; } = 16;
     /// <summary>Turns between quarter-turns for a standing guard that spins.</summary>
     public int SpinInterval { get; set; } = 16;
     /// <summary>Turns a guard stays stunned after walking into the snake's tail.</summary>
     public int StunTurns { get; set; } = 40;
-    /// <summary>Ticks the snake takes to move one cell. Guard and grate times are in ticks.</summary>
+    /// <summary>Ticks the snake takes to move one cell: the snake's speed. Guard and grate times are in ticks.</summary>
     public int TicksPerMove { get; set; } = 8;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
@@ -35,7 +39,9 @@ public sealed class Guard
     /// <summary>The way the guard faces, in degrees clockwise from north, to the nearest eighth of a turn.</summary>
     public int FacingAngle => Look.EighthAngle;
     public int Spin { get; }
-    /// <summary>Turns it takes to walk one cell.</summary>
+    /// <summary>A tank: a guard that cannot be eaten, which walks at <see cref="GameConfig.TankSpeed"/>.</summary>
+    public bool IsTank { get; }
+    /// <summary>Ticks it takes to walk one cell.</summary>
     public int Speed { get; }
     internal int SpinClock;
     internal int StepClock;
@@ -51,14 +57,15 @@ public sealed class Guard
     /// <summary>Origin of the room this guard patrols. It only acts while the snake is in that room.</summary>
     public Cell Room { get; }
 
-    internal Guard(GuardSpawn spawn)
+    internal Guard(GuardSpawn spawn, GameConfig config)
     {
         Route = spawn.Route;
         Room = Level.RoomOriginOf(Route[0]);
         Waits = spawn.Waits;
         Looks = spawn.Looks;
         Spin = spawn.Spin;
-        Speed = Math.Max(1, spawn.Speed);
+        IsTank = spawn.IsTank;
+        Speed = Math.Max(1, spawn.IsTank ? config.TankSpeed : config.GuardSpeed);
         Look = Looks[0];
         WalkFrom = WalkTo = Route[0];
     }
@@ -125,7 +132,7 @@ public sealed class Game
         Length = Math.Max(1, length ?? Config.SnakeLength);
         _snake.Add(level.Spawn);
         ActiveRoom = Level.RoomOriginOf(level.Spawn);
-        Guards = level.Guards.Select(g => new Guard(g)).ToList();
+        Guards = level.Guards.Select(g => new Guard(g, Config)).ToList();
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
         UpdateVision();
@@ -226,10 +233,11 @@ public sealed class Game
 
     private void MoveSnake(Dir dir)
     {
-        // Biting a guard from its side or back eats it. From any cell in front of it, the guard wins.
+        // Biting a guard from its side or back eats it. From any cell in front of it, the guard wins,
+        // and a tank always does: it cannot be eaten.
         var target = Head.Step(dir);
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
-        if (bitten != null && dir.Dx() * bitten.Look.X + dir.Dy() * bitten.Look.Y >= 0)
+        if (bitten != null && !bitten.IsTank && dir.Dx() * bitten.Look.X + dir.Dy() * bitten.Look.Y >= 0)
         {
             Guards.Remove(bitten);
             GuardsEaten++;

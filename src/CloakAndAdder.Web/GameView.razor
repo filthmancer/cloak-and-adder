@@ -67,7 +67,7 @@
                 {
                     <g @key="guard" class="mover" style="@((_smooth ? Translate(guard.WalkFrom, guard.WalkTo, guard.WalkProgress) : Translate(guard.Position)) + Glide)">
                         <g transform="rotate(@guard.FacingAngle .5 .5)">
-                            <circle cx=".5" cy=".5" r=".34" class="@(guard == game.Spotter ? "guard spotter" : guard.Stunned > 0 ? "guard stunned" : "guard")" />
+                            <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Stunned > 0 ? "guard stunned" : "guard") + (guard.IsTank ? " tank" : ""))" />
                             <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
                         </g>
                         @for (int pip = 0; pip < (guard.Stunned + _config.TicksPerMove - 1) / _config.TicksPerMove; pip++)

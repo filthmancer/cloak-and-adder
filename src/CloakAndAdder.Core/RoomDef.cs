@@ -9,14 +9,16 @@ public enum RoomType { Normal, Start, Exit }
 /// one entry per waypoint: the ticks the guard stands there before moving on, and where it looks, as an
 /// offset from itself, from the moment it reaches that waypoint until it reaches the next. A guard that
 /// walks back and forth uses <see cref="BackLooks"/> instead at the waypoints between the ends on its
-/// way back. It sees a cone in the direction of the look offset, as far as <see cref="GameConfig.GuardSight"/>. <see cref="Speed"/> is the ticks it
-/// takes to walk one cell.
+/// way back. It sees a cone in the direction of the look offset, as far as <see cref="GameConfig.GuardSight"/>.
+/// Its walking speed is global: <see cref="GameConfig.GuardSpeed"/>, or <see cref="GameConfig.TankSpeed"/> for a tank,
+/// a guard that cannot be eaten.
 /// A waypoint with no wait given waits as long as one step, so guards pause at every node.
 /// A guard with one waypoint that spins turns its look a quarter every <see cref="GameConfig.SpinInterval"/> ticks.
 /// </summary>
-public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, int Spin, int Speed)
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, IReadOnlyList<Cell> BackLooks, bool Loop, int Spin, bool IsTank)
 {
-    public const int DefaultSpeed = 16;
+    /// <summary>Ticks a guard waits at a waypoint that does not say. Rooms that gave a guard a speed wait that long instead.</summary>
+    public const int DefaultWait = 16;
     /// <summary>How far away an old room's guard looked when it did not say: the distance given to its converted look targets.</summary>
     public const int DefaultSight = 4;
     /// <summary>The furthest an old room's guard could look.</summary>
@@ -198,9 +200,10 @@ public sealed class RoomDef
         {
             foreach (var g in guardsEl.EnumerateArray())
             {
-                // Speed first: a waypoint without its own wait pauses for one step.
+                // A waypoint without its own wait pauses for the guard's old speed if the room gave one (speed
+                // itself is global now and otherwise ignored), or else for the default wait.
                 int speed = g.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number
-                    ? Math.Clamp(sp.GetInt32() * scale, 1, MaxTicks) : GuardDef.DefaultSpeed;
+                    ? Math.Clamp(sp.GetInt32() * scale, 1, MaxTicks) : GuardDef.DefaultWait;
                 // Older rooms gave a guard one sight range and looked where it walked.
                 int sight = g.TryGetProperty("sight", out var si) && si.ValueKind == JsonValueKind.Number
                     ? Math.Clamp(si.GetInt32(), 1, GuardDef.MaxSight) : GuardDef.DefaultSight;
@@ -231,7 +234,8 @@ public sealed class RoomDef
                 var looks = path.Select((c, i) => targets[i] is { } t && t != c ? t - c : oldLooks[i]).ToList();
                 var backs = path.Select((c, i) => backTargets[i] is { } t && t != c ? t - c
                     : targets[i] is { } u && u != c ? looks[i] : oldBacks[i]).ToList();
-                guards.Add(new GuardDef(path, waits, looks, backs, loop, spin, speed));
+                bool tank = g.TryGetProperty("tank", out var tk) && tk.ValueKind == JsonValueKind.True;
+                guards.Add(new GuardDef(path, waits, looks, backs, loop, spin, tank));
             }
         }
 

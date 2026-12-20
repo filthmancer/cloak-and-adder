@@ -19,8 +19,8 @@ see your **head**, never your tail. Reach the exit of each level without being s
   guards see nothing, until you enter.
 - Everything runs on one clock: a tick every 65 ms (change it in 5 ms steps from the menu). A
   move from one cell to the next takes the snake 8 ticks and can start on any tick, so the snake
-  sets off on the very next tick after you swipe. Guards walk the same way, taking their `speed`
-  in ticks per cell. Snake and guards count as being in the cell they are moving into from halfway
+  sets off on the very next tick after you swipe. Guards walk the same way, taking 8 ticks per
+  cell (`GameConfig.GuardSpeed`), and tanks 16 (`GameConfig.TankSpeed`). Snake and guards count as being in the cell they are moving into from halfway
   through the move. Every tick the snake, guards and grates all update together and only then is
   anything judged, so crossing into a cell a guard is looking at on the tick it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that tick.
@@ -92,12 +92,12 @@ can be a door slot.
   "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
   "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
-  "guards": [{ "path": [[1, 5, 8, 5, 5], [5, 5, 8, 5, 9, 5, 1], [9, 5, 20, 5, 5]], "loop": false, "spin": 0, "speed": 8 }]
+  "guards": [{ "path": [[1, 5, 8, 5, 5], [5, 5, 8, 5, 9, 5, 1], [9, 5, 20, 5, 5]], "loop": false, "spin": 0 }]
 }
 ```
 
-- Times are in **ticks**. One snake move is 8 ticks (`GameConfig.TicksPerMove`), so a guard with
-  speed 16 walks one cell every two moves.
+- Times are in **ticks**. Speeds are global, in `GameConfig`: one snake move is 8 ticks
+  (`TicksPerMove`), a guard walks a cell in 8 (`GuardSpeed`) and a tank in 16 (`TankSpeed`).
 - `v`: format version, 5. Older rooms are converted when read by the game and the editor: format 4
   had no back looks (they copy the look); before format 4 a guard had one `facing` and `sight` and
   looked the way it walked, so each node gets a look target `sight` cells along its first step
@@ -114,8 +114,8 @@ can be a door slot.
   generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
   same place, picked at random, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y, wait, lookX, lookY, backX, backY]`: the guard stands at the
-  node for `wait` ticks and looks at the cell `lookX, lookY` from there. Left out, the wait is the
-  guard's `speed`, so it pauses for one step at every node. The guard walks the shortest route
+  node for `wait` ticks and looks at the cell `lookX, lookY` from there. Left out, the wait is 16
+  ticks (or the guard's `speed`, in rooms from before speeds were global). The guard walks the shortest route
   between nodes, then either retraces its steps or, with `loop`, walks back to the first node. A
   back-and-forth guard looks at `backX, backY` instead from the nodes between the two ends on its way
   back (left out, it uses the look).
@@ -126,7 +126,9 @@ can be a door slot.
   on to the next node, and takes that node's look when it gets there. A single node is a standing
   guard that turns its look a quarter every 16 ticks if `spin` is `1` (clockwise) or `-1`. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.
-- `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 16.
+- `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
+  and cannot be eaten: moving into one gets the snake caught from any side. Otherwise it is a guard.
+- `guards[].speed`: no longer used; speeds are global.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
   starting on turn `delay` (defaults: on 16, off 36, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).

@@ -176,6 +176,9 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .route { fill: none; stroke: var(--guard); stroke-width: .06; stroke-dasharray: .14 .16; opacity: .7; pointer-events: none; }
 .route.sel { stroke: #fff; opacity: .9; }
 .guard { fill: var(--guard); pointer-events: none; }
+/* A tank: a guard with a grey rim, which cannot be eaten. */
+.guard.tank { stroke: var(--muted); stroke-width: .09; }
+.guard.tank.sel { stroke: #fff; }
 .guard.sel { stroke: #fff; stroke-width: .08; }
 .nose { fill: #fff; pointer-events: none; }
 .wp { fill: var(--void); stroke: var(--guard); stroke-width: .05; pointer-events: none; }
@@ -348,7 +351,11 @@ const isDoorCell = (room, x, y) => { const e = edgeOf(x, y); return !!e && room.
 const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i => ({ side, i, cell: edgeCell(side, i) })));
 const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
-const DEFAULT_SPEED = 16;
+// Walking speeds are global: ticks a guard, or a tank, takes to walk one cell. Mirror GameConfig.
+const GUARD_SPEED = 8, TANK_SPEED = 16;
+const speedOf = g => g.tank ? TANK_SPEED : GUARD_SPEED;
+// Ticks a guard waits at a node that does not say, and the wait a new node starts with. Mirrors GuardDef.DefaultWait.
+const DEFAULT_WAIT = 16;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
@@ -357,6 +364,7 @@ const TOOLS = [
   { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
+  { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
 ];
 const SVG = "http://www.w3.org/2000/svg";
@@ -450,8 +458,9 @@ function normalizeRoom(raw) {
   }
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y, ticks to wait there, look x, look y, back look x, back look y]: the cells the guard
-    // looks at from there, and from there on its way back. With no wait given, the guard pauses for one step.
-    const speed = clamp(g.speed == null ? DEFAULT_SPEED : g.speed | 0, 1, MAX_TICKS);
+    // looks at from there, and from there on its way back. With no wait given, the guard pauses for its old
+    // speed if the room gave one (speed is global now and otherwise ignored), or else the default wait.
+    const speed = clamp(g.speed == null ? DEFAULT_WAIT : g.speed | 0, 1, MAX_TICKS);
     const nodes = (Array.isArray(g.path) ? g.path : []).filter(p => inside(p[0] | 0, p[1] | 0));
     const path = nodes.map(p => [p[0] | 0, p[1] | 0, clamp(p.length > 2 ? p[2] | 0 : speed, 0, MAX_TICKS)]);
     if (!path.length) continue;
@@ -463,7 +472,7 @@ function normalizeRoom(raw) {
       const look = usable(p, t) ? t : [p[0] + old.looks[i][0], p[1] + old.looks[i][1]];
       p.push(...look, ...(usable(p, b) ? b : usable(p, t) ? t : [p[0] + old.backs[i][0], p[1] + old.backs[i][1]]));
     });
-    room.guards.push({ path, loop: !!g.loop, spin: Math.sign(g.spin | 0), speed });
+    room.guards.push({ path, loop: !!g.loop, spin: Math.sign(g.spin | 0), tank: g.tank === true });
   }
   return room;
 }
@@ -557,7 +566,7 @@ function guardAt(g, route, tick) {
   const { cells, waits, looks } = route;
   if (cells.length > 1) {
     let i = 0, clock = 0;
-    for (let t = 0; t < tick; t++) if (++clock >= g.speed + waits[i]) { clock = 0; i = (i + 1) % cells.length; }
+    for (let t = 0; t < tick; t++) if (++clock >= speedOf(g) + waits[i]) { clock = 0; i = (i + 1) % cells.length; }
     return { pos: cells[i], look: looks[i] };
   }
   return { pos: cells[0], look: turnLook(looks[0], g.spin * Math.floor(tick / SPIN_EVERY)) };
@@ -634,7 +643,7 @@ function validate(room, pool) {
 }
 function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
-  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, spin: g.spin, speed: g.speed })) };
+  return { id: room.id, v: FORMAT, type: room.type, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/f/g, ".")), grates, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map((p, j) => hasBack(g, j) ? p.slice(0, 7) : p.slice(0, 5)), loop: g.loop, spin: g.spin, ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -651,7 +660,7 @@ let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
-const brush = { G: { speed: DEFAULT_SPEED, spin: 0, look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE } };
+const brush = { G: { spin: 0, look: [0, DEFAULT_SIGHT] }, T: { spin: 0, look: [0, DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -770,7 +779,7 @@ function startToolDrag(e, t, button) {
 }
 function canDrop(tool, x, y) {
   if (!inside(x, y)) return false;
-  return tool === "G" ? tileAt(state.room, x, y) !== "#" : true;
+  return tool === "G" || tool === "T" ? tileAt(state.room, x, y) !== "#" : true;
 }
 function field(label, input) { return el("label", { class: "grow" }, label, input); }
 function pick(id, label, value, options, apply, commit = touch) {
@@ -815,7 +824,7 @@ function number(id, label, value, min, max, apply, commit = touch, stacked = fal
 function settingsFor() {
   if (!state.settingsOpen || state.view !== "room") return null;
   const room = state.room, sel = state.sel, tool = state.tool;
-  if (tool === "G" || tool === "f") return { brush: tool };
+  if (tool === "G" || tool === "T" || tool === "f") return { brush: tool };
   const g = selGuard();
   if (g && !tool) {
     const route = buildRoute(room, g);
@@ -824,7 +833,7 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
-const toolHasSettings = id => id === "G" || id === "f";
+const toolHasSettings = id => id === "G" || id === "T" || id === "f";
 const SPINS = [[0, "Still"], [1, "Clockwise"], [-1, "Anticlockwise"]];
 function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
@@ -833,7 +842,7 @@ function grateFields(prefix, g, commit) {
     number(prefix + "-delay", "First lit after", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
 }
 function guardFields(prefix, g, commit, many) {
-  const out = [number(prefix + "-speed", "Speed (ticks/cell)", g.speed, 1, MAX_TICKS, v => g.speed = v, commit)];
+  const out = [];
   if (many) out.push(pick(prefix + "-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1", commit));
   else out.push(pick(prefix + "-spin", "Spin", g.spin, SPINS, v => g.spin = +v, commit));
   return out;
@@ -844,13 +853,14 @@ function renderSettings() {
   box.hidden = !what;
   if (!what) return;
   if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
-  else if (what.brush === "G") box.append(...guardFields("bg", brush.G, render, false));
+  else if (what.brush === "G" || what.brush === "T") box.append(...guardFields("b" + what.brush.toLowerCase(), brush[what.brush], render, false));
   else if (what.grate) box.append(...grateFields("f", what.grate));
   else {
     const g = what.guard;
     box.append(...guardFields("g", g, touch, g.path.length > 1), nodeList(g));
   }
-  box.setAttribute("aria-label", what.brush ? `New ${what.brush === "G" ? "guard" : "fire grate"} settings` : what.guard ? "Guard settings" : "Fire grate settings");
+  const NAMES = { G: "guard", T: "tank", f: "fire grate" };
+  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
 }
@@ -908,7 +918,7 @@ function addNode() {
     if (!walkable(room, x, y) || g.path.some(p => p[0] === x && p[1] === y)) continue;
     // It looks the same way as the node before it.
     const t = lookTarget(x, y, lookOf(last));
-    g.path.push([x, y, g.speed, ...t, ...t]);
+    g.path.push([x, y, DEFAULT_WAIT, ...t, ...t]);
     state.sel.node = g.path.length - 1;
     return touch();
   }
@@ -963,7 +973,7 @@ function renderBoard() {
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
     const now = guardAt(g, route, preview.tick);
     for (const c of visionCells(room, now.pos, now.look)) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: "vision" }));
-    live.push({ now, on });
+    live.push({ now, on: on + (g.tank ? " tank" : "") });
   });
   for (const { now, on } of live) {
     const [x, y] = now.pos, rot = `rotate(${eighthAngle(now.look)} ${x + .5} ${y + .5})`;
@@ -1133,10 +1143,11 @@ function moveSelection(x, y) {
   touch();
 }
 // The guard on a cell: the one that starts there, or else the one standing there in the preview.
-function guardOn(x, y) {
-  const room = state.room;
-  let i = room.guards.findIndex(g => g.path[0][0] === x && g.path[0][1] === y);
-  if (i < 0) i = room.guards.findIndex(g => { const r = buildRoute(room, g); if (!r) return false; const p = guardAt(g, r, preview.tick).pos; return p[0] === x && p[1] === y; });
+// With `tank` given, only a tank (true) or only a guard (false).
+function guardOn(x, y, tank) {
+  const room = state.room, kind = g => tank == null || !!g.tank === tank;
+  let i = room.guards.findIndex(g => kind(g) && g.path[0][0] === x && g.path[0][1] === y);
+  if (i < 0) i = room.guards.findIndex(g => { if (!kind(g)) return false; const r = buildRoute(room, g); if (!r) return false; const p = guardAt(g, r, preview.tick).pos; return p[0] === x && p[1] === y; });
   return i;
 }
 // Removes what the tool places, if it is on this cell. Returns whether anything went.
@@ -1148,8 +1159,8 @@ function removeAt(tool, x, y) {
     if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
     return true;
   }
-  if (tool === "G") {
-    const i = guardOn(x, y);
+  if (tool === "G" || tool === "T") {
+    const i = guardOn(x, y, tool === "T");
     if (i < 0) return false;
     room.guards.splice(i, 1);
     state.sel = null;
@@ -1192,10 +1203,10 @@ function applyAt(tool, x, y, first, dropped) {
     else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
     state.settingsOpen = state.sel && JSON.stringify(state.sel) === before ? !state.settingsOpen : true;
     return render();
-  } else if (tool === "G") {
-    if (tileAt(room, x, y) === "#") return toast("Guards need a floor cell.", true);
-    const b = brush.G, t = lookTarget(x, y, b.look);
-    room.guards.push({ path: [[x, y, b.speed, ...t, ...t]], loop: false, spin: b.spin, speed: b.speed });
+  } else if (tool === "G" || tool === "T") {
+    if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
+    const b = brush[tool], t = lookTarget(x, y, b.look);
+    room.guards.push({ path: [[x, y, DEFAULT_WAIT, ...t, ...t]], loop: false, spin: b.spin, tank: tool === "T" });
   } else {
     if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };

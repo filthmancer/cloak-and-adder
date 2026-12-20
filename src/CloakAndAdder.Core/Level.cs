@@ -7,7 +7,7 @@ public enum Tile : byte { Void, Wall, Floor, Exit }
 /// <see cref="Waits"/> the ticks to stand at each of them before moving on, and <see cref="Looks"/>
 /// the way the guard looks from reaching each cell until it reaches the next, as an offset from itself.
 /// </summary>
-public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, int Spin, int Speed);
+public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, int Spin, bool IsTank);
 
 public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 
