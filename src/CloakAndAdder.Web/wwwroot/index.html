@@ -22,6 +22,16 @@
         <a class="dismiss">✕</a>
     </div>
     <script>
+        (() => {
+            // Safari can still start a selection from a long press; stop it everywhere but text fields and the room pool panel.
+            const typing = t => t instanceof Element && !!t.closest("input, textarea, select, [contenteditable], .rooms-panel");
+            document.addEventListener("selectstart", e => { if (!typing(e.target)) e.preventDefault(); });
+            document.addEventListener("contextmenu", e => { if (!typing(e.target)) e.preventDefault(); });
+            // On the board itself, holding a finger down must not do anything but steer.
+            document.addEventListener("touchstart", e => {
+                if (e.target instanceof Element && e.target.closest(".board")) e.preventDefault();
+            }, { passive: false });
+        })();
         // The room editor runs in a frame; its Game button asks the game to close it.
         window.cloakAndAdder = {
             listenForEditor: game => window.addEventListener("message", e => {

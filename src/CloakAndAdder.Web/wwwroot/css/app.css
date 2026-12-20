@@ -176,3 +176,8 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
     .camera, .mover { transition: none; }
 }
+
+/* A long press on a phone should never start a text selection, the magnifier or the share callout;
+   only fields you type into keep normal selection. */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, select, [contenteditable], .rooms-panel { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
