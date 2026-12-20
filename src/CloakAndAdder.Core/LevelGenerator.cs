@@ -3,13 +3,15 @@ namespace CloakAndAdder.Core;
 /// <summary>
 /// Builds a level from the room pool: a winding main path from a room with a spawn tile to a room
 /// with an exit tile, plus a few dead-end side rooms. One spawn tile in the first room and one exit
-/// tile in the last become the real ones; every other spawn and exit tile is plain floor. Rooms may be rotated to fit the doors a slot needs. Some doors
-/// along the main path are locked, each with a keycard of its colour placed where the snake can
-/// reach it first.
+/// tile in the last become the real ones; every other spawn and exit tile is plain floor. Start-only
+/// rooms are only ever the first room. Rooms may be rotated to fit the doors a slot needs. Reward spots
+/// are filled with coins and keycards, within the level's limits, and each keycard gets a door along the
+/// main path, locked in its colour, that lies beyond it.
 /// </summary>
 public static class LevelGenerator
 {
-    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int maxLockedDoors = 2, int coins = 0)
+    /// <param name="coins">How many coins the level holds: reward spots first, then topped up at random.</param>
+    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int coins = 0)
     {
         var rng = new Random(seed);
         mainPathRooms = Math.Max(2, mainPathRooms);
@@ -86,10 +88,15 @@ public static class LevelGenerator
             if (spawn != null) level.Guards.Add(spawn);
         }
 
-        // 4. Lock some doors on the way to the exit and hide their keycards.
-        PlaceLocks(level, rng, path, origins, doorAt, Math.Min(maxLockedDoors, Level.KeyColors));
+        // 4. Fill reward spots with coins and keycards, then lock a door beyond each keycard.
+        var doorCells = Enumerable.Range(0, path.Count - 1).Select(i =>
+        {
+            var side = DirExtensions.Between(path[i], path[i + 1]);
+            return origins[path[i]] + RoomDef.EdgeCell(side, doorAt[(path[i], side)]);
+        }).ToList();
+        PlaceRewards(level, rng, doorCells, Math.Min(Level.MaxKeycards(slots.Count), Level.KeyColors), coins);
 
-        // 5. Scatter coins on free floor until there are at least as many as asked for.
+        // 5. Scatter coins on free floor until there are as many as asked for.
         TopUpCoins(level, rng, coins);
         return level;
     }
@@ -103,7 +110,7 @@ public static class LevelGenerator
     {
         if (level.Coins.Count >= count) return;
         var taken = new HashSet<Cell>(level.Crates.Concat(level.Buttons.Keys).Concat(level.Gates.Keys)
-            .Concat(level.Keycards.Keys).Concat(level.KeycardSpots).Concat(level.Grates.Select(g => g.At))
+            .Concat(level.Keycards.Keys).Concat(level.RewardSpots.Select(r => r.At)).Concat(level.Grates.Select(g => g.At))
             .Concat(level.Guards.Select(g => g.Route[0])).Append(level.Spawn));
         var roomsWithCoins = level.Coins.Select(Level.RoomOriginOf).ToHashSet();
         var free = new List<Cell>();
@@ -175,7 +182,8 @@ public static class LevelGenerator
     /// <summary>
     /// A room, in some rotation, with a door slot on every side the slot connects on. Next to a room
     /// that is already chosen, the two must have at least one slot in the same place. With
-    /// <paramref name="need"/> 'S' or 'X', the room must also have that tile.
+    /// <paramref name="need"/> 'S' or 'X', the room must also have that tile. Start-only rooms only fill
+    /// the start slot (need 'S').
     /// </summary>
     private static RoomDef PickRoom(RoomPool pool, Random rng, char need, Cell slot, HashSet<Dir> needed,
         Dictionary<Cell, RoomDef> picked, HashSet<string> used)
@@ -188,7 +196,7 @@ public static class LevelGenerator
         });
 
         var fits = new List<RoomDef>();
-        foreach (var room in pool.Rooms.Where(r => need == '.' || r.Tiles.Any(row => row.Contains(need))))
+        foreach (var room in pool.Rooms.Where(r => (need == '.' || r.Tiles.Any(row => row.Contains(need))) && (need == 'S' || !r.StartOnly)))
             fits.AddRange(room.Variants().Where(Fits));
         if (fits.Count == 0) return RoomPool.Fallback(need);
         var fresh = fits.Where(r => !used.Contains(r.Id)).ToList();
@@ -218,7 +226,6 @@ public static class LevelGenerator
                     _ => Tile.Floor,
                 };
                 if (ch is 'S' or 'X') marks.Add((ch, world));
-                if (ch == 'k') level.KeycardSpots.Add(world);
             }
         level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
         foreach (var b in room.Buttons) level.Buttons[origin + b.At] = b.Links.Select(t => origin + t).ToList();
@@ -228,36 +235,55 @@ public static class LevelGenerator
             if (g.Hold) level.HoldGates.Add(origin + g.At);
         }
         foreach (var c in room.Crates) level.Crates.Add(origin + c);
-        foreach (var c in room.Coins) level.Coins.Add(origin + c);
+        level.RewardSpots.AddRange(room.Rewards.Select(r => r with { At = origin + r.At }));
         level.Rooms.Add(new PlacedRoom(room, origin));
         return marks;
     }
 
     /// <summary>
-    /// Locks doors between consecutive main-path rooms. Working from the start towards the exit,
-    /// each door's keycard goes on a keycard spot the snake can reach with that door still shut,
-    /// so a key is always obtainable before its door. A door with no free spot stays unlocked.
+    /// Decides what each reward spot holds, in a random order: one of the items it allows that the level
+    /// still has room for, picked at random, or nothing. A level holds at most <paramref name="coins"/>
+    /// coins and <paramref name="maxKeys"/> keycards, and a keycard only goes where some main-path door
+    /// lies beyond it. Then each keycard gets its own door (<paramref name="doors"/>, in order from the
+    /// start) that the snake can only reach after it, locked in its colour; colours go up from the start.
+    /// A keycard left without a door becomes a coin if its spot allows one and there is room, or nothing.
     /// </summary>
-    private static void PlaceLocks(Level level, Random rng, List<Cell> path, Dictionary<Cell, Cell> origins,
-        Dictionary<(Cell Slot, Dir Side), int> doorAt, int maxLocks)
+    private static void PlaceRewards(Level level, Random rng, List<Cell> doors, int maxKeys, int coins)
     {
-        var connections = Enumerable.Range(0, path.Count - 1).OrderBy(_ => rng.Next()).Take(maxLocks).OrderBy(i => i);
-        var earlier = new HashSet<Cell>();
-        foreach (int i in connections)
+        // For each spot, the first door it lies before: the first door that, shut, still lets the snake
+        // reach the spot (every door after it does too).
+        var before = doors.Select(d => level.Reachable(level.Spawn, c => c == d)).ToList();
+        int? FirstDoor(Cell c) { for (int i = 0; i < doors.Count; i++) if (before[i].Contains(c)) return i; return null; }
+
+        var keys = new List<(Cell At, RewardDef Spot, int First)>();
+        int coinCount = 0;
+        foreach (var spot in level.RewardSpots.OrderBy(_ => rng.Next()))
         {
-            var side = DirExtensions.Between(path[i], path[i + 1]);
-            var door = origins[path[i]] + RoomDef.EdgeCell(side, doorAt[(path[i], side)]);
-            // Doors nearer the start are open by now: their keys are inside what was reachable then.
-            var reach = level.Reachable(level.Spawn, c => c == door);
-            var spots = level.KeycardSpots.Where(s => reach.Contains(s) && !level.Keycards.ContainsKey(s)).ToList();
-            if (spots.Count == 0) continue;
-            // Prefer a spot past the previous locked door, so keys are spread along the route.
-            var fresh = spots.Where(s => !earlier.Contains(s)).ToList();
-            if (fresh.Count > 0) spots = fresh;
-            int color = level.LockedDoors.Count;
-            level.LockedDoors[door] = color;
-            level.Keycards[spots[rng.Next(spots.Count)]] = color;
-            earlier = reach;
+            int? first = FirstDoor(spot.At);
+            var options = spot.Options.Where(item => item switch
+            {
+                RewardItem.Coin => coinCount < coins,
+                RewardItem.Keycard => keys.Count < maxKeys && first != null,
+                _ => false,
+            }).ToList();
+            if (options.Count == 0) continue;
+            if (options[rng.Next(options.Count)] == RewardItem.Coin) { level.Coins.Add(spot.At); coinCount++; }
+            else keys.Add((spot.At, spot, first!.Value));
+        }
+
+        // Keys with the fewest doors to choose from pick first, so every key that can have a door gets one.
+        var lockedBy = new Dictionary<int, Cell>();
+        foreach (var key in keys.OrderByDescending(k => k.First).ThenBy(_ => rng.Next()))
+        {
+            var free = Enumerable.Range(key.First, doors.Count - key.First).Where(i => !lockedBy.ContainsKey(i)).ToList();
+            if (free.Count > 0) { lockedBy[free[rng.Next(free.Count)]] = key.At; continue; }
+            if (key.Spot.Options.Contains(RewardItem.Coin) && coinCount < coins) { level.Coins.Add(key.At); coinCount++; }
+        }
+        int color = 0;
+        foreach (var (door, key) in lockedBy.OrderBy(d => d.Key))
+        {
+            level.LockedDoors[doors[door]] = color;
+            level.Keycards[key] = color++;
         }
     }
 

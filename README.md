@@ -139,11 +139,10 @@ can be a door slot.
 | `.` | Floor |
 | `S` | Possible snake spawn |
 | `X` | Possible level exit |
-| `k` | Keycard spot: a place a keycard may appear |
 
 ```json
 {
-  "id": "server-racks", "name": "Server racks", "doors": "NS",
+  "id": "server-racks", "v": 6, "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
   "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
   "guards": [{ "path": [[1, 5, 8, 5, 5], [5, 5, 8, 5, 9, 5, 1], [9, 5, 20, 5, 5]], "loop": false }]
@@ -188,10 +187,14 @@ can be a door slot.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
   and cannot be eaten: it blocks the snake from any side. Otherwise it is a guard.
 - `guards[].speed`: no longer used; speeds are global.
-- `coins[]`: coins on floor cells, `{"at":[x,y]}`. The head picks a coin up by moving onto it; the header
-  shows the coins collected this run. After the rooms are chosen, a level that has fewer than
-  `CoinBase + level number × LevelCoinMultiplier` coins (defaults 3 and 1, under Other in the menu) gets more
-  on random free floor cells, only in rooms with no coins of their own, until it has that many.
+- `type`: `"start"` makes a start-only room ("Start room only" under the room id in the editor). It is
+  only ever the first room of a level, never placed mid-level, and needs an `S` tile. Any other room with
+  an `S` tile can be the first room or sit anywhere else, where its `S` is hidden.
+- `rewards[]`: reward spots on floor cells, `{"at":[x,y],"item":"coin"|"keycard"|"random"}` (the Reward tool;
+  its **Holds** setting). When a level is built each spot gets its item, or for `random` a coin or a
+  keycard, or nothing once the level has all of that item it can hold (see below). The head picks a coin
+  up by moving onto it; the header shows the coins collected this run. Rooms from before rewards had
+  `coins[]`, which load as coin rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 9, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
@@ -210,10 +213,17 @@ can be a door slot.
   drag from a button onto a door to link it (again to unlink); dragging a button onto empty
   floor moves it.
 
-Each level locks a few doors between rooms on the main route (one on level 1, up to four later)
-and puts each door's keycard on a keycard spot the snake can reach while that door is still shut.
-Spots that are not needed stay empty, and a door with no free spot before it is left unlocked, so
-rooms with spots are what make locked doors possible.
+Rewards are filled before any door is locked, going through the level's reward spots in random order:
+
+- **Coins:** up to `CoinBase + level number × LevelCoinMultiplier` (defaults 3 and 1, under Other in the
+  menu). If the spots give fewer, more coins go on random free floor cells, only in rooms with no reward
+  spots of their own, until the level has that many.
+- **Keycards:** up to rooms in the level ÷ 4 (rounded down), at most 3. A spot only gets a keycard if
+  there is a door between rooms on the main route after it. Each keycard then locks one of those doors
+  in its colour, so the snake can always reach a keycard while its door is still shut. A keycard that
+  finds no door to lock becomes a coin if the level still has room for one, or else nothing.
+
+So rooms with reward spots are what make locked doors possible, and not every spot is filled.
 
 ### Adding rooms
 

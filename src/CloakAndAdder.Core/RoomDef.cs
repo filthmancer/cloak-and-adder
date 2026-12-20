@@ -50,13 +50,27 @@ public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links);
 /// </summary>
 public sealed record GateDef(Cell At, bool Open, bool Hold = false);
 
+/// <summary>What a reward spot can hold: one item, or <see cref="Random"/> for either.</summary>
+public enum RewardItem { Random, Coin, Keycard }
+
+/// <summary>
+/// A reward spot in a room template. When a level is built it may hold a coin or a keycard, as its
+/// <see cref="Item"/> allows and the level's limits leave room for, or stay empty.
+/// </summary>
+public sealed record RewardDef(Cell At, RewardItem Item)
+{
+    /// <summary>The items this spot can hold.</summary>
+    public IEnumerable<RewardItem> Options => Item == RewardItem.Random ? new[] { RewardItem.Coin, RewardItem.Keycard } : new[] { Item };
+}
+
 /// <summary>
 /// A room template. Every room is a Width x Height grid. Any cell of the border except the corners
 /// can be a door slot; <see cref="DoorSlots"/> lists them per side. Where two rooms meet, the level
 /// generator opens one slot they both have and walls up the rest of the border.
 ///
 /// Tile characters: '#' wall, '.' floor, 'S' possible snake spawn, 'X' possible exit,
-/// 'k' keycard spot. Guards, fire grates, buttons and gates are listed separately and sit on floor tiles.
+/// 'k' a keycard-only reward spot (rooms from before rewards). Guards, fire grates, buttons, gates and
+/// rewards are listed separately and sit on floor tiles.
 ///
 /// Times (guard waits, grate cycles) are in steps, the game's one unit of time. One snake move is
 /// <see cref="GameConfig.StepsPerMove"/> steps.
@@ -77,6 +91,11 @@ public sealed class RoomDef
     /// <summary>Whether the room has a spawn tile. A level uses one spawn and one exit; the rest are plain floor.</summary>
     public bool HasSpawn => Tiles.Any(r => r.Contains('S'));
     public bool HasExit => Tiles.Any(r => r.Contains('X'));
+    /// <summary>
+    /// A start room only (<c>"type": "start"</c>): it can begin a level but is never placed anywhere else.
+    /// Any room with a spawn tile can begin a level.
+    /// </summary>
+    public bool StartOnly { get; init; }
     /// <summary>Door slots per side, as positions along that edge: x for north and south, y for east and west.</summary>
     public IReadOnlyDictionary<Dir, IReadOnlyList<int>> DoorSlots { get; init; } = new Dictionary<Dir, IReadOnlyList<int>>();
     /// <summary>The sides the room can connect on.</summary>
@@ -89,8 +108,8 @@ public sealed class RoomDef
     public IReadOnlyList<GateDef> Gates { get; init; } = Array.Empty<GateDef>();
     /// <summary>Pushable crates, by the floor cell each starts on.</summary>
     public IReadOnlyList<Cell> Crates { get; init; } = Array.Empty<Cell>();
-    /// <summary>Coins for the snake to collect, by the floor cell each lies on.</summary>
-    public IReadOnlyList<Cell> Coins { get; init; } = Array.Empty<Cell>();
+    /// <summary>Reward spots, each of which may hold a coin or a keycard in a level.</summary>
+    public IReadOnlyList<RewardDef> Rewards { get; init; } = Array.Empty<RewardDef>();
 
     public char this[int x, int y] => Tiles[y][x];
 
@@ -160,7 +179,8 @@ public sealed class RoomDef
             Buttons = Buttons.Select(b => new ButtonDef(Map(b.At), b.Links.Select(Map).ToList())).ToList(),
             Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
             Crates = Crates.Select(Map).ToList(),
-            Coins = Coins.Select(Map).ToList(),
+            Rewards = Rewards.Select(r => r with { At = Map(r.At) }).ToList(),
+            StartOnly = StartOnly,
         };
     }
 
@@ -311,18 +331,32 @@ public sealed class RoomDef
             foreach (var c in cratesEl.EnumerateArray())
                 crates.Add(FloorCell(c.GetProperty("at"), "crate"));
 
-        // Coins: {"at":[x,y]} on floor cells, one per cell.
-        var coins = new List<Cell>();
+        // Rewards: {"at":[x,y],"item":"random"|"coin"|"keycard"} on floor cells, one per cell. Rooms from
+        // before rewards had coins ({"at":[x,y]}), which become coin rewards, and 'k' keycard spot tiles,
+        // which become keycard rewards.
+        var rewards = new Dictionary<Cell, RewardItem>();
+        if (e.TryGetProperty("rewards", out var rewardsEl) && rewardsEl.ValueKind == JsonValueKind.Array)
+            foreach (var r in rewardsEl.EnumerateArray())
+                rewards.TryAdd(FloorCell(r.GetProperty("at"), "reward"), (Str(r, "item") ?? "random").ToLowerInvariant() switch
+                {
+                    "coin" => RewardItem.Coin,
+                    "keycard" => RewardItem.Keycard,
+                    _ => RewardItem.Random,
+                });
         if (e.TryGetProperty("coins", out var coinsEl) && coinsEl.ValueKind == JsonValueKind.Array)
             foreach (var c in coinsEl.EnumerateArray())
-                coins.Add(FloorCell(c.GetProperty("at"), "coin"));
+                rewards.TryAdd(FloorCell(c.GetProperty("at"), "coin"), RewardItem.Coin);
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                if (tiles[y][x] == 'k') rewards.TryAdd(new Cell(x, y), RewardItem.Keycard);
 
         return new RoomDef
         {
             Buttons = buttons,
             Gates = gates,
             Crates = crates.Distinct().ToList(),
-            Coins = coins.Distinct().ToList(),
+            Rewards = rewards.Select(r => new RewardDef(r.Key, r.Value)).ToList(),
+            StartOnly = string.Equals(Str(e, "type"), "start", StringComparison.OrdinalIgnoreCase),
             Id = id,
             Name = Str(e, "name") ?? id,
             DoorSlots = doors,

@@ -76,18 +76,18 @@ static string PoolJson(IEnumerable<JsonElement> rooms) =>
 
 static string RoomJson(JsonElement r, string p)
 {
-    var known = new HashSet<string> { "id", "v", "doors", "doorCells", "tiles", "grates", "gates", "buttons", "crates", "coins", "guards" };
+    var known = new HashSet<string> { "id", "v", "type", "doors", "doorCells", "tiles", "grates", "gates", "buttons", "crates", "rewards", "coins", "guards" };
     string Prop(string name) => r.TryGetProperty(name, out var v) ? Compact(v) : "null";
     bool NonEmpty(string name) => r.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0;
     string List(string name) => "[" + string.Join(", ", r.GetProperty(name).EnumerateArray().Select(Compact)) + "]";
 
     var sb = new StringBuilder();
-    sb.Append($"{p}{{\n{p}  \"id\": {Prop("id")}, \"v\": {Prop("v")}, \"doors\": {Prop("doors")},\n");
+    sb.Append($"{p}{{\n{p}  \"id\": {Prop("id")}, \"v\": {Prop("v")}, {(r.TryGetProperty("type", out var type) ? $"\"type\": {Compact(type)}, " : "")}\"doors\": {Prop("doors")},\n");
     if (r.TryGetProperty("doorCells", out var cells) && !OnlyMiddleDoors(cells)) sb.Append($"{p}  \"doorCells\": {Compact(cells)},\n");
     sb.Append($"{p}  \"tiles\": [\n");
     sb.Append(string.Join(",\n", r.GetProperty("tiles").EnumerateArray().Select(t => $"{p}    {Compact(t)}")));
     sb.Append($"\n{p}  ],\n");
-    foreach (var name in new[] { "grates", "gates", "buttons", "crates", "coins" })
+    foreach (var name in new[] { "grates", "gates", "buttons", "crates", "rewards", "coins" })
         if (NonEmpty(name)) sb.Append($"{p}  \"{name}\": {List(name)},\n");
     foreach (var extra in r.EnumerateObject().Where(x => !known.Contains(x.Name)))
         sb.Append($"{p}  {JsonSerializer.Serialize(extra.Name)}: {Compact(extra.Value)},\n");
@@ -126,7 +126,7 @@ static int Check(string poolPath)
     for (int seed = 0; seed < levels; seed++)
     {
         int n = 1 + seed % 8;
-        var level = LevelGenerator.Generate(pool, seed, Math.Min(2 + n, 8), Math.Min(1 + n / 2, Level.KeyColors));
+        var level = LevelGenerator.Generate(pool, seed, Math.Min(2 + n, 8), new GameConfig().CoinsForLevel(n));
         filler += level.Rooms.Count(r => r.Room.Id.StartsWith("fallback"));
         if (!Winnable(level)) { unwinnable++; if (unwinnableSeeds.Count < 5) unwinnableSeeds.Add(seed); }
         badDoors += BadDoors(level);

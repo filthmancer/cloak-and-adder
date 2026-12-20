@@ -565,8 +565,7 @@
     private void StartLevel()
     {
         int rooms = Math.Min(2 + _levelNumber, 8);
-        int locks = Math.Min(1 + _levelNumber / 2, Level.KeyColors);
-        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, locks, _config.CoinsForLevel(_levelNumber));
+        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, _config.CoinsForLevel(_levelNumber));
         _game = new Game(_level, _config, _startLength, _startFood);
         CancelHold();
     }

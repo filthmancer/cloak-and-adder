@@ -42,13 +42,15 @@ public sealed class Level
     public HashSet<Cell> HoldGates { get; } = new();
     /// <summary>Where the pushable crates start.</summary>
     public HashSet<Cell> Crates { get; } = new();
-    /// <summary>Where the coins lie: the rooms' own, topped up at random to the level's count.</summary>
+    /// <summary>Where the coins lie: in reward spots, topped up at random to the level's count.</summary>
     public HashSet<Cell> Coins { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 
-    /// <summary>Every place a room offers for a keycard. Only some get one.</summary>
-    public List<Cell> KeycardSpots { get; } = new();
+    /// <summary>Every reward spot the rooms offer, with what it may hold. Only some get a coin or keycard.</summary>
+    public List<RewardDef> RewardSpots { get; } = new();
+    /// <summary>The most keycards (and so locked doors) a level of <paramref name="rooms"/> rooms has: one per four rooms, at most three.</summary>
+    public static int MaxKeycards(int rooms) => Math.Min(3, rooms / 4);
     /// <summary>Keycards in this level, by cell, with their colour.</summary>
     public Dictionary<Cell, int> Keycards { get; } = new();
     /// <summary>Locked doors, by cell, with the colour of the keycard that opens them.</summary>

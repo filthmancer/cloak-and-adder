@@ -75,6 +75,8 @@ body.room-mode.pool-open #pool-panel { display: block; position: fixed; z-index:
 /* The open room's id and its checks head the pool panel when it opens over a room. */
 #room-fields { display: none; }
 body.room-mode #room-fields { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+#room-fields .check-row { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+#room-fields .check-row input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent, #3b82f6); }
 #room-fields #checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 /* With the pool open over a room, its title closes it again. */
 body.room-mode.pool-open #pool-title { cursor: pointer; }
@@ -307,6 +309,7 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   <div class="col" id="list-view">
     <div id="room-fields">
       <label>Room id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
+      <label class="check-row"><input id="room-start-only" type="checkbox"> Start room only: begins levels, never placed mid-level</label>
       <ul id="checks"></ul>
     </div>
     <p class="muted" id="store-status">Connecting to the room pool…</p>
@@ -448,11 +451,10 @@ const TOOLS = [
   { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
   { id: "S", label: "Start", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".126" y=".126" width=".748" height=".748" rx=".238" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
-  { id: "k", label: "Keycard spot", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".3" y=".3" width=".4" height=".4" fill="none" stroke="var(--keycard)" stroke-width=".08" transform="rotate(45 .5 .5)"/>' },
+  { id: "k", label: "Reward", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".22" y=".22" width=".56" height=".56" fill="none" stroke="var(--keycard)" stroke-width=".07" transform="rotate(45 .5 .5)"/><circle cx=".5" cy=".5" r=".12" fill="#f2c335" stroke="#a8811a" stroke-width=".05"/>' },
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".44" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
   { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><path d="M.2 .5H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
-  { id: "o", label: "Coin", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".2" fill="#f2c335" stroke="#a8811a" stroke-width=".06"/>' },
   { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .24L.76 .76M.76 .24L.24 .76" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
@@ -485,7 +487,7 @@ function blankRoom() {
   const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
   let id = "new-room";
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
-  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {} };
+  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, startOnly: false };
 }
 const DEFAULT_GRATE = { on: 1, off: 9, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -498,6 +500,11 @@ function grateAt(room, x, y) {
 const DEFAULT_GATE = { open: false, hold: false };
 function buttonAt(room, x, y) { const key = x + "," + y; return room.buttons[key] || (room.buttons[key] = { links: [] }); }
 function gateAt(room, x, y) { const key = x + "," + y; return room.gates[key] || (room.gates[key] = { ...DEFAULT_GATE }); }
+// A reward spot is a "k" tile while editing; what it may hold lives in room.rewards under "x,y". Mirrors
+// RewardDef: "random" (a coin or a keycard), "coin" or "keycard". A level fills only some of them.
+const DEFAULT_REWARD = { item: "random" };
+const REWARD_ITEMS = [["random", "Random"], ["coin", "Coin"], ["keycard", "Keycard"]];
+function rewardAt(room, x, y) { const key = x + "," + y; return room.rewards[key] || (room.rewards[key] = { ...DEFAULT_REWARD }); }
 // Buttons link only to doors: a door triggers while every button linked to it is pressed.
 const isLinkTarget = (room, x, y) => tileAt(room, x, y) === "d" && inside(x, y);
 // Mirrors GrateDef.IsActive in the game.
@@ -543,6 +550,9 @@ function normalizeRoom(raw) {
     grates: {},
     buttons: {},
     gates: {},
+    rewards: {},
+    // A start room only: it can begin a level but is never placed anywhere else. Mirrors RoomDef.StartOnly.
+    startOnly: String(raw.type || "").toLowerCase() === "start",
     doorCells: { N: [], E: [], S: [], W: [] },
   };
   // "doorCells" lists slots per side. Without it, "doors" names sides with one slot in the middle.
@@ -574,10 +584,17 @@ function normalizeRoom(raw) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
     if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "c");
   }
-  for (const c of Array.isArray(raw.coins) ? raw.coins : []) {
+  // Rewards. Rooms from before rewards had coins, which become coin rewards, and "k" keycard spot tiles,
+  // which become keycard rewards. Mirrors RoomDef.FromJson.
+  const addReward = (list, item) => { for (const c of Array.isArray(list) ? list : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
-    if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "o");
-  }
+    if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
+    setTile(room, x, y, "k");
+    room.rewards[x + "," + y] = { item: item || (["coin", "keycard"].includes(c.item) ? c.item : "random") };
+  } };
+  addReward(raw.rewards);
+  addReward(raw.coins, "coin");
+  for (const c of findAll(room, "k")) if (!room.rewards[c.join()]) room.rewards[c.join()] = { item: "keycard" };
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y, steps to wait there, look x, look y, back look x, back look y]: the cells the guard
     // looks at from there, and from there on its way back. With no wait given, the guard pauses for its old
@@ -754,6 +771,7 @@ function validate(room, pool) {
   if (!room.id) errs.push("Give the room an id.");
   if (!room.doors) errs.push("Turn on at least one door: tap a cell on the room's edge.");
   const spawns = findAll(room, "S"), exits = findAll(room, "X");
+  if (room.startOnly && !spawns.length) errs.push("A start-only room needs a start tile.");
 
   // Every door must open onto floor, and everything the player needs must be reachable from the first one.
   const doors = doorList(room).map(d => ({ ...d, inner: [d.cell[0] - DELTA[d.side][0], d.cell[1] - DELTA[d.side][1]], label: `The ${SIDE_NAME[d.side]} door at ${d.cell[0]},${d.cell[1]}` }));
@@ -766,7 +784,7 @@ function validate(room, pool) {
     const need = [];
     spawns.forEach(c => need.push(["The start", c]));
     exits.forEach(c => need.push(["The exit", c]));
-    findAll(room, "k").forEach(c => need.push(["A keycard spot", c]));
+    findAll(room, "k").forEach(c => need.push(["A reward", c]));
     for (const [what, c] of need) if (!bfs(room, origin, c)) errs.push(`${what} at ${c[0]},${c[1]} cannot be reached from the doors.`);
   }
   room.guards.forEach((g, i) => {
@@ -791,18 +809,19 @@ function exportRoom(room) {
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
   const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
   const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
-  return { id: room.id, v: FORMAT, doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdco]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), coins: findAll(room, "o").map(c => ({ at: c })), guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
+  const rewards = findAll(room, "k").map(c => ({ at: c, item: rewardAt(room, c[0], c[1]).item }));
+  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
-  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, "doors": ${q(r.doors)},\n` +
+  return `${p}{\n${p}  "id": ${q(r.id)}, "v": ${FORMAT}, ${r.type ? `"type": ${q(r.type)}, ` : ""}"doors": ${q(r.doors)},\n` +
     ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side].length ? r.doorCells[side][0] : mid(side)) === mid(side)) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.gates.length ? `${p}  "gates": [${r.gates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") +
     (r.crates.length ? `${p}  "crates": [${r.crates.map(c => q(c)).join(", ")}],\n` : "") +
-    (r.coins.length ? `${p}  "coins": [${r.coins.map(c => q(c)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
+    (r.rewards.length ? `${p}  "rewards": [${r.rewards.map(c => q(c)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
@@ -813,7 +832,7 @@ let pool = [], poolLoaded = false;
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
 // New guards and tanks face north.
-const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE } };
+const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE }, k: { ...DEFAULT_REWARD } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -826,11 +845,12 @@ const SOURCE_KEY = "cloak-and-adder.pool-source";
 const savedSource = (() => { try { return localStorage.getItem(SOURCE_KEY) === "remote" ? "remote" : "local"; } catch { return "local"; } })();
 const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", toolsHidden: false };
 const preview = { step: 0 };
-const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door", c: "Crate", o: "Coin" };
+const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Reward", f: "Fire grate", b: "Button", d: "Door", c: "Crate" };
 
 function touch() {
   const r = state.room;
   for (const key of Object.keys(r.grates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "f") delete r.grates[key]; }
+  for (const key of Object.keys(r.rewards)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "k") delete r.rewards[key]; }
   pruneLinks(r);
   state.dirty = true; preview.step = 0; render();
 }
@@ -1022,9 +1042,14 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "d") return { gate: gateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "b") return { button: buttonAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "k") return { reward: rewardAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
-const toolHasSettings = id => id === "f" || id === "d";
+const toolHasSettings = id => id === "f" || id === "d" || id === "k";
+function rewardFields(prefix, r, commit = touch) {
+  return [pick(prefix + "-item", "Holds", r.item, REWARD_ITEMS, v => r.item = v, commit),
+    el("p", { class: "hint", text: r.item === "random" ? "A coin or a keycard, picked when the level is built, or nothing once the level has all it can hold." : `A ${r.item}, or nothing once the level has all the ${r.item}s it can hold.` })];
+}
 function gateFields(prefix, g, commit = touch) {
   return [pick(prefix + "-open", "Starts", g.open ? 1 : 0, [[0, "Shut"], [1, "Open"]], v => g.open = v === "1", commit),
     pick(prefix + "-hold", "Keep state when triggered", g.hold ? 1 : 0, [[0, "No"], [1, "Yes"]], v => g.hold = v === "1", commit),
@@ -1085,6 +1110,8 @@ function renderSettings() {
   if (!what) return;
   if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
   else if (what.brush === "d") box.append(...gateFields("bd", brush.d, render));
+  else if (what.brush === "k") box.append(...rewardFields("bk", brush.k, render));
+  else if (what.reward) box.append(...rewardFields("k", what.reward));
   else if (what.grate) box.append(...grateFields("f", what.grate));
   else if (what.gate) box.append(...gateFields("d", what.gate));
   else if (what.button) box.append(...buttonFields(what.button));
@@ -1092,8 +1119,8 @@ function renderSettings() {
     const g = what.guard;
     box.append(nodeList(g), ...guardFields(g));
   }
-  const NAMES = { f: "fire grate", d: "door" };
-  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : "Fire grate settings");
+  const NAMES = { f: "fire grate", d: "door", k: "reward" };
+  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
 }
@@ -1219,13 +1246,17 @@ function renderBoard() {
       svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
       svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
-    if (ch === "k") svg.append(sv("rect", { x: x + .3, y: y + .3, width: .4, height: .4, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
+    if (ch === "k") {
+      // A keycard is a diamond and a coin a coin; a random reward shows both.
+      const item = rewardAt(room, x, y).item;
+      if (item !== "coin") svg.append(sv("rect", { x: x + (item === "random" ? .22 : .3), y: y + (item === "random" ? .22 : .3), width: item === "random" ? .56 : .4, height: item === "random" ? .56 : .4, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
+      if (item !== "keycard") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: item === "random" ? .12 : .2, class: "m-coin" }));
+    }
     if (ch === "d") {
       if (gateAt(room, x, y).open) svg.append(sv("rect", { x: x + .08, y: y + .08, width: .84, height: .84, rx: .06, class: "m-gate open" }));
       else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
-    if (ch === "o") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .2, class: "m-coin" }));
     if (ch === "c") {
       svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
       svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));
@@ -1326,7 +1357,7 @@ function renderPool() {
     const meta = el("div", { class: "meta" },
       el("div", { class: "name", text: r.id }),
       el("div", { class: "row" }, el("span", { class: "muted", text: `doors ${r.doors} · ${r.guards.length} guard${r.guards.length === 1 ? "" : "s"}` }),
-        ...(findAll(r, "S").length ? [el("span", { class: "badge start", text: "start" })] : []),
+        ...(findAll(r, "S").length ? [el("span", { class: "badge start", text: r.startOnly ? "start only" : "start", title: r.startOnly ? "Only ever the first room of a level" : "" })] : []),
         ...(findAll(r, "X").length ? [el("span", { class: "badge exit", text: "exit" })] : []),
         ...(state.source === "remote" ? (editedRemote(r) ? [el("span", { class: "badge changed", text: "local changes", title: "Changed on this device since the remote pool was loaded" })] : [])
           : tokenPush && changed.local.has(r.id) ? [el("span", { class: "badge changed", text: "changed", title: "Saved here since it was last pushed" })] : [])));
@@ -1368,6 +1399,7 @@ function loadRoom(r) {
 }
 function syncFields() {
   $("room-id").value = state.room.id;
+  $("room-start-only").checked = !!state.room.startOnly;
 }
 // The grid is drawn as large as fits and centred, so map the pointer through the drawing's own transform.
 function cellFromEvent(e) {
@@ -1425,6 +1457,7 @@ function moveSelection(x, y) {
     if (ch === "f") { room.grates[x + "," + y] = grateAt(room, sel.x, sel.y); delete room.grates[sel.x + "," + sel.y]; }
     if (ch === "d") { room.gates[x + "," + y] = gateAt(room, sel.x, sel.y); delete room.gates[sel.x + "," + sel.y]; }
     if (ch === "b") { room.buttons[x + "," + y] = buttonAt(room, sel.x, sel.y); delete room.buttons[sel.x + "," + sel.y]; }
+    if (ch === "k") { room.rewards[x + "," + y] = rewardAt(room, sel.x, sel.y); delete room.rewards[sel.x + "," + sel.y]; }
     // Links to a moved door or button follow it.
     if ("bd".includes(ch)) for (const [, t] of allLinks(room)) if (t[0] === sel.x && t[1] === sel.y) { t[0] = x; t[1] = y; }
     sel.x = x; sel.y = y;
@@ -1511,6 +1544,7 @@ function applyAt(tool, x, y, first, dropped) {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     if (tool === "d") room.gates[x + "," + y] = { ...brush.d };
     if (tool === "b") room.buttons[x + "," + y] = { links: [] };
+    if (tool === "k") room.rewards[x + "," + y] = { ...brush.k };
     setTile(room, x, y, tool);
     if (dropped) state.sel = { kind: "tile", x, y };
   }
@@ -1545,6 +1579,7 @@ for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(t
 
 $("room-id").addEventListener("input", e => { state.room.id = state.room.name = slug(e.target.value); state.dirty = true; renderChecks(); renderHead(); });
 $("room-id").addEventListener("change", e => { e.target.value = state.room.id; });
+$("room-start-only").addEventListener("change", e => { state.room.startOnly = e.target.checked; state.dirty = true; renderChecks(); renderHead(); });
 
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;

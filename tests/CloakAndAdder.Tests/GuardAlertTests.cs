@@ -479,10 +479,10 @@ public class GuardAlertTests
         Assert.Equal(3 + 4 * 1, config.CoinsForLevel(4));
         for (int seed = 1; seed <= 20; seed++)
         {
-            var level = LevelGenerator.Generate(pool, seed, 4, 2, config.CoinsForLevel(4));
+            var level = LevelGenerator.Generate(pool, seed, 4, config.CoinsForLevel(4));
             Assert.True(level.Coins.Count >= 7);
-            // Topped-up coins only go in rooms without coins of their own.
-            var roomCoins = level.Rooms.SelectMany(r => r.Room.Coins.Select(c => r.Origin + c)).ToHashSet();
+            // Topped-up coins only go in rooms without coins in reward spots of their own.
+            var roomCoins = level.Coins.Where(c => level.RewardSpots.Any(r => r.At == c)).ToHashSet();
             var ownRooms = roomCoins.Select(Level.RoomOriginOf).ToHashSet();
             Assert.All(level.Coins.Where(c => !roomCoins.Contains(c)), c => Assert.DoesNotContain(Level.RoomOriginOf(c), ownRooms));
             Assert.All(level.Coins, c =>
