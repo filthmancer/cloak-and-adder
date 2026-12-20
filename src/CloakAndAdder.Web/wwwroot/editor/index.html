@@ -84,13 +84,21 @@ body.room-mode main { max-width: none; height: 100%; }
 .tool-panel { display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
 .tool-row { height: 30px; display: flex; gap: 4px; align-items: center; min-width: 0; }
-/* The settings of the selected thing sit above the tools and take the width the tools give them. */
-#settings { width: 0; min-width: 100%; max-height: 40vh; overflow: auto; padding: 8px; gap: 8px; }
-.tool-panel.collapsed #tools, .tool-panel.collapsed #settings { display: none; }
+.tool-panel.collapsed #tools { display: none; }
+/* Settings float over the grid, next to the thing they belong to or above the tools. They never cover more
+   than 5 by 4 cells; --tile is one cell's size on screen, set when they are placed. */
+.pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 4); overflow: auto;
+  padding: 6px; gap: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); overscroll-behavior: contain; }
+.pop label { font-size: 11px; gap: 2px; }
+.pop .row { flex-wrap: nowrap; gap: 6px; align-items: flex-end; }
+.pop .grow { flex: 1 1 0; }
+.pop select { height: 30px; padding: 0 6px; font-size: 12px; }
+.pop button:not(.sq) { height: 30px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
 /* Number settings: the value as text between minus and plus buttons the size of the tool buttons. */
-.stepper { display: flex; gap: 4px; align-items: center; }
-.stepper input { flex: 1 1 auto; min-width: 0; width: 0; height: 30px; padding: 0 6px; text-align: center; font-family: var(--display); }
-.stepper .sq { width: 30px; height: 30px; }
+.stepper { display: flex; gap: 2px; align-items: center; }
+.stepper input { flex: 1 1 auto; min-width: 22px; width: 0; height: 30px; padding: 0 2px; text-align: center; font: 12px var(--display); }
+/* Tool-button size, giving a little back when two sit side by side in a narrow popup. */
+.stepper .sq { flex: 0 1 30px; min-width: 22px; width: 30px; height: 30px; }
 #tools-toggle .chev { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle .chev { transform: none; }
 /* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
@@ -260,9 +268,9 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
         <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
         <textarea id="room-json" readonly hidden></textarea>
       </div>
+      <div class="box pop" id="settings" role="dialog" aria-label="Settings" hidden></div>
       <div class="float float-bottom" id="dock">
         <div class="tool-panel" id="tool-panel">
-          <div class="box" id="settings" aria-live="polite"></div>
           <div class="tool-row">
             <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
             <div id="tools" role="group" aria-label="Tool"></div>
@@ -556,8 +564,9 @@ const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => ro
 // sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
 let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
-let lastSelKey = "";
-const state = { room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
+// What new guards and grates start with: the values in the settings shown while their tool is held.
+const brush = { G: { speed: DEFAULT_SPEED, sight: DEFAULT_SIGHT, facing: "S", spin: 0 }, f: { ...DEFAULT_GRATE } };
+const state = { settingsOpen: false, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
 const preview = { tick: 0 };
 const TILE_NAME = { "#": "Wall", S: "Spawn", X: "Exit", k: "Keycard spot", f: "Fire grate" };
 
@@ -578,9 +587,7 @@ function render() {
   $("room-title").setAttribute("aria-expanded", String(state.options));
   // While a tool is in hand the tools stay open and the toggle is an X that puts it down and folds them.
   const held = TOOLS.find(t => t.id === state.tool), toggle = $("tools-toggle");
-  const selKey = state.sel ? JSON.stringify(state.sel) : "";
-  if (held || (selKey && selKey !== lastSelKey)) state.toolsHidden = false;
-  lastSelKey = selKey;
+  if (held) state.toolsHidden = false;
   $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
   toggle.setAttribute("aria-expanded", String(!state.toolsHidden));
   toggle.replaceChildren(held ? cross() : chevron());
@@ -621,7 +628,10 @@ function renderTools() {
 function pickTool(id) {
   // The trash can deletes the current selection if there is one; otherwise it becomes the brush.
   if (id === "del" && state.sel) return deleteSelection();
-  state.tool = state.tool === id ? null : id;
+  if (state.tool === id) {
+    if (toolHasSettings(id)) state.settingsOpen = !state.settingsOpen;
+    else state.tool = null;
+  } else { state.tool = id; state.settingsOpen = true; }
   render();
 }
 // A tool can be tapped (pick it as the brush) or dragged from the palette and dropped on a cell.
@@ -673,8 +683,8 @@ function canDrop(tool, x, y) {
   return tool === "G" || tool === "P" ? tileAt(state.room, x, y) !== "#" : true;
 }
 function field(label, input) { return el("label", { class: "grow" }, label, input); }
-function pick(id, label, value, options, apply) {
-  const s = el("select", { id, onchange: e => { apply(e.target.value); touch(); } });
+function pick(id, label, value, options, apply, commit = touch) {
+  const s = el("select", { id, onchange: e => { apply(e.target.value); commit(); } });
   for (const [v, t] of options) s.append(el("option", { value: v, text: t, selected: String(v) === String(value) }));
   return field(label, s);
 }
@@ -685,9 +695,9 @@ let stepTimer = 0;
 const stopStepping = () => { clearTimeout(stepTimer); stepTimer = 0; };
 addEventListener("pointerup", stopStepping);
 addEventListener("pointercancel", stopStepping);
-function number(id, label, value, min, max, apply) {
+function number(id, label, value, min, max, apply, commit = touch) {
   let current = value;
-  const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); touch(); return true; };
+  const set = v => { v = clamp(Math.round(v) || 0, min, max); if (v === current) return false; current = v; apply(v); commit(); return true; };
   const input = el("input", { id, type: "text", value, inputmode: "numeric", autocomplete: "off", spellcheck: "false",
     onchange: e => { if (!set(+e.target.value)) e.target.value = current; },
     onkeydown: e => { if (e.key === "Enter") e.target.blur(); } });
@@ -708,37 +718,79 @@ function number(id, label, value, min, max, apply) {
   };
   return field(label, el("div", { class: "stepper" }, stepper(-1, MINUS_ICON, "Lower"), input, stepper(1, PLUS_ICON, "Raise")));
 }
-// The box under the palette: settings of whatever is selected. Hidden when there is nothing to show.
-function renderSettings() {
-  const box = $("settings"), room = state.room, sel = state.sel;
-  box.replaceChildren();
-  if (sel && sel.kind === "tile" && !state.tool) {
-    if (tileAt(room, sel.x, sel.y) === "f") {
-      const g = grateAt(room, sel.x, sel.y);
-      box.append(el("div", { class: "row" },
-        number("f-on", "Lit for (ticks)", g.on, 1, MAX_TICKS, v => g.on = v),
-        number("f-off", "Off for (ticks)", g.off, 1, MAX_TICKS, v => g.off = v),
-        number("f-delay", "First lights after (ticks)", g.delay, 0, MAX_TICKS, v => g.delay = v)),
-        el("p", { class: "muted", text: `One snake move is ${TICKS_PER_MOVE} ticks.` }));
-    }
-  }
+// What the settings popup is showing, if anything: the held tool's values for new things (above the tools),
+// or the selected guard or grate (beside it).
+function settingsFor() {
+  if (!state.settingsOpen || state.view !== "room") return null;
+  const room = state.room, sel = state.sel, tool = state.tool;
+  if (tool === "G" || tool === "f") return { brush: tool };
   const g = selGuard();
-  if (g && (!state.tool || state.tool === "P")) {
-    const row = el("div", { class: "row" });
-    row.append(number("g-speed", "Walk speed (ticks per cell)", g.speed, 1, MAX_TICKS, v => g.speed = v));
-    row.append(number("g-sight", "Sight range (cells)", g.sight, 1, MAX_SIGHT, v => g.sight = v));
-    if (g.path.length > 1) row.append(pick("g-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop back to the start"]], v => g.loop = v === "1"));
-    else {
-      row.append(pick("g-facing", "Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v));
-      row.append(pick("g-spin", "Spin", g.spin, [[0, "Stands still"], [1, "Turns clockwise"], [-1, "Turns anticlockwise"]], v => g.spin = +v));
-    }
-    box.append(row);
-    const node = g.path[sel.node];
-    if (node && g.path.length > 1) box.append(el("div", { class: "row" },
-      number("g-wait", `Wait at node ${sel.node + 1} (ticks)`, node[2], 0, MAX_TICKS, v => node[2] = v),
-      el("button", { type: "button", text: `Remove node ${sel.node + 1}`, onclick: removeNode })));
-  }
+  if (g && (!tool || tool === "P")) return { guard: g, cell: g.path[sel.node] || g.path[0] };
+  if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  return null;
 }
+const toolHasSettings = id => id === "G" || id === "f" || (id === "P" && !!selGuard());
+const SPINS = [[0, "Still"], [1, "Clockwise"], [-1, "Anticlockwise"]];
+function grateFields(prefix, g, commit) {
+  return [el("div", { class: "row" },
+      number(prefix + "-on", "Lit (ticks)", g.on, 1, MAX_TICKS, v => g.on = v, commit),
+      number(prefix + "-off", "Off (ticks)", g.off, 1, MAX_TICKS, v => g.off = v, commit)),
+    number(prefix + "-delay", "First lit after (ticks)", g.delay, 0, MAX_TICKS, v => g.delay = v, commit)];
+}
+function guardFields(prefix, g, commit, many) {
+  const out = [number(prefix + "-speed", "Speed (ticks per cell)", g.speed, 1, MAX_TICKS, v => g.speed = v, commit),
+    number(prefix + "-sight", "Sight (cells)", g.sight, 1, MAX_SIGHT, v => g.sight = v, commit)];
+  if (many) out.push(pick(prefix + "-patrol", "Patrol", g.loop ? 1 : 0, [[0, "Back and forth"], [1, "Loop"]], v => g.loop = v === "1", commit));
+  else out.push(pick(prefix + "-facing", "Facing", g.facing, [...SIDES].map(s => [s, SIDE_NAME[s]]), v => g.facing = v, commit),
+    pick(prefix + "-spin", "Spin", g.spin, SPINS, v => g.spin = +v, commit));
+  return out;
+}
+function renderSettings() {
+  const box = $("settings"), what = settingsFor(), scroll = box.scrollTop;
+  box.replaceChildren();
+  box.hidden = !what;
+  if (!what) return;
+  if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
+  else if (what.brush === "G") box.append(...guardFields("bg", brush.G, render, false));
+  else if (what.grate) box.append(...grateFields("f", what.grate));
+  else {
+    const g = what.guard, node = g.path[state.sel.node];
+    box.append(...guardFields("g", g, touch, g.path.length > 1));
+    if (node && g.path.length > 1) box.append(
+      number("g-wait", `Wait at node ${state.sel.node + 1} (ticks)`, node[2], 0, MAX_TICKS, v => node[2] = v),
+      el("div", { class: "row" }, el("button", { type: "button", text: `Remove node ${state.sel.node + 1}`, onclick: removeNode })));
+  }
+  box.setAttribute("aria-label", what.brush ? `New ${what.brush === "G" ? "guard" : "fire grate"} settings` : what.guard ? "Guard settings" : "Fire grate settings");
+  placeSettings(what);
+  box.scrollTop = scroll;
+}
+// Beside the thing, never over its cell, and always wholly on screen; or just above the tools for a held tool.
+function placeSettings(what = settingsFor()) {
+  const box = $("settings");
+  if (!what || box.hidden) return;
+  const stage = box.parentElement.getBoundingClientRect(), m = $("board").getScreenCTM();
+  if (!m) return;
+  const tile = m.a, gap = 4;
+  box.style.setProperty("--tile", tile + "px");
+  const w = box.offsetWidth, h = box.offsetHeight, SW = stage.width, SH = stage.height;
+  const fit = (v, size, room) => Math.max(0, Math.min(v, room - size));
+  let left, top;
+  if (what.brush) {
+    const panel = $("tool-panel").getBoundingClientRect();
+    left = panel.left - stage.left; top = panel.top - stage.top - gap - h;
+  } else {
+    const x0 = m.e - stage.left + what.cell[0] * tile, y0 = m.f - stage.top + what.cell[1] * tile;
+    const sides = [
+      [x0 + tile + gap, fit(y0 + tile / 2 - h / 2, h, SH)],
+      [x0 - gap - w, fit(y0 + tile / 2 - h / 2, h, SH)],
+      [fit(x0 + tile / 2 - w / 2, w, SW), y0 + tile + gap],
+      [fit(x0 + tile / 2 - w / 2, w, SW), y0 - gap - h]];
+    [left, top] = sides.find(([l, t]) => l >= 0 && t >= 0 && l + w <= SW && t + h <= SH) || sides[0];
+  }
+  box.style.left = fit(left, w, SW) + "px";
+  box.style.top = fit(top, h, SH) + "px";
+}
+addEventListener("resize", () => placeSettings());
 function deleteSelection() {
   const sel = state.sel, room = state.room;
   if (!sel) return;
@@ -994,6 +1046,7 @@ function applyAt(tool, x, y, first, dropped) {
   else if (!first) return tool ? undefined : moveSelection(x, y);
   else if (!tool || (tool === "P" && !selGuard())) {
     if (tool === "P" && !room.guards.some(g => g.path.some(at))) return toast("Select a guard first, then add its path nodes.", true);
+    const before = JSON.stringify(state.sel);
     // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
     const cur = selGuard(), own = cur ? cur.path.findIndex(at) : -1;
     let i = room.guards.findIndex(g => at(g.path[0])), node = 0;
@@ -1001,14 +1054,14 @@ function applyAt(tool, x, y, first, dropped) {
     if (own >= 0) state.sel = { kind: "guard", i: state.sel.i, node: own };
     else if (i >= 0) state.sel = { kind: "guard", i, node };
     else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
+    state.settingsOpen = state.sel && JSON.stringify(state.sel) === before ? !state.settingsOpen : true;
     return render();
   } else if (tool === "G" || tool === "P") {
     if (tileAt(room, x, y) === "#") return toast("Guards need a floor cell.", true);
     const g = tool === "P" ? selGuard() : null;
     if (!g) {
-      room.guards.push({ path: [[x, y, DEFAULT_SPEED]], loop: false, facing: "S", spin: 0, speed: DEFAULT_SPEED, sight: DEFAULT_SIGHT });
-      state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 };
-      state.tool = "P";
+      const b = brush.G;
+      room.guards.push({ path: [[x, y, b.speed]], loop: false, facing: b.facing, spin: b.spin, speed: b.speed, sight: b.sight });
     } else {
       const existing = g.path.findIndex(at);
       if (existing >= 0) { state.sel.node = existing; return render(); }   // only reached when dropped from the palette
@@ -1020,8 +1073,9 @@ function applyAt(tool, x, y, first, dropped) {
     }
   } else {
     if (tool === "S") for (const c of findAll(room, "S")) setTile(room, c[0], c[1], ".");
+    if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     setTile(room, x, y, tool);
-    if (dropped) state.sel = { kind: "tile", x, y };
+    if (dropped) { state.sel = { kind: "tile", x, y }; state.settingsOpen = false; }
   }
   touch();
 }
@@ -1036,7 +1090,7 @@ $("room-type").addEventListener("change", e => { state.room.type = e.target.valu
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
-  if (e.key === "Escape") { if (state.options) state.options = false; else { state.tool = null; state.sel = null; } render(); }
+  if (e.key === "Escape") { if (state.options) state.options = false; else if (state.settingsOpen) state.settingsOpen = false; else { state.tool = null; state.sel = null; } render(); }
 });
 // Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
 let leaveArmed = "";
@@ -1053,7 +1107,7 @@ function newRoom() {
 }
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
 $("tools-toggle").addEventListener("click", () => {
-  if (state.tool) { state.tool = null; state.toolsHidden = true; }
+  if (state.tool) { state.tool = null; state.toolsHidden = true; state.settingsOpen = false; }
   else state.toolsHidden = !state.toolsHidden;
   render();
 });
