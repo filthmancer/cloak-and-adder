@@ -80,14 +80,11 @@ body.room-mode main { max-width: none; height: 100%; }
 /* One row: the toggle, the tools (which fold away to the left, so the bar grows to the right as they open),
    then the trash and the guard preview buttons, which always stay. */
 .panel-row { position: relative; max-width: 100%; }
-.panel-row > .tool-panel { position: relative; z-index: 1; }
-#tool-clear { position: absolute; z-index: 0; top: 5px; left: var(--folded-width, 74px); box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .tool-panel { height: 40px; display: flex; gap: 4px; align-items: center; padding: 4px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); max-width: 100%; }
 .tool-panel.collapsed #tools { display: none; }
 #tools-toggle .chev { transform: rotate(180deg); }
 .tool-panel.collapsed #tools-toggle .chev { transform: none; }
-#tools-toggle .tool-icon { width: 20px; height: 20px; border-radius: 3px; }
 /* A sideways swipe scrolls the palette when it is wider than the screen; dragging up still drags a tool. */
 .tool-panel .tool { touch-action: pan-x; }
 #tools { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -261,10 +258,6 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
       <div class="float float-bottom" id="dock">
         <div class="box" id="settings" aria-live="polite"></div>
         <div class="panel-row">
-        <!-- Sits just right of the folded panel; the panel covers it when it opens. -->
-        <button class="sq" id="tool-clear" type="button" aria-label="Put the tool down" hidden>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
         <div class="tool-panel" id="tool-panel">
           <button class="sq" id="tools-toggle" type="button" aria-label="Hide tools" aria-expanded="true" aria-controls="tools"></button>
           <div id="tools" role="group" aria-label="Tool"></div>
@@ -577,16 +570,13 @@ function render() {
   document.body.classList.toggle("room-mode", state.view === "room");
   $("room-options").hidden = !state.options;
   $("room-title").setAttribute("aria-expanded", String(state.options));
-  $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
-  $("tools-toggle").setAttribute("aria-expanded", String(!state.toolsHidden));
-  // The toggle shows the tool in hand, or an arrow when there is none; the X beside it puts the tool down.
+  // While a tool is in hand the tools stay open and the toggle is an X that puts it down and folds them.
   const held = TOOLS.find(t => t.id === state.tool), toggle = $("tools-toggle");
-  const icon = held ? toolIcon(held) : chevron();
-  if (held) icon.classList.add("tool-icon");
-  toggle.replaceChildren(icon);
-  toggle.setAttribute("aria-label", (state.toolsHidden ? "Show tools" : "Hide tools") + (held ? ` (tool: ${held.label})` : ""));
-  $("tool-clear").hidden = !held;
-  placeToolClear();
+  if (held) state.toolsHidden = false;
+  $("tool-panel").classList.toggle("collapsed", state.toolsHidden);
+  toggle.setAttribute("aria-expanded", String(!state.toolsHidden));
+  toggle.replaceChildren(held ? cross() : chevron());
+  toggle.setAttribute("aria-label", held ? `Put down the ${held.label.toLowerCase()} tool and hide tools` : state.toolsHidden ? "Show tools" : "Hide tools");
   renderHead(); renderBoard(); renderTools(); renderSettings(); renderChecks(); renderPool();
 }
 function renderHead() {
@@ -594,14 +584,10 @@ function renderHead() {
   const others = pool.filter(r => r.id !== state.loadedId).length;
   $("prev-room").disabled = $("next-room").disabled = others === 0;
 }
-// The X goes just right of the folded panel: toggle, trash, and the panel's own padding.
-function placeToolClear() {
-  const panel = $("tool-panel"), toggle = $("tools-toggle"), trash = document.querySelector("#trash-slot .tool");
-  if (!trash || !panel.offsetWidth) return;
-  const style = getComputedStyle(panel), gap = parseFloat(style.columnGap) || 0;
-  const folded = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
-    + toggle.offsetWidth + gap + trash.offsetWidth;
-  $("tool-clear").style.setProperty("--folded-width", folded + 6 + "px");
+function cross() {
+  const svg = sv("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
+  svg.append(sv("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }));
+  return svg;
 }
 function chevron() {
   const svg = sv("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", class: "chev" });
@@ -623,7 +609,6 @@ function renderTools() {
     b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickTool(t.id); } });
     (t.trash ? $("trash-slot") : box).append(b);
   }
-  placeToolClear();
 }
 function pickTool(id) {
   // The trash can deletes the current selection if there is one; otherwise it becomes the brush.
@@ -1037,8 +1022,11 @@ function newRoom() {
 }
 $("new-room").addEventListener("click", newRoom);
 $("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
-$("tools-toggle").addEventListener("click", () => { state.toolsHidden = !state.toolsHidden; render(); });
-$("tool-clear").addEventListener("click", () => { state.tool = null; render(); });
+$("tools-toggle").addEventListener("click", () => {
+  if (state.tool) { state.tool = null; state.toolsHidden = true; }
+  else state.toolsHidden = !state.toolsHidden;
+  render();
+});
 $("new-room-list").addEventListener("click", newRoom);
 $("close-room").addEventListener("click", () => {
   if (!leaving("close")) return;
