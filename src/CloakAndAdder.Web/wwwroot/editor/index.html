@@ -72,7 +72,12 @@ body.room-mode #pool-panel { display: none; }
 body.room-mode.pool-open #pool-panel { display: block; position: fixed; z-index: 20; top: 50px; left: 8px; right: 8px; margin: 0 auto;
   max-height: calc(100dvh - 60px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
-body.room-mode.pool-open #close-room svg { transform: rotate(180deg); }
+/* The open room's id and its checks head the pool panel when it opens over a room. */
+#room-fields { display: none; }
+body.room-mode #room-fields { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+#room-fields #checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+/* With the pool open over a room, its title closes it again. */
+body.room-mode.pool-open #pool-title { cursor: pointer; }
 /* With the pool open in a room, its header takes the place of the room title and save button (the room's
    arrows then swap pools), and the floating list has the panel's border alone. */
 #pool-bits { display: contents; }
@@ -300,6 +305,10 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   </div>
 </header>
   <div class="col" id="list-view">
+    <div id="room-fields">
+      <label>Room id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
+      <ul id="checks"></ul>
+    </div>
     <p class="muted" id="store-status">Connecting to the room pool…</p>
     <section>
       <div class="row pool-tools">
@@ -346,16 +355,13 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 <main>
   <div id="room-view" hidden>
     <div class="row room-head">
-      <button class="sq" id="close-room" type="button" aria-label="Show the room pool" aria-expanded="false" aria-controls="pool-panel">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
       <button class="sq" id="prev-room" type="button" aria-label="Previous room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <button class="sq" id="next-room" type="button" aria-label="Next room">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="title-btn" id="room-title" type="button" aria-expanded="false" aria-controls="room-options"></button>
+      <button class="title-btn" id="room-title" type="button" aria-expanded="false" aria-controls="pool-panel"></button>
       <button class="sq primary" id="save" type="button" aria-label="Save room to pool">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 2.5v3.6h5V2.5M5 13.5V9.4h6v4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       </button>
@@ -371,15 +377,6 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
     </div>
     <div class="stage">
       <svg id="board" viewBox="0 0 11 17" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Room grid"></svg>
-      <div class="float float-top" id="room-options" hidden>
-        <ul id="checks"></ul>
-        <div class="row">
-          <label class="grow">Id (file-safe, unique in the pool) <input id="room-id" autocomplete="off" spellcheck="false"></label>
-        </div>
-        <p class="muted">Tap any edge cell on the grid to make it a door. Where two rooms meet, the game opens one door they both have in the same place and walls up the rest, so more doors mean more ways to fit.</p>
-        <div class="row"><button id="copy-room" type="button">Copy this room's JSON</button></div>
-        <textarea id="room-json" readonly hidden></textarea>
-      </div>
       <div class="box pop" id="settings" role="dialog" aria-label="Settings" hidden></div>
       <div class="float float-bottom" id="dock">
         <div class="dock-row">
@@ -827,7 +824,7 @@ function lookTarget(x, y, [dx, dy]) {
 // Which pool is selected (the game plays the same one), kept on this device.
 const SOURCE_KEY = "cloak-and-adder.pool-source";
 const savedSource = (() => { try { return localStorage.getItem(SOURCE_KEY) === "remote" ? "remote" : "local"; } catch { return "local"; } })();
-const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", options: false, toolsHidden: false };
+const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", toolsHidden: false };
 const preview = { step: 0 };
 const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Keycard spot", f: "Fire grate", b: "Button", d: "Door", c: "Crate", o: "Coin" };
 
@@ -856,13 +853,11 @@ function render() {
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
   $("list-view").hidden = state.view !== "list" && !state.poolOpen;
   document.body.classList.toggle("pool-open", state.view === "room" && state.poolOpen);
-  $("close-room").setAttribute("aria-expanded", String(state.poolOpen));
   $("pool-title").textContent = state.source === "remote" ? "Remote pool" : "Local pool";
   $("pool-sync").hidden = state.source !== "remote";
   $("room-view").hidden = state.view !== "room";
   document.body.classList.toggle("room-mode", state.view === "room");
-  $("room-options").hidden = !state.options;
-  $("room-title").setAttribute("aria-expanded", String(state.options));
+  $("room-title").setAttribute("aria-expanded", String(state.poolOpen));
   // While a tool is in hand the tools stay open and the toggle is an X that puts it down and folds them.
   const held = TOOLS.find(t => t.id === state.tool), toggle = $("tools-toggle");
   if (held) state.toolsHidden = false;
@@ -1296,12 +1291,12 @@ function renderChecks() {
   if (!errs.length && !warns.length) list.append(el("li", { class: "check ok", text: "Room is valid." + (state.dirty ? " Unsaved changes." : "") }));
   $("save").disabled = errs.length > 0;
   // The room name carries the verdict: green when the room is clean, yellow when it has anything to
-  // look at. Tapping it opens the room options, which list every issue.
+  // look at. Tapping it opens the pool, which lists every issue at its top.
   const title = $("room-title"), issues = errs.length + warns.length;
   title.classList.toggle("ok", !issues);
   title.classList.toggle("issue", issues > 0);
   const verdict = issues ? `${errs.length} problem${errs.length === 1 ? "" : "s"}, ${warns.length} warning${warns.length === 1 ? "" : "s"}` : "valid";
-  title.setAttribute("aria-label", `Room ${state.room.id}${state.dirty ? ", unsaved" : ""}, ${verdict}. Room options`);
+  title.setAttribute("aria-label", `Room ${state.room.id}${state.dirty ? ", unsaved" : ""}, ${verdict}. Show the room pool`);
   title.title = errs.concat(warns).join("\n") || "Room is valid.";
 }
 function thumb(room) {
@@ -1554,7 +1549,7 @@ $("room-id").addEventListener("change", e => { e.target.value = state.room.id; }
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
-  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (state.options) state.options = false; else if (settingsFor()) { if (settingsFor().brush) state.brushOpen = false; else state.settingsOpen = false; } else { state.tool = null; state.sel = null; } render(); }
+  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (settingsFor()) { if (settingsFor().brush) state.brushOpen = false; else state.settingsOpen = false; } else { state.tool = null; state.sel = null; } render(); }
 });
 // Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
 let leaveArmed = "";
@@ -1570,14 +1565,16 @@ function newRoom() {
   state.poolOpen = false; state.roomSource = state.source;
   syncFields(); render(); toast("");
 }
-$("room-title").addEventListener("click", () => { state.options = !state.options; render(); });
+// The room title opens the pool over the room; the pool's title, standing in its place, closes it.
+const togglePool = () => { state.poolOpen = !state.poolOpen; confirmDelete = null; render(); };
+$("room-title").addEventListener("click", togglePool);
+$("pool-title").addEventListener("click", () => { if (state.view === "room" && state.poolOpen) togglePool(); });
 $("tools-toggle").addEventListener("click", () => {
   if (state.tool) { state.tool = null; state.toolsHidden = true; }
   else state.toolsHidden = !state.toolsHidden;
   render();
 });
 $("new-room-list").addEventListener("click", newRoom);
-$("close-room").addEventListener("click", () => { state.poolOpen = !state.poolOpen; state.options = false; confirmDelete = null; render(); });
 // The arrows swap between the two pools; the remote one is fetched the first time it is shown.
 function swapPool() {
   state.source = state.source === "remote" ? "local" : "remote";
@@ -1616,12 +1613,11 @@ $("save").addEventListener("click", async () => {
 async function copy(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`Copied ${what}.`); }
   catch {
-    const box = state.view === "room" ? $("room-json") : $("import-json");
-    box.hidden = false; box.value = text; box.select();
+    const box = $("import-json");
+    box.closest("details").open = true; box.value = text; box.select();
     toast(`Copying was blocked. ${what} is in the text box; copy it from there.`, true);
   }
 }
-$("copy-room").addEventListener("click", () => copy(roomJson(state.room, "") + "\n", "this room's JSON"));
 $("copy-pool").addEventListener("click", () => copy(poolJson(pool), "the pool as rooms.json"));
 $("import").addEventListener("click", async () => {
   let rooms;
