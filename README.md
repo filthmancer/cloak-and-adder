@@ -86,15 +86,18 @@ can be a door slot.
   "id": "server-racks", "name": "Server racks", "type": "normal", "doors": "NS",
   "tiles": ["###########", "#.........#", "..."],
   "grates": [{ "at": [5, 3], "on": 2, "off": 2, "delay": 0 }],
-  "guards": [{ "path": [[1, 5, 8], [9, 5, 20]], "loop": false, "facing": "S", "spin": 0, "speed": 8, "sight": 4 }]
+  "guards": [{ "path": [[1, 5, 8, 1, 9], [9, 5, 20, 6, 2]], "loop": false, "spin": 0, "speed": 8 }]
 }
 ```
 
 - Times are in **ticks**. One snake move is 8 ticks (`GameConfig.TicksPerMove`), so a guard with
   speed 16 walks one cell every two moves.
-- `v`: format version, 3. Older rooms are converted when read by the game and the editor: format 2
-  counted in ticks twice as long (times are doubled), and rooms without `v` are 11 rows tall with
-  times in moves (times ×8, three floor rows added at the top and bottom).
+- `v`: format version, 4. Older rooms are converted when read by the game and the editor: before
+  format 4 a guard had one `facing` and `sight` and looked the way it walked, so each node gets a look
+  target `sight` cells along the way the guard arrives at it (the first node: the way it sets off,
+  or its `facing` if it stands still), kept inside the room; format 2 counted in ticks twice as long
+  (times are doubled), and rooms without `v` are 11 rows tall with times in moves (times ×8, three
+  floor rows added at the top and bottom).
 - `type`: `start`, `exit` or `normal`. A level is one start room, a path of normal rooms and one exit room.
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
   middle of the side.
@@ -102,12 +105,18 @@ can be a door slot.
   x for north and south, y for east and west), for example `{ "N": [2, 5], "E": [5] }`. The
   generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
   same place, picked at random, and walls up the rest of the edge.
-- `guards[].path`: path nodes as `[x, y, wait]`: the guard stands at the node for `wait` ticks.
-  Left out, the wait is the guard's `speed`, so it pauses for one step at every node. The guard walks the shortest route between nodes, then either retraces its
-  steps or, with `loop`, walks back to the first node. A single node is a standing guard that
-  looks along `facing` and turns if `spin` is `1` or `-1`.
+- `guards[].path`: path nodes as `[x, y, wait, lookX, lookY]`: the guard stands at the node for
+  `wait` ticks, and looks at the cell `lookX, lookY` from there. Left out, the wait is the guard's
+  `speed`, so it pauses for one step at every node. The guard walks the shortest route between
+  nodes, then either retraces its steps or, with `loop`, walks back to the first node.
+- Looking: the look target is kept as a direction and distance from the guard (an offset), in any
+  of eight directions or in between. The guard sees a cone along it, out to the target's distance
+  (at most 10 cells), as wide on each side as half the distance ahead; walls and locked doors block
+  it. A guard takes a node's look the moment it sets off for that node, keeps it while walking there
+  and waiting, and takes the next node's look when it sets off again. A single node is a standing
+  guard that turns its look a quarter every 16 ticks if `spin` is `1` (clockwise) or `-1`. Biting a
+  guard is safe unless the snake comes at it from in front, where it is looking.
 - `guards[].speed`: ticks the guard takes to walk one cell. Defaults to 16.
-- `guards[].sight`: how many cells ahead the guard sees, 1 to 10. Defaults to 4.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` ticks, then off for `off` ticks,
   starting on turn `delay` (defaults: on 16, off 36, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).

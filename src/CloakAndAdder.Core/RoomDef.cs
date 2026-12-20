@@ -5,15 +5,19 @@ namespace CloakAndAdder.Core;
 public enum RoomType { Normal, Start, Exit }
 
 /// <summary>
-/// A guard in a room template. <see cref="Waits"/> has one entry per waypoint: the turns the guard
-/// stands there before moving on. <see cref="Speed"/> is the ticks it takes to walk one cell.
+/// A guard in a room template. <see cref="Waits"/> and <see cref="Looks"/> have one entry per waypoint:
+/// the ticks the guard stands there before moving on, and where it looks, as an offset from itself,
+/// from the moment it sets off for that waypoint until it sets off for the next. Its sight is a cone
+/// that reaches out to the look offset. <see cref="Speed"/> is the ticks it takes to walk one cell.
 /// A waypoint with no wait given waits as long as one step, so guards pause at every node.
-/// <see cref="Sight"/> is how many cells ahead the guard sees.
+/// A guard with one waypoint that spins turns its look a quarter every <see cref="GameConfig.SpinInterval"/> ticks.
 /// </summary>
-public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, bool Loop, Dir Facing, int Spin, int Speed, int Sight)
+public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, bool Loop, int Spin, int Speed)
 {
     public const int DefaultSpeed = 16;
+    /// <summary>How far a guard looks when a room does not say.</summary>
     public const int DefaultSight = 4;
+    /// <summary>How far any guard can see, however far away it looks.</summary>
     public const int MaxSight = 10;
 }
 
@@ -41,8 +45,8 @@ public sealed class RoomDef
 {
     public const int Width = 11;
     public const int Height = 17;
-    /// <summary>Format version written by the editor: tall rooms, times in ticks.</summary>
-    public const int Version = 3;
+    /// <summary>Format version written by the editor: tall rooms, times in ticks, a look target per guard waypoint.</summary>
+    public const int Version = 4;
     /// <summary>Height of rooms saved before version 2. They are padded with floor rows when read.</summary>
     private const int OldHeight = 11;
     /// <summary>Rooms saved before version 2 counted time in snake moves.</summary>
@@ -120,7 +124,12 @@ public sealed class RoomDef
                     : s.Value)),
             Tiles = grid.Select(row => new string(row)).ToArray(),
             Guards = Guards
-                .Select(g => g with { Path = g.Path.Select(Map).ToList(), Facing = MapDir(g.Facing), Spin = g.Spin * spinSign })
+                .Select(g => g with
+                {
+                    Path = g.Path.Select(Map).ToList(),
+                    Looks = g.Looks.Select(l => new Cell(flipX ? -l.X : l.X, flipY ? -l.Y : l.Y)).ToList(),
+                    Spin = g.Spin * spinSign,
+                })
                 .ToList(),
             Grates = Grates.Select(g => g with { At = Map(g.At) }).ToList(),
         };
@@ -150,7 +159,7 @@ public sealed class RoomDef
         // Older rooms count time in coarser ticks: format 1 in snake moves, format 2 in ticks twice as
         // long as today's.
         int version = e.TryGetProperty("v", out var vEl) && vEl.ValueKind == JsonValueKind.Number ? vEl.GetInt32() : 1;
-        int scale = version >= Version ? 1 : version == 2 ? 2 : 8;
+        int scale = version >= 3 ? 1 : version == 2 ? 2 : 8;
 
         var type = (Str(e, "type") ?? "normal").ToLowerInvariant() switch
         {
@@ -189,10 +198,12 @@ public sealed class RoomDef
                 // Speed first: a waypoint without its own wait pauses for one step.
                 int speed = g.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number
                     ? Math.Clamp(sp.GetInt32() * scale, 1, MaxTicks) : GuardDef.DefaultSpeed;
+                // Older rooms gave a guard one sight range and looked where it walked.
                 int sight = g.TryGetProperty("sight", out var si) && si.ValueKind == JsonValueKind.Number
                     ? Math.Clamp(si.GetInt32(), 1, GuardDef.MaxSight) : GuardDef.DefaultSight;
                 var path = new List<Cell>();
                 var waits = new List<int>();
+                var targets = new List<Cell?>();
                 if (g.TryGetProperty("path", out var pathEl) && pathEl.ValueKind == JsonValueKind.Array)
                     foreach (var p in pathEl.EnumerateArray())
                     {
@@ -202,12 +213,16 @@ public sealed class RoomDef
                         path.Add(c);
                         // Optional third number: ticks to wait at this waypoint.
                         waits.Add(p.GetArrayLength() > 2 ? Math.Clamp(p[2].GetInt32() * scale, 0, MaxTicks) : speed);
+                        // Optional fourth and fifth: the cell the guard looks at from here.
+                        targets.Add(p.GetArrayLength() > 4 ? new Cell(p[3].GetInt32(), p[4].GetInt32() + shift) : null);
                     }
                 if (path.Count == 0) throw Bad("a guard has an empty path.");
                 bool loop = g.TryGetProperty("loop", out var l) && l.ValueKind == JsonValueKind.True;
                 var facing = DirExtensions.Parse((Str(g, "facing") ?? "S")[0]) ?? Dir.S;
                 int spin = g.TryGetProperty("spin", out var s) && s.ValueKind == JsonValueKind.Number ? Math.Sign(s.GetInt32()) : 0;
-                guards.Add(new GuardDef(path, waits, loop, facing, spin, speed, sight));
+                var oldLooks = OldLooks(tiles, path, facing, sight);
+                var looks = path.Select((c, i) => targets[i] is { } t && t != c ? t - c : oldLooks[i]).ToList();
+                guards.Add(new GuardDef(path, waits, looks, loop, spin, speed));
             }
         }
 
@@ -236,6 +251,55 @@ public sealed class RoomDef
             Guards = guards,
             Grates = grates,
         };
+    }
+
+    /// <summary>
+    /// Looks for a guard from a room saved before looks were per waypoint, when guards looked the way
+    /// they walked: each waypoint looks the way the guard arrives at it, the first the way it sets off
+    /// (or its facing, if it stands still), as far as its sight reached, kept inside the room.
+    /// </summary>
+    private static List<Cell> OldLooks(string[] tiles, List<Cell> path, Dir facing, int sight)
+    {
+        var dirs = new Dir[path.Count];
+        dirs[0] = facing;
+        if (path.Count > 1 && Steps(tiles, path[0], path[1]) is { Count: > 0 } first) dirs[0] = first[0];
+        for (int i = 1; i < path.Count; i++)
+            dirs[i] = Steps(tiles, path[i - 1], path[i]) is { Count: > 0 } leg ? leg[^1] : dirs[i - 1];
+        return path.Select((c, i) =>
+        {
+            var d = dirs[i];
+            int reach = sight;
+            while (reach > 1 && !InRoom(c + new Cell(d.Dx(), d.Dy()) * reach)) reach--;
+            return new Cell(d.Dx() * reach, d.Dy() * reach);
+        }).ToList();
+    }
+
+    private static bool InRoom(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
+
+    /// <summary>The steps of the shortest walk between two cells of a room. Neighbours are tried in the order
+    /// the level generator and the editor use, so all three find the same walk.</summary>
+    private static List<Dir>? Steps(string[] tiles, Cell from, Cell to)
+    {
+        bool Open(Cell c) => IsInterior(c) && tiles[c.Y][c.X] != '#';
+        if (!Open(from) || !Open(to)) return null;
+        var prev = new Dictionary<Cell, (Cell, Dir)?> { [from] = null };
+        var queue = new Queue<Cell>();
+        queue.Enqueue(from);
+        while (queue.Count > 0)
+        {
+            var c = queue.Dequeue();
+            if (c == to) break;
+            foreach (var d in DirExtensions.All)
+            {
+                var n = c.Step(d);
+                if (Open(n) && prev.TryAdd(n, (c, d))) queue.Enqueue(n);
+            }
+        }
+        if (!prev.ContainsKey(to)) return null;
+        var steps = new List<Dir>();
+        for (var c = to; prev[c] is { } p; c = p.Item1) steps.Add(p.Item2);
+        steps.Reverse();
+        return steps;
     }
 
     private static string? Str(JsonElement e, string name) =>

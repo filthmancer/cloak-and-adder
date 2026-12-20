@@ -25,13 +25,16 @@ public sealed class Guard
 {
     public IReadOnlyList<Cell> Route { get; }
     public int RouteIndex { get; internal set; }
-    public Dir Facing { get; internal set; }
     public IReadOnlyList<int> Waits { get; }
+    /// <summary>Per route cell, where the guard looks from setting off for that cell until it sets off again.</summary>
+    public IReadOnlyList<Cell> Looks { get; }
+    /// <summary>Where the guard looks now, as an offset from itself. Its sight cone reaches out to it.</summary>
+    public Cell Look { get; internal set; }
+    /// <summary>The way the guard faces, in degrees clockwise from north, to the nearest eighth of a turn.</summary>
+    public int FacingAngle => Look.EighthAngle;
     public int Spin { get; }
     /// <summary>Turns it takes to walk one cell.</summary>
     public int Speed { get; }
-    /// <summary>How many cells ahead it sees.</summary>
-    public int Sight { get; }
     internal int SpinClock;
     internal int StepClock;
     /// <summary>Whether the guard has crossed into the next cell on the walk it is on.</summary>
@@ -51,10 +54,10 @@ public sealed class Guard
         Route = spawn.Route;
         Room = Level.RoomOriginOf(Route[0]);
         Waits = spawn.Waits;
+        Looks = spawn.Looks;
         Spin = spawn.Spin;
         Speed = Math.Max(1, spawn.Speed);
-        Sight = Math.Max(1, spawn.Sight);
-        Facing = Route.Count > 1 ? DirExtensions.Between(Route[0], Route[1]) : spawn.Facing;
+        Look = Looks[0];
         WalkFrom = WalkTo = Route[0];
     }
 }
@@ -219,10 +222,10 @@ public sealed class Game
 
     private void MoveSnake(Dir dir)
     {
-        // Biting a guard from its side or back eats it. Head-on, the guard wins.
+        // Biting a guard from its side or back eats it. From any cell in front of it, the guard wins.
         var target = Head.Step(dir);
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
-        if (bitten != null && dir != bitten.Facing.Opposite())
+        if (bitten != null && dir.Dx() * bitten.Look.X + dir.Dy() * bitten.Look.Y >= 0)
         {
             Guards.Remove(bitten);
             GuardsEaten++;
@@ -269,6 +272,8 @@ public sealed class Game
                 if (!g.Crossed)
                 {
                     var step = g.Route[(g.RouteIndex + 1) % g.Route.Count];
+                    // Setting off: look the way of the cell it is heading for.
+                    if (walked == 1) g.Look = g.Looks[(g.RouteIndex + 1) % g.Route.Count];
                     g.WalkFrom = g.Position;
                     g.WalkTo = step;
                     if (walked * 2 >= g.Speed)
@@ -293,15 +298,12 @@ public sealed class Game
                     g.Crossed = false;
                     g.WalkFrom = g.WalkTo = g.Position;
                     g.WalkProgress = 0;
-                    // Guards look where they are about to walk, so the cone shows their next step.
-                    var next = g.Route[(g.RouteIndex + 1) % g.Route.Count];
-                    g.Facing = DirExtensions.Between(g.Position, next);
                 }
             }
             else if (g.Spin != 0 && ++g.SpinClock >= Config.SpinInterval)
             {
                 g.SpinClock = 0;
-                g.Facing = g.Facing.Clockwise(g.Spin);
+                g.Look = g.Look.Clockwise(g.Spin);
             }
         }
     }
@@ -339,13 +341,30 @@ public sealed class Game
     {
         // Stunned guards see nothing, and neither do guards asleep in another room.
         if (g.Stunned > 0 || !IsAwake(g)) yield break;
-        int fx = g.Facing.Dx(), fy = g.Facing.Dy();
-        for (int forward = 1; forward <= g.Sight; forward++)
-            for (int side = -forward / 2; side <= forward / 2; side++)
+        foreach (var offset in Cone(g.Look))
+        {
+            var c = g.Position + offset;
+            if (IsOpen(c) && HasLineOfSight(g.Position, c)) yield return c;
+        }
+    }
+
+    /// <summary>
+    /// The cells of a sight cone, as offsets from the guard: everything ahead along the look offset, out to
+    /// its length (at most <see cref="GuardDef.MaxSight"/>), that is no further to the side than half its
+    /// distance ahead. Looking straight along an axis, each row ahead is one cell wider on each side every two rows.
+    /// </summary>
+    public static IEnumerable<Cell> Cone(Cell look)
+    {
+        double length = look.Length;
+        if (length == 0) yield break;
+        double reach = Math.Min(length, GuardDef.MaxSight), ux = look.X / length, uy = look.Y / length;
+        const double eps = 1e-9;
+        int r = (int)Math.Ceiling(reach);
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
             {
-                // Sideways axis is the facing direction rotated a quarter turn.
-                var c = new Cell(g.Position.X + fx * forward - fy * side, g.Position.Y + fy * forward + fx * side);
-                if (IsOpen(c) && HasLineOfSight(g.Position, c)) yield return c;
+                double ahead = dx * ux + dy * uy, side = Math.Abs(dx * uy - dy * ux);
+                if (ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps) yield return new Cell(dx, dy);
             }
     }
 

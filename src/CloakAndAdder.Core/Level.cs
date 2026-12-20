@@ -3,10 +3,11 @@ namespace CloakAndAdder.Core;
 public enum Tile : byte { Void, Wall, Floor, Exit }
 
 /// <summary>
-/// A guard placed in a level. <see cref="Route"/> is a closed cycle of adjacent cells and
-/// <see cref="Waits"/> the turns to stand at each of them before moving on.
+/// A guard placed in a level. <see cref="Route"/> is a closed cycle of adjacent cells,
+/// <see cref="Waits"/> the ticks to stand at each of them before moving on, and <see cref="Looks"/>
+/// the way the guard looks while walking to each cell and standing there, as an offset from itself.
 /// </summary>
-public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, Dir Facing, int Spin, int Speed, int Sight);
+public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, int Spin, int Speed);
 
 public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 

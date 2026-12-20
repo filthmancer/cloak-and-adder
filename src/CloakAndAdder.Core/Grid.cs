@@ -6,6 +6,19 @@ public readonly record struct Cell(int X, int Y)
 {
     public Cell Step(Dir d) => new(X + d.Dx(), Y + d.Dy());
     public static Cell operator +(Cell a, Cell b) => new(a.X + b.X, a.Y + b.Y);
+    public static Cell operator -(Cell a, Cell b) => new(a.X - b.X, a.Y - b.Y);
+    public static Cell operator *(Cell a, int k) => new(a.X * k, a.Y * k);
+    /// <summary>Length of this cell taken as an offset.</summary>
+    public double Length => Math.Sqrt(X * X + Y * Y);
+    /// <summary>This offset turned a quarter clockwise (y points down), or anticlockwise for a negative count.</summary>
+    public Cell Clockwise(int quarterTurns)
+    {
+        var c = this;
+        for (int i = ((quarterTurns % 4) + 4) % 4; i > 0; i--) c = new Cell(-c.Y, c.X);
+        return c;
+    }
+    /// <summary>Compass angle of this offset in degrees, clockwise from north, rounded to the nearest eighth of a turn.</summary>
+    public int EighthAngle => (int)(Math.Round(Math.Atan2(X, -Y) * 4 / Math.PI) * 45 + 360) % 360;
 }
 
 public static class DirExtensions
