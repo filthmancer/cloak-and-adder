@@ -7,7 +7,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   key, or keep your finger down after the swipe, to keep moving.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now.
-- A guard that sees your head stops with a yellow **?** over it while it susses you out (it turns to look at the cell it spotted you on): once it has
+- A guard that sees your head stops with a yellow **?** over it while it susses you out (it keeps facing the way it was on the step it spots you, and on its next step turns to look at your head, or at the cell it spotted you on if your head has gone): once it has
   seen your head for 2 steps, a red **!** takes its place and it chases you. If your head slips out of
   its sight while it susses, it stands where it is looking at where it last saw you, and after 1 step
   (`GameConfig.SussLoseSightSteps`, counted from the step after it lost you) without seeing you again it heads back to its route. A sussing guard looks straight at where it saw you, diagonals included;

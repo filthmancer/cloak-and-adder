@@ -80,6 +80,8 @@ public sealed class Guard
     public int HitTurn { get; internal set; } = int.MinValue / 2;
     /// <summary>Steps a chasing guard has gone without seeing the head.</summary>
     internal int Unseen;
+    /// <summary>Set the step a guard spots the head: it keeps its facing until its next world step, then turns.</summary>
+    internal bool HoldFacing;
     /// <summary>Whether the guard saw the head last step, so it notices the step the head slips out of view.</summary>
     internal bool SawHead;
     /// <summary>Where an alerted guard last saw (or hit) the snake's head: where it heads, until it sees it again.</summary>
@@ -138,7 +140,7 @@ public sealed class Guard
         Look = Looks[0];
         Mode = GuardMode.Patrol;
         ModeClock = Unseen = StepClock = Stun = 0;
-        Crossed = TurnDue = false;
+        Crossed = TurnDue = HoldFacing = false;
         Hits = 0;
         HitTurn = int.MinValue / 2;
     }
@@ -705,13 +707,13 @@ public sealed class Game
         return true;
     }
 
-    /// <summary>The guard spots the head: it stops, faces it and goes on alert, its timers starting afresh.</summary>
+    /// <summary>The guard spots the head: it stops and goes on alert, its timers starting afresh. It turns to face it next step.</summary>
     private void Spot(Guard g)
     {
         StopWalk(g);
         g.Mode = GuardMode.Suss;
-        // It turns to look at the cell it spotted the head on straight away.
-        Face(g, Head);
+        // It keeps facing the way it was on the step it spots the head, and turns to look on its next step.
+        g.HoldFacing = true;
         g.ModeClock = Math.Max(1, Config.SussSteps);
         g.Unseen = 0;
         g.LastSeen = Head;
@@ -1103,7 +1105,9 @@ public sealed class Game
                     aim = g.LastSeen = Head;
                     g.LastHeading = Heading;
                 }
-                if ((g.StepClock == 0 || slipped) && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
+                // A guard that has just spotted the head turns on its next world step, not before.
+                if (g.HoldFacing && worldStepped) g.HoldFacing = false;
+                if (!g.HoldFacing && (g.StepClock == 0 || slipped) && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
                 {
                     Face(g, aim);
                     turned = true;
