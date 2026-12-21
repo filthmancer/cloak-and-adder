@@ -6,22 +6,28 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop. Hold the
   key, or keep your finger down after the swipe, to keep moving.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
-- Guards walk fixed patrol routes. Red cells are what they can see right now.
-- A guard that sees your head stops with a yellow **?** over it while it susses you out (it keeps facing the way it was on the step it spots you, and on its next step turns to look at your head, or at the cell it spotted you on if your head has gone): once it has
-  seen your head for 2 steps, a red **!** takes its place and it chases you. If your head slips out of
-  its sight while it susses, it stands where it is looking at where it last saw you, and after 1 step
-  (`GameConfig.SussLoseSightSteps`, counted from the step after it lost you) without seeing you again it heads back to its route. A sussing guard looks straight at where it saw you, diagonals included;
-  a chasing guard can look diagonally too. Either turns to keep your head in view: on the step your head
-  slips out of its sight it turns to where the head went, and after that heads for that spot. A chasing guard keeps its facing while your
-  head stays within its cone's angle, rather than snapping between two facings as it walks. A guard that walks into your
-  head while patrolling or heading back is alerted rather than attacking, and one back on patrol
-  starts any later suss afresh. A guard never chases faster than you move. If it runs into your head you lose a tail segment and it stands for 3
-  steps, so you can get away. Keep your head out of its sight for 4 steps and it gives up: it waits
-  where it is for 4 steps, walks back to the closest point of its patrol route and carries on from there. A
-  guard only chases inside its own room. An alerted guard can be bitten from any side, even head-on:
-  your head bumps it and stays put, and a chasing guard strikes back on the same step (it costs you a
-  tail segment; a guard still sussing does not), and the second bump (`GameConfig.GuardHitPoints`) kills it: your head
-  moves into its cell and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.
+- Guards walk fixed patrol routes. Red cells are what they can see right now, in two shades: the
+  dark red inner range, 3 cells ahead (`GameConfig.GuardAlertSight`), and the light red outer range,
+  3 cells beyond that (`GameConfig.GuardSussSight`).
+- A guard that sees your head in its **outer** range susses (a yellow **?** over it). It keeps facing the
+  way it was on the step it spots you and turns to look on its next step; it stands for 1 step
+  (`GameConfig.SussPauseSteps`), then walks over to where it saw you, stopping one cell short of it and
+  looking at it. It stands there for 1 step and heads back to its route. If it sees your head again on
+  the way, somewhere new, it goes to look there instead. A sussing guard looks straight at where it saw
+  you as it walks, diagonals included.
+- A guard that sees your head in its **inner** range (a sussing one included, say as it arrives to look),
+  or that walks into your head, is **alerted**: a red **!** and it chases you at once, from its next step.
+  A chasing guard can look diagonally too, and turns to keep your head in view: on the step your head
+  slips out of its sight it turns to where the head went, and after that heads for that spot. It keeps
+  its facing while your head stays within its cone's angle, rather than snapping between two facings as
+  it walks. A guard back on patrol starts afresh. A guard never chases faster than you move. If it runs
+  into your head you lose a tail segment and it stands for 3 steps, so you can get away. Keep your head
+  out of its sight for 4 steps and it gives up: it waits where it is for 4 steps, walks back to the
+  closest point of its patrol route and carries on from there. A guard only chases inside its own room.
+  A sussing or chasing guard can be bitten from any side, even head-on: your head bumps it and stays
+  put, and a chasing guard strikes back on the same step (it costs you a tail segment; a sussing guard
+  does not), and the second bump (`GameConfig.GuardHitPoints`) kills it: your head moves into its cell
+  and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.
 - Guards walk straight over your tail.
 - Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
   shows as a red tint that stays on that cell while your tail slides over it, until it reaches the
@@ -66,34 +72,39 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings change without closing the menu and, like the step length and
   motion time, are saved on the device.
 - **Runs:** the page opens on a title screen (the **i** button works there too). **Start** begins a
-  run of 4 levels from level 1 with the starting snake and no coins. Rooms used in earlier levels of the
-  run are left out of later ones wherever another room fits. Clearing the last level ends the run with
-  its score: 5 per guard eaten, 5 per coin stored and per coin the powerups on your tail cost, and 10
-  per tail segment, all multiplied by 1.1 for each level cleared without any guard spotting or hitting
-  the snake (rounded). **New run** (or Enter) starts again from level 1. Loading a new room pool also
-  starts a new run.
-- The header shows the level of the run and the moves made (for example 2/4 - 37), with your coins and keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
+  run of 4 levels from level 1 with the starting snake and no points. Rooms used in earlier levels of
+  the run are left out of later ones wherever another room fits.
+- **Objectives and points:** each level gets one objective, picked at random from those it allows:
+  **eat every guard** (only in levels with guards and no tanks), **collect every coin** (levels with
+  coins), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
+  level with it done scores 100 points; each coin collected is 5 points. The header shows the objective
+  and how far along it is, and the level-clear panel what it earned. Points are what the shop takes.
+  Clearing the last level ends the run with its score: the points you hold plus what the powerups on
+  your tail cost, multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
+  and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
+  room pool also starts a new run.
+- The header shows the level of the run and the moves made (for example 2/4 - 37), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
   button at the bottom left shows and hides how to play.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
   in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
   takes up one tail segment and shows on it, in the shop and in the level. **Drag** a powerup from the
-  list onto an empty tail segment to buy it with the coins you have collected. Drag one between
+  list onto an empty tail segment to buy it with your points. Drag one between
   segments to move it (onto a filled segment swaps them). Tap one on your tail to sell it for half its
   price, rounded down, or drag it back onto the list. Powerups carry over with your tail, and a segment
-  lost takes its powerup with it. Copies of the same powerup stack. The powerups (`Powerups.cs`):
-  - **Screening Scales** (5): your tail blocks guards' sight like a wall.
-  - **Low Profile** (5): guards see one cell less per copy, never less than one.
-  - **Heat-Proof Scales** (5): each copy shields one fire grate burn in each room.
-  - **Venom Scales** (5): a guard (not a tank) that steps onto your tail from off it is stunned for 5
+  lost takes its powerup with it. Copies of the same powerup stack. The powerups (`Powerups.cs`), with their prices in points:
+  - **Screening Scales** (25): your tail blocks guards' sight like a wall.
+  - **Low Profile** (25): guards see one cell less per copy (the outer range goes first), never less than one.
+  - **Heat-Proof Scales** (25): each copy shields one fire grate burn in each room.
+  - **Venom Scales** (25): a guard (not a tank) that steps onto your tail from off it is stunned for 5
     world steps (`GameConfig.StunSteps`): it neither moves, turns, sees nor attacks. One walking along
     your tail is not stunned again.
-  - **Body Armour** (3): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
+  - **Body Armour** (15): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
     the end of your tail goes first).
-  - **Ouroboros** (5, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
+  - **Ouroboros** (25, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
     Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
-  - **Rattle** (5, active, **E** or its button, then a direction): every awake guard in the room turns to
+  - **Rattle** (25, active, **E** or its button, then a direction): every awake guard in the room turns to
     face that way. Once per room per copy.
   Active powerups you carry get a button at the bottom of the screen showing their uses left.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
@@ -214,7 +225,8 @@ can be a door slot.
   back (left out, it uses the look). The old `loop` setting is ignored.
 - Looking: only the look target's direction from the guard counts, in any of eight directions or
   in between, not how far away it is. Every guard sees a cone that way, out to
-  `GameConfig.GuardSight` cells (4), as wide on each side as half the distance ahead; walls and locked doors block
+  `GameConfig.GuardAlertSight` + `GameConfig.GuardSussSight` cells (3 + 3: the inner range alerts,
+  the outer one only susses), as wide on each side as half the distance ahead; walls and locked doors block
   it. A single node is a guard that stands looking one way. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
@@ -226,7 +238,7 @@ can be a door slot.
 - `rewards[]`: reward spots on floor cells, `{"at":[x,y],"item":"coin"|"keycard"|"random"}` (the Reward tool;
   its **Holds** setting). When a level is built each spot gets its item, or for `random` a coin or a
   keycard, or nothing once the level has all of that item it can hold (see below). The head picks a coin
-  up by moving onto it; the header shows the coins collected this run. Rooms from before rewards had
+  up by moving onto it; each is worth 5 points, which the header adds to your points. Rooms from before rewards had
   `coins[]`, which load as coin rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 4, delay 0). Guards ignore them. Tail segments lost per burn is

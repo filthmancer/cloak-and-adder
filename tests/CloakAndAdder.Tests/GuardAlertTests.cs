@@ -42,13 +42,12 @@ public class GuardAlertTests
     [Fact]
     public void GuardThatLosesSightSearchesThenReturnsToItsRoute()
     {
+        // The head three cells ahead, in the guard's inner sight: it is alerted at once.
         var config = new GameConfig { LoseSightSteps = 1 };
-        var game = NewGame(config);
+        var game = NewGame(config, spawn: new Cell(5, 6));
         var guard = game.Guards.Single();
         var modes = new List<GuardMode> { guard.Mode };
-        while (guard.Mode == GuardMode.Suss) game.Step(null);
-        modes.Add(guard.Mode);
-        config.GuardSight = 0; // blind from now on (it is chasing), so the head is never seen again
+        config.GuardAlertSight = config.GuardSussSight = 0; // blind from now on (it is chasing), so the head is never seen again
 
         for (int t = 0; t < 300 && !(guard.Mode == GuardMode.Patrol && modes.Count > 1); t++)
         {
@@ -56,7 +55,7 @@ public class GuardAlertTests
             if (guard.Mode != modes[^1]) modes.Add(guard.Mode);
         }
 
-        Assert.Equal(new[] { GuardMode.Suss, GuardMode.Chase, GuardMode.Search, GuardMode.Return, GuardMode.Patrol }, modes);
+        Assert.Equal(new[] { GuardMode.Chase, GuardMode.Search, GuardMode.Return, GuardMode.Patrol }, modes);
         Assert.Equal(new Cell(5, 3), guard.Position);
         Assert.Equal(5, game.Length);
     }
@@ -79,7 +78,7 @@ public class GuardAlertTests
     public void ChasingGuardTakesAShortestWay()
     {
         // Head 6 east and 1 south of the guard: its first step is on a shortest way, east or south.
-        var game = NewGame(new GameConfig { GuardSight = 10 }, guardAt: new Cell(2, 7), look: new Cell(1, 0), spawn: new Cell(8, 8));
+        var game = NewGame(new GameConfig { GuardSussSight = 10 }, guardAt: new Cell(2, 7), look: new Cell(1, 0), spawn: new Cell(8, 8));
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
         for (int t = 0; t < 100 && guard.Position == new Cell(2, 7); t++) game.Step(null);
@@ -103,7 +102,7 @@ public class GuardAlertTests
     [Fact]
     public void ChasingGuardsNeverShareATile()
     {
-        var game = GameWithGuards(new GameConfig { GuardSight = 10 }, new Cell(5, 9), new[] { new Cell(4, 3), new Cell(6, 3), new Cell(5, 2) });
+        var game = GameWithGuards(new GameConfig { GuardSussSight = 10 }, new Cell(5, 9), new[] { new Cell(4, 3), new Cell(6, 3), new Cell(5, 2) });
         for (int t = 0; t < 400 && game.Status == GameStatus.Playing; t++)
         {
             game.Step(null);
@@ -117,7 +116,7 @@ public class GuardAlertTests
     {
         // A one-wide corridor down x = 5, open at the top so there is a long way round.
         var walls = Enumerable.Range(4, 9).SelectMany(y => new[] { new Cell(4, y), new Cell(6, y) });
-        var game = GameWithGuards(new GameConfig { GuardSight = 10 }, new Cell(5, 11), new[] { new Cell(5, 5), new Cell(5, 4) }, walls);
+        var game = GameWithGuards(new GameConfig { GuardSussSight = 10 }, new Cell(5, 11), new[] { new Cell(5, 5), new Cell(5, 4) }, walls);
         var back = game.Guards[1];
         int lowest = back.Position.Y;
         for (int t = 0; t < 200; t++)
@@ -144,7 +143,8 @@ public class GuardAlertTests
     public void TwoBitesHeadOnKillAnAlertedGuard()
     {
         // The guard at (5, 5) looks south straight at the head on (5, 6) and stays on alert the whole time.
-        var game = NewGame(new GameConfig { SussSteps = 50 }, guardAt: new Cell(5, 5), spawn: new Cell(5, 6));
+        // No inner sight, so the head right in front only makes it suss, and it stands for its long pause.
+        var game = NewGame(new GameConfig { SussPauseSteps = 50, GuardAlertSight = 0 }, guardAt: new Cell(5, 5), spawn: new Cell(5, 6));
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
 
@@ -177,7 +177,7 @@ public class GuardAlertTests
                 level[new Cell(x, y)] = x % Level.RoomStrideX == 0 || y == 0 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
         level[new Cell(10, 7)] = Tile.Floor;
         level.Guards.Add(new GuardSpawn(new[] { new Cell(5, 3) }, new[] { 16 }, new[] { new Cell(0, 1) }, false));
-        var game = new Game(level, new GameConfig { TurnBased = false, SussSteps = 1 }, length: 5);
+        var game = new Game(level, new GameConfig { TurnBased = false, SussPauseSteps = 1 }, length: 5);
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
 
@@ -300,7 +300,7 @@ public class GuardAlertTests
     [Fact]
     public void DebugTailSegmentsShrinkAtOnceAndGrowAsTheSnakeMoves()
     {
-        var game = NewGame(new GameConfig(), guardAt: new Cell(2, 2), spawn: new Cell(5, 12));
+        var game = NewGame(new GameConfig { GuardAlertSight = 0, GuardSussSight = 0 }, guardAt: new Cell(2, 2), spawn: new Cell(5, 12));
         game.SetTailSegments(1);
         Assert.Equal(2, game.Length);
         Assert.True(game.Snake.Count <= 2);
@@ -324,36 +324,34 @@ public class GuardAlertTests
         var guard = game.Guards.Single();
 
         for (int t = 0; t < 100 && guard.Mode == GuardMode.Patrol; t++) game.Step(null);
-        Assert.Equal(GuardMode.Suss, guard.Mode);
+        Assert.Equal(GuardMode.Chase, guard.Mode);
         Assert.Equal(3, game.Length);   // alerted, not attacked
     }
 
     [Fact]
-    public void SussingGuardThatLosesTheHeadWatchesWhereItWasThenHeadsBack()
+    public void SussingGuardWalksOverToLookThenHeadsBack()
     {
-        // The guard at (6, 3) looks south at the head on (6, 6), which then runs east, out of its sight range.
-        var game = NewGame(new GameConfig { SussSteps = 50, SussLoseSightSteps = 6 }, guardAt: new Cell(6, 3), spawn: new Cell(6, 6));
+        // The guard at (6, 3) looks south and sees the head on (6, 8), in its outer sight. Blinded from then on,
+        // it stands a step, walks over to stop one cell short of where it saw the head, looks a step, and goes back.
+        var config = new GameConfig();
+        var game = NewGame(config, guardAt: new Cell(6, 3), spawn: new Cell(6, 8));
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
-        int lostAt = -1;
-        Cell lastSeen = default;
-        for (int t = 0; t < 80 && guard.Mode == GuardMode.Suss; t++)
+        config.GuardAlertSight = config.GuardSussSight = 0;
+        var trail = new List<(GuardMode Mode, Cell At)>();
+        for (int t = 0; t < 60 && !(trail.Count > 0 && guard.Mode == GuardMode.Patrol); t++)
         {
-            game.Step(Dir.E);
-            if (lostAt < 0 && !game.Vision.Contains(game.Head)) { lostAt = t; lastSeen = guard.LastSeen; }
-            if (lostAt >= 0 && guard.Mode == GuardMode.Suss)
-            {
-                Assert.Equal(new Cell(6, 3), guard.Position);   // stands where it is
-                Assert.Equal(lastSeen, guard.LastSeen);         // watching where it last saw the head
-            }
-            if (guard.Mode != GuardMode.Suss)
-            {
-                Assert.Equal(GuardMode.Return, guard.Mode);     // gave up: back to its route
-                Assert.Equal(game.Config.SussLoseSightSteps, t - lostAt);   // watched for the full time
-            }
+            game.Step(null);
+            trail.Add((guard.Mode, guard.Position));
         }
-        Assert.True(lostAt >= 0);
-        Assert.Equal(GuardMode.Return, guard.Mode);
+        Assert.Equal((GuardMode.Suss, new Cell(6, 3)), trail[0]);   // the pause on spotting
+        var sussing = trail.TakeWhile(s => s.Mode == GuardMode.Suss).Select(s => s.At).ToList();
+        Assert.Equal(new Cell(6, 7), sussing[^1]);                  // one cell short of the head
+        Assert.Equal(2, sussing.Count(c => c == new Cell(6, 7)));   // arrived, then stood a step
+        Assert.Equal(GuardMode.Patrol, guard.Mode);
+        Assert.Equal(new Cell(6, 3), guard.Position);
+        Assert.Equal(5, game.Length);
+        Assert.False(game.Alerted);
     }
 
     [Fact]
@@ -366,10 +364,10 @@ public class GuardAlertTests
             for (int y = 0; y < level.Height; y++)
                 level[new Cell(x, y)] = x == 0 || y == 0 || x == level.Width - 1 || y == level.Height - 1 || (x == 4 && y is >= 3 and <= 6) ? Tile.Wall : Tile.Floor;
         level.Guards.Add(new GuardSpawn(new[] { new Cell(2, 2) }, new[] { 16 }, new[] { new Cell(0, 4) }, false));
-        var game = new Game(level, new GameConfig { TurnBased = false, SussSteps = 1, GuardSight = 6 }, length: 2);
+        // Inner sight out to 6 cells: the head 5 cells away alerts it at once.
+        var game = new Game(level, new GameConfig { TurnBased = false, GuardAlertSight = 6, GuardSussSight = 0 }, length: 2);
         var guard = game.Guards.Single();
-        Assert.Equal(GuardMode.Suss, guard.Mode);
-        for (int t = 0; t < 3; t++) game.Step(null);   // its suss runs out while the head waits
+        for (int t = 0; t < 3; t++) game.Step(null);   // it comes after the head while the head waits
         Assert.Equal(GuardMode.Chase, guard.Mode);
         bool slipped = false;
         for (int t = 0; t < 80 && !slipped && game.Status == GameStatus.Playing; t++)
@@ -435,7 +433,7 @@ public class GuardAlertTests
             for (int y = 0; y < level.Height; y++)
                 level[new Cell(x, y)] = tiles[y][x] == '#' ? Tile.Wall : Tile.Floor;
         level.Guards.Add(new GuardSpawn(new[] { new Cell(5, 13) }, new[] { 16 }, new[] { new Cell(0, -4) }, false));
-        var game = new Game(level, new GameConfig { TurnBased = false, SussSteps = 1 }, length: 4);
+        var game = new Game(level, new GameConfig { TurnBased = false, SussPauseSteps = 1 }, length: 4);
         var guard = game.Guards.Single();
         var turns = new List<(int Tick, int Angle)>();
         for (int t = 0; t < 80 && game.Status == GameStatus.Playing; t++)
@@ -461,7 +459,7 @@ public class GuardAlertTests
             {
                 var game = NewGame(new GameConfig(), guardAt: new Cell(x, y), look: new Cell(1, 1), spawn: new Cell(x + 2, y + 2));
                 var guard = game.Guards.Single();
-                Assert.Equal(GuardMode.Suss, guard.Mode);
+                Assert.True(guard.IsAlerted);
                 var first = game.PathOf(guard)[0];
                 if (first == new Cell(x + 1, y)) across++;
                 else if (first == new Cell(x, y + 1)) down++;

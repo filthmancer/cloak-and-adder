@@ -108,7 +108,24 @@ public static class LevelGenerator
 
         // 5. Scatter coins on free floor until there are as many as asked for.
         TopUpCoins(level, rng, coins);
+
+        // 6. The objective: one of those the level allows, each equally likely.
+        level.Objective = ChooseObjective(level, rng);
         return level;
+    }
+
+    /// <summary>
+    /// An objective the level can be cleared with: eating every guard needs guards and no tanks (which
+    /// cannot be eaten), collecting every coin needs coins, and no alerts needs guards to avoid. No alerts
+    /// if none of them fits.
+    /// </summary>
+    internal static Objective ChooseObjective(Level level, Random rng)
+    {
+        var options = new List<Objective>();
+        if (level.Guards.Count > 0 && level.Guards.All(g => !g.IsTank)) options.Add(Objective.EatAllGuards);
+        if (level.Coins.Count > 0) options.Add(Objective.CollectAllCoins);
+        if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
+        return options.Count == 0 ? Objective.NoAlerts : options[rng.Next(options.Count)];
     }
 
     /// <summary>
@@ -161,6 +178,7 @@ public static class LevelGenerator
         if (exits.Count > 0) level[exits[rng.Next(exits.Count)]] = Tile.Exit;
         foreach (var def in room.Guards)
             if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
+        level.Objective = ChooseObjective(level, rng);
         return level;
     }
 

@@ -29,7 +29,7 @@
 
                 @foreach (var cell in game.Vision)
                 {
-                    <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="vision" />
+                    <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="@(game.AlertVision.Contains(cell) ? "vision near" : "vision")" />
                 }
                 @foreach (var grate in game.Level.Grates)
                 {
@@ -191,7 +191,8 @@
             <span class="hud-stats">
                 <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
                 <span class="hud-items">
-                    <span class="coins" aria-label="Coins: @(_bankedCoins + game.CoinsCollected)"><span class="coin-icon" aria-hidden="true"></span>@(_bankedCoins + game.CoinsCollected)</span>
+                    <span class="points" aria-label="Points: @(_points + game.CoinsCollected * CoinPoints)">@(_points + game.CoinsCollected * CoinPoints)<span class="pts-unit">pts</span></span>
+                    <span class="objective @(game.ObjectiveDone ? "done" : game.Level.Objective == Objective.NoAlerts ? "failed" : null)" title="Objective: @ObjectiveName(game.Level.Objective) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game)</span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -258,7 +259,7 @@
                             <li><span class="what">@line.What</span><span class="count">@line.Count</span><span class="pts">@line.Points</span></li>
                         }
                     </ul>
-                    <button class="start-btn" @onclick="StartRun">New run</button>
+                    <button class="start-btn" @onclick="ShowTitle">Continue</button>
                 </div>
             </div>
         }
@@ -267,6 +268,13 @@
             <div class="overlay" @onclick="Continue">
                 <div class="panel">
                     <h1>@Headline(game.Status)</h1>
+                    @if (game.Status == GameStatus.Escaped && _testRoom is null)
+                    {
+                        <p class="level-result">
+                            @(game.ObjectiveDone ? $"Objective done: {ObjectiveName(game.Level.Objective)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(game.Level.Objective)}")
+                            <br />Coins: @game.CoinsCollected × @CoinPoints = +@(game.CoinsCollected * CoinPoints)
+                        </p>
+                    }
                     <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the shop and the next level" : "Tap or press Enter to retry")</p>
                 </div>
             </div>
@@ -308,13 +316,14 @@
                     <h2>How to play</h2>
                     <ul>
                         <li>Swipe or use the arrow keys to set off. You keep moving until you hit a wall.</li>
-                        <li>Guards only see your head. One that spots you shows <b>?</b> while it susses you out, then <b>!</b> and chases you; if it runs into your head you lose a tail segment. Stay out of its sight and it gives up.</li>
+                        <li>Guards only see your head. In the light red of their sight a guard shows <b>?</b>: it waits a step, walks over to look where it saw you, then goes back. In the dark red near it, it shows <b>!</b> and chases you; if it runs into your head you lose a tail segment. Stay out of its sight and it gives up.</li>
                         <li>Bite a guard from the side or behind to eat it. A chasing guard can be bitten from any side: two bites kill it. Guards walk straight over your tail.</li>
                         <li>Coloured doors need the keycard of the same colour.</li>
                         <li>A lit fire grate burns off a tail segment. Lose your whole tail and the run is over.</li>
                         <li>A run is @RunLevels levels. Reach the exit to clear a level; your tail comes with you to the next one.</li>
-                        <li>Between levels, spend coins in the shop: drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</li>
-                        <li>Score at the end of a run: 5 per guard eaten, 5 per coin kept and per coin your powerups cost, 10 per tail segment, then ×1.1 for each level cleared without any guard spotting you.</li>
+                        <li>Each level has an objective, shown in the header: eat every guard, collect every coin, or reach the exit with no guard alerted. Clear the level with it done for @ObjectivePoints points. Coins are @CoinPoints points each.</li>
+                        <li>Between levels, spend points in the shop: drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</li>
+                        <li>Score at the end of a run: the points you have plus what the powerups on your tail cost, then ×1.1 for each level cleared with no guard alerted.</li>
                     </ul>
                 </div>
             }
@@ -405,9 +414,9 @@
         new(SnakeSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
         new(PatrolSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
         new(PatrolSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
-        new(PatrolSection, "Sight, cells", c => c.GuardSight, (c, v) => c.GuardSight = v, 1, 10, 1),
-        new(AlertSection, "Suss, steps", c => c.SussSteps, (c, v) => c.SussSteps = v, 1, 20, 1),
-        new(AlertSection, "Suss lose sight, steps", c => c.SussLoseSightSteps, (c, v) => c.SussLoseSightSteps = v, 1, 20, 1),
+        new(PatrolSection, "Alert sight, cells", c => c.GuardAlertSight, (c, v) => c.GuardAlertSight = v, 0, 10, 1),
+        new(PatrolSection, "Suss sight, added cells", c => c.GuardSussSight, (c, v) => c.GuardSussSight = v, 0, 10, 1),
+        new(AlertSection, "Suss pause, steps", c => c.SussPauseSteps, (c, v) => c.SussPauseSteps = v, 1, 20, 1),
         new(AlertSection, "Hit wait, steps", c => c.HitWaitSteps, (c, v) => c.HitWaitSteps = v, 1, 20, 1),
         new(AlertSection, "Lose sight, steps", c => c.LoseSightSteps, (c, v) => c.LoseSightSteps = v, 1, 40, 1),
         new(AlertSection, "Search, steps", c => c.SearchSteps, (c, v) => c.SearchSteps = v, 1, 40, 1),
@@ -515,7 +524,7 @@
     private Level? _level;
     private int _levelNumber = 1;
     /// <summary>Coins collected in the levels already escaped this run; the header adds this level's.</summary>
-    private int _bankedCoins;
+    private int _points;
     /// <summary>Powerups bought, by tail segment, that the snake takes into the next level; what the last one ended with.</summary>
     private Dictionary<int, PowerupKind> _startPowerups = new();
     private string? _error;
@@ -611,8 +620,6 @@
                 int Moves(int steps) => Math.Max(1, (steps + oldStepsPerMove - 1) / oldStepsPerMove);
                 old.GuardSpeed = Moves(old.GuardSpeed);
                 old.TankSpeed = Moves(old.TankSpeed);
-                old.SussSteps = Moves(old.SussSteps);
-                old.SussLoseSightSteps = Moves(old.SussLoseSightSteps);
                 old.HitWaitSteps = Moves(old.HitWaitSteps);
                 old.LoseSightSteps = Moves(old.LoseSightSteps);
                 old.SearchSteps = Moves(old.SearchSteps);
@@ -724,18 +731,23 @@
     {
         if (_shopOpen || _game is null || _game.Status == GameStatus.Playing) return;
         if (_testRoom is not null) { StartTest(); return; }
-        if (RunOver) { _ = StartRun(); return; }
+        if (RunOver) { _ = ShowTitle(); return; }
         if (_game.Status == GameStatus.Escaped)
         {
             // What this level adds to the run: its rooms are left out of the levels to come where others fit.
             foreach (var placed in _game.Level.Rooms) _runRooms.Add(placed.Room.Id);
-            _runEaten += _game.GuardsEaten;
+            _runCoins += _game.CoinsCollected;
+            _points += _game.CoinsCollected * CoinPoints;
+            if (_game.ObjectiveDone)
+            {
+                _runObjectives++;
+                _points += ObjectivePoints;
+            }
             if (!_game.Alerted) _runClean++;
             // The tail carries over to the next level.
             _startLength = _game.Length;
             _startFood = _game.CarriedFood;
             _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
-            _bankedCoins += _game.CoinsCollected;
             OpenShop();
         }
         else Restart();
@@ -862,15 +874,21 @@
     private bool _titleOpen = true;
     /// <summary>Rooms the levels already cleared this run were built from.</summary>
     private readonly HashSet<string> _runRooms = new();
-    /// <summary>Guards eaten in the levels already cleared this run.</summary>
-    private int _runEaten;
-    /// <summary>Levels already cleared this run without any guard spotting the snake.</summary>
+    /// <summary>Coins collected in the levels already cleared this run.</summary>
+    private int _runCoins;
+    /// <summary>Levels already cleared this run with their objective done.</summary>
+    private int _runObjectives;
+    /// <summary>Levels already cleared this run with no guard alerted.</summary>
     private int _runClean;
+    /// <summary>Points a coin is worth.</summary>
+    private const int CoinPoints = 5;
+    /// <summary>Points for clearing a level with its objective done.</summary>
+    private const int ObjectivePoints = 100;
 
     /// <summary>The last level of the run is cleared: the score shows instead of the shop.</summary>
     private bool RunOver => _testRoom is null && !_shopOpen && _levelNumber >= RunLevels && _game is { Status: GameStatus.Escaped };
 
-    /// <summary>Back to level 1 with the starting snake and no coins, rooms or score.</summary>
+    /// <summary>Back to level 1 with the starting snake and no points, rooms or score.</summary>
     private void ResetRun()
     {
         _levelNumber = 1;
@@ -878,9 +896,10 @@
         _startFood = 0;
         _startPowerups = new();
         _shopOpen = false;
-        _bankedCoins = 0;
+        _points = 0;
         _runRooms.Clear();
-        _runEaten = 0;
+        _runCoins = 0;
+        _runObjectives = 0;
         _runClean = 0;
     }
 
@@ -894,31 +913,56 @@
         await _root.FocusAsync();
     }
 
+    /// <summary>The run is over: back to the title screen, where Start begins the next.</summary>
+    private async Task ShowTitle()
+    {
+        _titleOpen = true;
+        _menuOpen = false;
+        CancelHold();
+        await _root.FocusAsync();
+    }
+
+    private static string ObjectiveName(Objective o) => o switch
+    {
+        Objective.EatAllGuards => "eat every guard",
+        Objective.CollectAllCoins => "collect every coin",
+        _ => "no alerts",
+    };
+
+    /// <summary>The objective in the header, with how far along it is.</summary>
+    private static string ObjectiveProgress(Game game) => game.Level.Objective switch
+    {
+        Objective.EatAllGuards => $"Eat {game.GuardsEaten}/{game.Level.Guards.Count}",
+        Objective.CollectAllCoins => $"Coins {game.CoinsCollected}/{game.Level.Coins.Count}",
+        _ => game.Alerted ? "No alerts ✗" : "No alerts",
+    };
+
     private sealed record ScoreLine(string What, string Count, string Points);
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
     /// <summary>
-    /// The run's score, with the last level just cleared: 5 per guard eaten, 5 per coin kept and per coin the
-    /// powerups on the tail cost, 10 per tail segment, then ×1.1 for each level cleared with no guard alerted.
+    /// The run's score, with the last level just cleared: the points held (coins and objectives, less what the
+    /// shop took) plus what the powerups on the tail cost, then ×1.1 for each level cleared with no guard alerted.
     /// </summary>
     private Score RunScore(Game game)
     {
-        int eaten = _runEaten + game.GuardsEaten;
-        int coins = _bankedCoins + game.CoinsCollected;
+        int coins = _runCoins + game.CoinsCollected;
+        int objectives = _runObjectives + (game.ObjectiveDone ? 1 : 0);
+        int held = _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
+        int earned = coins * CoinPoints + objectives * ObjectivePoints;
         int powerups = game.Powerups.Values.Sum(k => Powerups.Get(k).Cost);
-        int tail = Math.Max(0, game.Length - 1);
         int clean = _runClean + (game.Alerted ? 0 : 1);
-        int points = eaten * 5 + coins * 5 + powerups * 5 + tail * 10;
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        return new Score((int)Math.Round(points * multiplier), new ScoreLine[]
+        var lines = new List<ScoreLine>
         {
-            new("Guards eaten", $"{eaten} × 5", (eaten * 5).ToString()),
-            new("Coins stored", $"{coins} × 5", (coins * 5).ToString()),
-            new("Powerups equipped", $"{powerups} coins × 5", (powerups * 5).ToString()),
-            new("Tail segments", $"{tail} × 10", (tail * 10).ToString()),
-            new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)),
-        });
+            new("Coins collected", $"{coins} × {CoinPoints}", (coins * CoinPoints).ToString()),
+            new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString()),
+        };
+        if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString()));
+        lines.Add(new("Powerups equipped", "", powerups.ToString()));
+        lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)));
+        return new Score((int)Math.Round((held + powerups) * multiplier), lines);
     }
 
     /// <summary>The header's top line: the level of the run and the moves made, as "2/4 - 37" (just the moves while trying a room).</summary>
@@ -1134,7 +1178,7 @@
 
     /// <summary>
     /// Debug: opens the shop now, as if this level had been cleared with the tail, food and powerups it has
-    /// (this level's coins are banked). "Next level" then goes on to the next level.
+    /// (this level's coins, and the objective if it is done, are banked as points). "Next level" then goes on to the next level.
     /// </summary>
     private void DebugShop()
     {
@@ -1143,7 +1187,7 @@
         _startLength = _game.Length;
         _startFood = _game.CarriedFood;
         _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
-        _bankedCoins += _game.CoinsCollected;
+        _points += _game.CoinsCollected * CoinPoints + (_game.ObjectiveDone ? ObjectivePoints : 0);
         OpenShop();
     }
 
@@ -1164,7 +1208,7 @@
         return (row % 2 == 0 ? col : ShopColumns - 1 - col, row);
     }
 
-    private bool CanBuy(PowerupDef p) => _bankedCoins >= p.Cost;
+    private bool CanBuy(PowerupDef p) => _points >= p.Cost;
     private bool IsOpenSlot(int k) => k >= 1 && k < ShopLength && !_startPowerups.ContainsKey(k);
 
     private void StartDrag(PointerEventArgs e, PowerupKind kind, int? from)
@@ -1258,7 +1302,7 @@
         {
             var def = Powerups.Get(kind);
             if (!CanBuy(def)) return;
-            _bankedCoins -= def.Cost;
+            _points -= def.Cost;
             _startPowerups[k] = kind;
         }
         _shopSlot = k;
@@ -1269,7 +1313,7 @@
     private void Sell(int k)
     {
         if (!_startPowerups.Remove(k, out var kind)) return;
-        _bankedCoins += Powerups.Get(kind).SellPrice;
+        _points += Powerups.Get(kind).SellPrice;
         _shopSlot = null;
         _shopInfo = kind;
     }
@@ -1285,7 +1329,7 @@
             <div class="shop-panel">
                 <div class="shop-head">
                     <h1>Shop</h1>
-                    <span class="coins shop-coins" aria-label="Coins: @_bankedCoins"><span class="coin-icon" aria-hidden="true"></span>@_bankedCoins</span>
+                    <span class="points shop-coins" aria-label="Points: @_points">@_points<span class="pts-unit">pts</span></span>
                 </div>
                 @* Sized by its box, whose height is set from the width by padding: Safari sizes an SVG with height auto in a flex column wrongly. *@
                 <div class="shop-snake-box" style="@FormattableString.Invariant($"padding-top: {100.0 * (rows + .1) / (ShopColumns + .1):0.###}%")">
@@ -1340,11 +1384,11 @@
                         <p>@info.Effect</p>
                         @if (_shopSlot is { } sk && _startPowerups.ContainsKey(sk))
                         {
-                            <button class="sell" @onclick="() => Sell(sk)">Sell for <span class="coin-icon" aria-hidden="true"></span>@info.SellPrice</button>
+                            <button class="sell" @onclick="() => Sell(sk)">Sell for @info.SellPrice<span class="pts-unit">pts</span></button>
                         }
                         else if (!CanBuy(info))
                         {
-                            <p class="shop-hint">Not enough coins.</p>
+                            <p class="shop-hint">Not enough points.</p>
                         }
                         else
                         {
@@ -1368,7 +1412,7 @@
                              @onpointerdown="e => CardDown(e, def)">
                             <svg viewBox="0 0 1 1" width="28" height="28" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
                             <span class="shop-card-name">@p.Name</span>
-                            <span class="shop-card-cost"><span class="coin-icon" aria-hidden="true"></span>@p.Cost</span>
+                            <span class="shop-card-cost">@p.Cost<span class="pts-unit">pts</span></span>
                         </div>
                     }
                 </div>

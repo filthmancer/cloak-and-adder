@@ -14,6 +14,9 @@ public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Wa
 public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 
 /// <summary>A generated level: rooms stamped onto one tile grid.</summary>
+/// <summary>What the player is asked to do in a level, besides reaching the exit: the main way to score.</summary>
+public enum Objective { EatAllGuards, CollectAllCoins, NoAlerts }
+
 public sealed class Level
 {
     private readonly Tile[,] _tiles;
@@ -30,6 +33,8 @@ public sealed class Level
     /// <summary>Whether a cell is on the wall line between rooms, where doorways are.</summary>
     public static bool IsOnRoomBorder(Cell c) => c.X % RoomStrideX == 0 || c.Y % RoomStrideY == 0;
 
+    /// <summary>The level's objective: done when the snake reaches the exit with it met, it scores.</summary>
+    public Objective Objective { get; set; } = Objective.NoAlerts;
     public List<PlacedRoom> Rooms { get; } = new();
     public List<GuardSpawn> Guards { get; } = new();
     /// <summary>Fire grates, with cells in level coordinates.</summary>

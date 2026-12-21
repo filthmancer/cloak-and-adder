@@ -239,7 +239,8 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .m-link { fill: none; stroke-linejoin: round; stroke: var(--switch); stroke-width: .05; stroke-dasharray: .1 .12; opacity: .35; pointer-events: none; }
 .m-link.sel, .m-link.drag { opacity: .95; }
 .m-link-end { fill: var(--switch); pointer-events: none; }
-.vision { fill: rgba(229, 72, 77, .28); pointer-events: none; }
+.vision { fill: rgba(229, 72, 77, .16); pointer-events: none; }
+.vision.near { fill: rgba(229, 72, 77, .42); }
 .route { fill: none; stroke: var(--guard); stroke-width: .06; stroke-dasharray: .14 .16; opacity: .7; pointer-events: none; }
 .route.sel { stroke: #fff; opacity: .9; }
 .guard { fill: var(--guard); pointer-events: none; }
@@ -422,8 +423,9 @@ document.addEventListener("contextmenu", e => { if (!typing(e.target)) e.prevent
 // Holding a finger on the grid paints; it must not do anything else.
 document.addEventListener("touchstart", e => { if (e.target instanceof Element && e.target.closest("#board")) e.preventDefault(); }, { passive: false });
 const W = 11, H = 17;
-// How many cells ahead every guard sees: a look node only gives the direction. Mirrors GameConfig.GuardSight.
-const GUARD_SIGHT = 4;
+// How many cells ahead every guard sees: a look node only gives the direction. The inner range alerts a guard,
+// the outer one only makes it suss. Mirrors GameConfig.GuardAlertSight and GameConfig.GuardSussSight.
+const GUARD_ALERT_SIGHT = 3, GUARD_SUSS_SIGHT = 3, GUARD_SIGHT = GUARD_ALERT_SIGHT + GUARD_SUSS_SIGHT;
 // How far old rooms' guards looked when they did not say, and the most they could. Mirrors GuardDef.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in steps, the game's one unit of time: one snake move (or one world step, when the game's
@@ -740,12 +742,12 @@ function guardAt(g, route, step) {
 }
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to GUARD_SIGHT,
 // and no further to the side than half the distance ahead.
-function cone([lx, ly]) {
+function cone([lx, ly], reach = GUARD_SIGHT) {
   const out = [];
   if (!lx && !ly) return out;
   // Aim along the eighth of a turn the guard is drawn facing. Mirrors Game.Cone.
   const angle = eighthAngle([lx, ly]) * Math.PI / 180, round = v => Math.round(v * 1e12) / 1e12;
-  const reach = GUARD_SIGHT, ux = round(Math.sin(angle)), uy = round(-Math.cos(angle)), eps = 1e-9, r = Math.ceil(reach);
+  const ux = round(Math.sin(angle)), uy = round(-Math.cos(angle)), eps = 1e-9, r = Math.ceil(reach);
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const ahead = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
     if (ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps) out.push([dx, dy]);
@@ -1327,7 +1329,9 @@ function renderBoard() {
     const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
     const now = guardAt(g, route, preview.step);
-    for (const c of visionCells(room, now.pos, now.look)) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: "vision" }));
+    const near = new Set(cone(now.look, GUARD_ALERT_SIGHT).map(([dx, dy]) => `${now.pos[0] + dx},${now.pos[1] + dy}`));
+    for (const c of visionCells(room, now.pos, now.look))
+      svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: near.has(`${c[0]},${c[1]}`) ? "vision near" : "vision" }));
     live.push({ now, on: on + (g.tank ? " tank" : "") });
   });
   for (const { now, on } of live) {

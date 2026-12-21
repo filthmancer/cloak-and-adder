@@ -24,16 +24,16 @@ public sealed record PowerupDef(PowerupKind Kind, string Name, string Effect, in
 
 public static class Powerups
 {
-    /// <summary>Every powerup the shop sells, in shop order. Costs come from the powerup sheet.</summary>
+    /// <summary>Every powerup the shop sells, in shop order. Costs, in points, are the powerup sheet's coin prices × 5.</summary>
     public static readonly IReadOnlyList<PowerupDef> All = new PowerupDef[]
     {
-        new(PowerupKind.ScreeningScales, "Screening Scales", "Your tail blocks guards' line of sight, like a wall.", 5, false),
-        new(PowerupKind.LowProfile, "Low Profile", "Guards see one cell less. Copies stack, down to one cell.", 5, false),
-        new(PowerupKind.HeatProofScales, "Heat-Proof Scales", "The first fire grate burn in each room does no harm. Each copy shields one more burn.", 5, false),
-        new(PowerupKind.VenomScales, "Venom Scales", "A guard that walks onto your tail is stunned for 5 steps: it neither moves nor sees.", 5, false),
-        new(PowerupKind.BodyArmour, "Body Armour", "Takes one hit from a guard in place of a tail segment, then breaks.", 3, false),
-        new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 5, true),
-        new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room turns to face the way you choose. Once per room per copy.", 5, true),
+        new(PowerupKind.ScreeningScales, "Screening Scales", "Your tail blocks guards' line of sight, like a wall.", 25, false),
+        new(PowerupKind.LowProfile, "Low Profile", "Guards see one cell less. Copies stack, down to one cell.", 25, false),
+        new(PowerupKind.HeatProofScales, "Heat-Proof Scales", "The first fire grate burn in each room does no harm. Each copy shields one more burn.", 25, false),
+        new(PowerupKind.VenomScales, "Venom Scales", "A guard that walks onto your tail is stunned for 5 steps: it neither moves nor sees.", 25, false),
+        new(PowerupKind.BodyArmour, "Body Armour", "Takes one hit from a guard in place of a tail segment, then breaks.", 15, false),
+        new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 25, true),
+        new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room turns to face the way you choose. Once per room per copy.", 25, true),
     };
 
     public static PowerupDef Get(PowerupKind kind) => All.First(p => p.Kind == kind);
