@@ -255,7 +255,7 @@
                         bool armed = p.Kind == PowerupKind.Rattle && _rattleArmed;
                         <button class="ability @(armed ? "armed" : null)" disabled="@(left == 0)" @onclick="() => UseAbility(p.Kind)"
                                 title="@p.Name (@(p.Kind == PowerupKind.Ouroboros ? "Q" : "E")): @p.Effect" aria-label="@p.Name, @left left">
-                            <svg viewBox="0 0 1 1" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
+                            <svg viewBox="0 0 1 1" width="36" height="36" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
                             <span class="uses">@left</span>
                         </button>
                     }
@@ -414,6 +414,7 @@
                         {
                             @* The game in play, changed at once; not saved. *@
                             @Num("Tail segments", debugGame.Length - 1, 0, MaxDebugTail, by => { debugGame.SetTailSegments(debugGame.Length - 1 + by); return Task.CompletedTask; })
+                            <button role="menuitem" @onclick="DebugShop">Show shop</button>
                         }
                         @if (group == OtherSection)
                         {
@@ -1019,6 +1020,21 @@
         _dragKind = null;
     }
 
+    /// <summary>
+    /// Debug: opens the shop now, as if this level had been cleared with the tail, food and powerups it has
+    /// (this level's coins are banked). "Next level" then goes on to the next level.
+    /// </summary>
+    private void DebugShop()
+    {
+        if (_game is null) return;
+        _menuOpen = false;
+        _startLength = _game.Length;
+        _startFood = _game.CarriedFood;
+        _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
+        _bankedCoins += _game.CoinsCollected;
+        OpenShop();
+    }
+
     private async Task LeaveShop()
     {
         _shopOpen = false;
@@ -1159,7 +1175,9 @@
                     <h1>Shop</h1>
                     <span class="coins shop-coins" aria-label="Coins: @_bankedCoins"><span class="coin-icon" aria-hidden="true"></span>@_bankedCoins</span>
                 </div>
-                <svg class="shop-snake" viewBox="-.05 -.05 @(ShopColumns + .1) @(rows + .1)" style="aspect-ratio: @(ShopColumns + .1) / @(rows + .1)">
+                @* Sized by its box, whose height is set from the width by padding: Safari sizes an SVG with height auto in a flex column wrongly. *@
+                <div class="shop-snake-box" style="@FormattableString.Invariant($"padding-top: {100.0 * (rows + .1) / (ShopColumns + .1):0.###}%")">
+                <svg class="shop-snake" width="100%" height="100%" viewBox="-.05 -.05 @(ShopColumns + .1) @(rows + .1)" preserveAspectRatio="xMidYMid meet">
                     @* The body's joins first, under the segments. *@
                     @for (int k = 1; k < length; k++)
                     {
@@ -1202,6 +1220,7 @@
                         </g>
                     }
                 </svg>
+                </div>
                 <div class="shop-info">
                     @if (info is not null)
                     {
@@ -1235,7 +1254,7 @@
                         var def = p;
                         <div class="shop-card @(CanBuy(p) ? null : "poor") @(_shopInfo == p.Kind && _shopSlot is null ? "selected" : null)"
                              @onpointerdown="e => CardDown(e, def)">
-                            <svg viewBox="0 0 1 1" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
+                            <svg viewBox="0 0 1 1" width="28" height="28" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
                             <span class="shop-card-name">@p.Name</span>
                             <span class="shop-card-cost"><span class="coin-icon" aria-hidden="true"></span>@p.Cost</span>
                         </div>
@@ -1246,7 +1265,7 @@
             @if (_dragging && _dragKind is { } dk)
             {
                 <div class="shop-ghost" style="@FormattableString.Invariant($"left: {_dragX}px; top: {_dragY}px")">
-                    <svg viewBox="0 0 1 1" aria-hidden="true"><PowerupIcon Kind="dk" /></svg>
+                    <svg viewBox="0 0 1 1" width="32" height="32" aria-hidden="true"><PowerupIcon Kind="dk" /></svg>
                 </div>
             }
         </div>

@@ -273,13 +273,15 @@ textarea {
 .ability.armed { border-color: #fde047; box-shadow: 0 0 0 2px #fde047; }
 .ability-hint { position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 12px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; background: rgba(13, 16, 20, .8); padding: 4px 8px; border-radius: 6px; }
 
-.overlay.shop { z-index: 10; background: rgba(13, 16, 20, .8); padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); overflow: auto; }
-.shop-panel { width: min(420px, 100%); display: flex; flex-direction: column; gap: 10px; background: #161b21; border: 1px solid #2d363f; border-radius: 14px; padding: 14px; }
+.overlay.shop { display: flex; z-index: 10; background: rgba(13, 16, 20, .8); padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); overflow: auto; }
+.shop-panel > * { flex: none; min-width: 0; }
+.shop-panel { box-sizing: border-box; width: min(420px, 100%); margin: auto; display: flex; flex-direction: column; gap: 10px; background: #161b21; border: 1px solid #2d363f; border-radius: 14px; padding: 14px; }
 .shop-head { display: flex; justify-content: space-between; align-items: center; }
 .shop-head h1 { margin: 0; font-size: 24px; }
 .shop-coins { display: inline-flex; gap: 6px; align-items: center; font: 600 18px ui-monospace, Menlo, Consolas, monospace; }
 .shop-coins .coin-icon { width: 15px; height: 15px; }
-.shop-snake { width: 100%; height: auto; display: block; touch-action: none; }
+.shop-snake-box { position: relative; width: 100%; height: 0; flex: none; }
+.shop-snake { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .shop-join { fill: var(--snake-body); }
 .shop-seg-box { fill: var(--snake-body); stroke: transparent; stroke-width: .06; }
 .shop-seg.empty .shop-seg-box { fill: #18603a; stroke: #2bb66a; stroke-dasharray: .1 .08; }
