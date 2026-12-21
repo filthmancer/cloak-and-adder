@@ -90,6 +90,11 @@
                     <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
                         <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Snake.Count - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
+                        @if (game.Powerups.TryGetValue(i, out var power))
+                        {
+                            <circle cx=".5" cy=".5" r=".24" class="pu-back" />
+                            <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
+                        }
                     </g>
                 }
 
@@ -99,11 +104,16 @@
                         @* For the world step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
                         <g class="@(game.Turn == guard.HitTurn ? "attack" : null)" style="@AttackDir(guard)">
                             <g transform="rotate(@guard.FacingAngle .5 .5)">
-                                <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Hits > 0 ? "guard hurt" : "guard") + (guard.IsTank ? " tank" : ""))" />
+                                <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Hits > 0 ? "guard hurt" : "guard") + (guard.IsTank ? " tank" : "") + (guard.IsStunned ? " stunned" : ""))" />
                                 <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
                             </g>
                         </g>
-                        @if (guard.IsAlerted)
+                        @if (guard.IsStunned)
+                        {
+                            @* Stunned by venom: a ring of dots over its head, and it neither moves nor sees. *@
+                            <g class="stun-mark"><circle cx=".3" cy="-.08" r=".06" /><circle cx=".5" cy="-.16" r=".06" /><circle cx=".7" cy="-.08" r=".06" /></g>
+                        }
+                        else if (guard.IsAlerted)
                         {
                             if (guard.Mode == GuardMode.Suss)
                             {
@@ -219,6 +229,10 @@
         @if (_editorOpen)
         {
         }
+        else if (_shopOpen)
+        {
+            @ShopPanel
+        }
         else if (game.Status != GameStatus.Playing)
         {
             <div class="overlay" @onclick="Continue">
@@ -227,6 +241,30 @@
                     <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the next level" : "Tap or press Enter to retry")</p>
                 </div>
             </div>
+        }
+
+        @if (!_editorOpen && !_shopOpen && game.Status == GameStatus.Playing)
+        {
+            var actives = Powerups.All.Where(p => p.IsActive && game.CountOf(p.Kind) > 0).ToList();
+            if (actives.Count > 0)
+            {
+                <div class="ability-bar" @onpointerdown:stopPropagation>
+                    @foreach (var p in actives)
+                    {
+                        int left = game.UsesLeft(p.Kind);
+                        bool armed = p.Kind == PowerupKind.Rattle && _rattleArmed;
+                        <button class="ability @(armed ? "armed" : null)" disabled="@(left == 0)" @onclick="() => UseAbility(p.Kind)"
+                                title="@p.Name (@(p.Kind == PowerupKind.Ouroboros ? "Q" : "E")): @p.Effect" aria-label="@p.Name, @left left">
+                            <svg viewBox="0 0 1 1" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
+                            <span class="uses">@left</span>
+                        </button>
+                    }
+                    @if (_rattleArmed)
+                    {
+                        <span class="ability-hint">Swipe the way the guards should face</span>
+                    }
+                </div>
+            }
         }
 
         @if (!_editorOpen)
@@ -246,6 +284,7 @@
                         <li>Coloured doors need the keycard of the same colour.</li>
                         <li>A lit fire grate burns off a tail segment. Lose your whole tail and the run is over.</li>
                         <li>Reach the exit to clear the level. Your tail comes with you to the next one.</li>
+                        <li>Between levels, spend coins in the shop: drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</li>
                     </ul>
                 </div>
             }
@@ -421,7 +460,10 @@
     private string Glide(int moveSteps) => _motionTenths == 0 ? "; transition: none"
         : FormattableString.Invariant($"; transition-duration: {_motionTenths * _stepMs * Math.Max(1, moveSteps) / 10}ms; transition-timing-function: ease-out");
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there.</summary>
-    private string SegmentStyle(Game game, int i) => Translate(game.Snake[i]) + Glide(1);
+    private string SegmentStyle(Game game, int i) => Translate(game.Snake[i])
+        + (_snapSnake is var (g, step) && g == game && step == game.StepCount ? "; transition: none" : Glide(1));
+    /// <summary>Set when Ouroboros swaps the snake's ends: until its next step the body jumps instead of gliding through itself.</summary>
+    private (Game, int)? _snapSnake;
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
     private PeriodicTimer? _clock;
     private TimeSpan StepTime => TimeSpan.FromMilliseconds(_stepMs);
@@ -443,6 +485,8 @@
     private int _levelNumber = 1;
     /// <summary>Coins collected in the levels already escaped this run; the header adds this level's.</summary>
     private int _bankedCoins;
+    /// <summary>Powerups bought, by tail segment, that the snake takes into the next level; what the last one ended with.</summary>
+    private Dictionary<int, PowerupKind> _startPowerups = new();
     private string? _error;
 
     private bool _roomsOpen;
@@ -587,7 +631,7 @@
     {
         int rooms = Math.Min(2 + _levelNumber, 8);
         _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, _config.CoinsForLevel(_levelNumber));
-        _game = new Game(_level, _config, _startLength, _startFood);
+        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
         CancelHold();
     }
 
@@ -642,21 +686,21 @@
     private void Restart()
     {
         CancelHold();
-        if (_level is not null) _game = new Game(_level, _config, _startLength, _startFood);
+        if (_level is not null) _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
     }
 
     private void Continue()
     {
-        if (_game is null || _game.Status == GameStatus.Playing) return;
+        if (_shopOpen || _game is null || _game.Status == GameStatus.Playing) return;
         if (_testRoom is not null) { StartTest(); return; }
         if (_game.Status == GameStatus.Escaped)
         {
             // The tail carries over to the next level.
             _startLength = _game.Length;
             _startFood = _game.CarriedFood;
+            _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
             _bankedCoins += _game.CoinsCollected;
-            _levelNumber++;
-            Regenerate();
+            OpenShop();
         }
         else Restart();
     }
@@ -798,6 +842,13 @@
     /// </summary>
     private void StartHold(Dir dir)
     {
+        // An armed Rattle takes the direction for the guards to face, instead of a move.
+        if (_rattleArmed && _game is { } rattler)
+        {
+            _rattleArmed = false;
+            rattler.UseRattle(dir);
+            return;
+        }
         // The snake cannot reverse, so that input could never apply.
         if (_game is { } g && g.HasMoved && dir == g.Heading.Opposite()) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
@@ -811,6 +862,7 @@
     /// <summary>Drops every pending or repeating move outright.</summary>
     private void CancelHold()
     {
+        _rattleArmed = false;
         _turns.Clear();
         _heldDir = null;
         _running = false;
@@ -841,6 +893,14 @@
             _skipRender = true;
             return;
         }
+        if (_shopOpen)
+        {
+            if (e.Key is "Enter") _ = LeaveShop();
+            else _skipRender = true;
+            return;
+        }
+        if (e.Key is "q" or "Q") { UseAbility(PowerupKind.Ouroboros); return; }
+        if (e.Key is "e" or "E") { UseAbility(PowerupKind.Rattle); return; }
         Dir? dir = e.Key switch
         {
             "ArrowUp" or "w" or "W" => Dir.N,
@@ -903,6 +963,294 @@
         StopHold();
         _skipRender = true;
     }
+
+    // ---- Active powerups ----
+
+    /// <summary>Rattle is armed: the next direction asked for turns the guards instead of moving the snake.</summary>
+    private bool _rattleArmed;
+
+    private void UseAbility(PowerupKind kind)
+    {
+        if (_shopOpen || _game is not { Status: GameStatus.Playing } game) return;
+        if (kind == PowerupKind.Ouroboros)
+        {
+            if (!game.UseOuroboros()) return;
+            CancelHold();
+            _snapSnake = (game, game.StepCount);
+        }
+        else if (kind == PowerupKind.Rattle) _rattleArmed = !_rattleArmed && game.UsesLeft(kind) > 0;
+    }
+
+    // ---- Powerup shop, between levels ----
+
+    private bool _shopOpen;
+    /// <summary>The powerup whose details the shop shows: the card or segment last touched.</summary>
+    private PowerupKind? _shopInfo;
+    /// <summary>The filled tail segment last tapped, offered for sale.</summary>
+    private int? _shopSlot;
+    /// <summary>What is being dragged: a powerup from a card (<see cref="_dragFrom"/> null) or from a segment.</summary>
+    private PowerupKind? _dragKind;
+    private int? _dragFrom;
+    private bool _dragging;
+    private double _dragX, _dragY, _dragStartX, _dragStartY;
+    /// <summary>The drop target under the dragged powerup, as its data-drop value.</summary>
+    private string? _dragOver;
+    private const double DragThreshold = 8;
+    /// <summary>Columns of the shop's snake grid: it coils left to right, then right to left.</summary>
+    private const int ShopColumns = 5;
+
+    /// <summary>The snake's length in the next level, head included, as the shop shows it.</summary>
+    private int ShopLength
+    {
+        get
+        {
+            int length = Math.Max(1, _startLength ?? _config.SnakeLength);
+            // Food enough to fill the tail grows it as the level starts.
+            return length > 1 && _startFood >= length - 1 ? length + 1 : length;
+        }
+    }
+
+    private void OpenShop()
+    {
+        CancelHold();
+        _shopOpen = true;
+        _shopInfo = null;
+        _shopSlot = null;
+        _dragKind = null;
+    }
+
+    private async Task LeaveShop()
+    {
+        _shopOpen = false;
+        _dragKind = null;
+        _levelNumber++;
+        Regenerate();
+        // The shop's button goes with it: keys go back to the game.
+        await _root.FocusAsync();
+    }
+
+    /// <summary>The grid cell of snake segment <paramref name="k"/> (0 is the head), coiling five to a row.</summary>
+    private static (int X, int Y) ShopCell(int k)
+    {
+        int row = k / ShopColumns, col = k % ShopColumns;
+        return (row % 2 == 0 ? col : ShopColumns - 1 - col, row);
+    }
+
+    private bool CanBuy(PowerupDef p) => _bankedCoins >= p.Cost;
+    private bool IsOpenSlot(int k) => k >= 1 && k < ShopLength && !_startPowerups.ContainsKey(k);
+
+    private void StartDrag(PointerEventArgs e, PowerupKind kind, int? from)
+    {
+        _dragKind = kind;
+        _dragFrom = from;
+        _dragging = false;
+        _dragStartX = _dragX = e.ClientX;
+        _dragStartY = _dragY = e.ClientY;
+        _dragOver = null;
+    }
+
+    private void CardDown(PointerEventArgs e, PowerupDef p)
+    {
+        _shopInfo = p.Kind;
+        _shopSlot = null;
+        if (CanBuy(p)) StartDrag(e, p.Kind, null);
+    }
+
+    private void SegmentDown(PointerEventArgs e, int k)
+    {
+        if (!_startPowerups.TryGetValue(k, out var kind)) return;
+        StartDrag(e, kind, k);
+    }
+
+    private string? DropTargetAt(double x, double y)
+    {
+        try { return (JS as IJSInProcessRuntime)?.Invoke<string?>("cloakAndAdder.dropTarget", x, y); }
+        catch { return null; }
+    }
+
+    private void ShopPointerMove(PointerEventArgs e)
+    {
+        if (_dragKind is null) { _skipRender = true; return; }
+        if (!_dragging && Math.Max(Math.Abs(e.ClientX - _dragStartX), Math.Abs(e.ClientY - _dragStartY)) < DragThreshold)
+        {
+            _skipRender = true;
+            return;
+        }
+        _dragging = true;
+        _dragX = e.ClientX;
+        _dragY = e.ClientY;
+        _dragOver = DropTargetAt(e.ClientX, e.ClientY);
+    }
+
+    private void ShopPointerUp(PointerEventArgs e)
+    {
+        if (_dragKind is not { } kind) return;
+        if (_dragging) Drop(kind, _dragFrom, DropTargetAt(e.ClientX, e.ClientY));
+        else if (_dragFrom is { } k)
+        {
+            // A tap on a filled segment offers it for sale.
+            _shopSlot = k;
+            _shopInfo = kind;
+        }
+        _dragKind = null;
+        _dragging = false;
+        _dragOver = null;
+    }
+
+    private void ShopPointerCancel()
+    {
+        _dragKind = null;
+        _dragging = false;
+        _dragOver = null;
+    }
+
+    /// <summary>Whether dropping what is dragged on <paramref name="target"/> would do anything.</summary>
+    private bool IsDropTarget(string? target)
+    {
+        if (_dragKind is null || target is null) return false;
+        if (target == "sell") return _dragFrom is not null;
+        if (!target.StartsWith("seg:") || !int.TryParse(target.AsSpan(4), out int k)) return false;
+        // A bought powerup needs an empty segment; one moved can also swap with another.
+        return _dragFrom is { } from ? k != from && k >= 1 && k < ShopLength : IsOpenSlot(k);
+    }
+
+    private void Drop(PowerupKind kind, int? from, string? target)
+    {
+        if (!IsDropTarget(target)) return;
+        if (target == "sell") { Sell(from!.Value); return; }
+        int k = int.Parse(target!.AsSpan(4));
+        if (from is { } f)
+        {
+            // Moving between segments: swap with whatever is there.
+            if (_startPowerups.Remove(k, out var other)) _startPowerups[f] = other;
+            else _startPowerups.Remove(f);
+            _startPowerups[k] = kind;
+        }
+        else
+        {
+            var def = Powerups.Get(kind);
+            if (!CanBuy(def)) return;
+            _bankedCoins -= def.Cost;
+            _startPowerups[k] = kind;
+        }
+        _shopSlot = k;
+        _shopInfo = kind;
+    }
+
+    /// <summary>Sells the powerup on segment <paramref name="k"/> for half what it cost, rounded down.</summary>
+    private void Sell(int k)
+    {
+        if (!_startPowerups.Remove(k, out var kind)) return;
+        _bankedCoins += Powerups.Get(kind).SellPrice;
+        _shopSlot = null;
+        _shopInfo = kind;
+    }
+
+    private RenderFragment ShopPanel => __builder =>
+    {
+        int length = ShopLength, rows = (length + ShopColumns - 1) / ShopColumns;
+        var info = _shopInfo is { } ik ? Powerups.Get(ik) : null;
+        <div class="overlay shop" @onpointerdown:stopPropagation
+             @onpointermove="ShopPointerMove" @onpointermove:stopPropagation
+             @onpointerup="ShopPointerUp" @onpointerup:stopPropagation
+             @onpointercancel="ShopPointerCancel" @onpointercancel:stopPropagation>
+            <div class="shop-panel">
+                <div class="shop-head">
+                    <h1>Shop</h1>
+                    <span class="coins shop-coins" aria-label="Coins: @_bankedCoins"><span class="coin-icon" aria-hidden="true"></span>@_bankedCoins</span>
+                </div>
+                <svg class="shop-snake" viewBox="-.05 -.05 @(ShopColumns + .1) @(rows + .1)" style="aspect-ratio: @(ShopColumns + .1) / @(rows + .1)">
+                    @* The body's joins first, under the segments. *@
+                    @for (int k = 1; k < length; k++)
+                    {
+                        var (ax, ay) = ShopCell(k - 1);
+                        var (bx, by) = ShopCell(k);
+                        if (ay == by)
+                        {
+                            <rect x="@(Math.Min(ax, bx) + .5)" y="@(ay + .32)" width="1" height=".36" class="shop-join" />
+                        }
+                        else
+                        {
+                            <rect x="@(ax + .32)" y="@(ay + .5)" width=".36" height="1" class="shop-join" />
+                        }
+                    }
+                    @for (int k = 0; k < length; k++)
+                    {
+                        int slot = k;
+                        var (x, y) = ShopCell(k);
+                        if (k == 0)
+                        {
+                            <g transform="translate(@x @y) rotate(270 .5 .5)">
+                                <rect x=".06" y=".06" width=".88" height=".88" rx=".26" class="snake-head" />
+                                <circle cx=".34" cy=".32" r=".08" class="snake-eye" />
+                                <circle cx=".66" cy=".32" r=".08" class="snake-eye" />
+                            </g>
+                            continue;
+                        }
+                        bool filled = _startPowerups.TryGetValue(k, out var kind);
+                        bool beingMoved = _dragging && _dragFrom == k;
+                        string cls = "shop-seg" + (filled ? " filled" : " empty")
+                            + (_dragging && IsDropTarget($"seg:{k}") ? " can-drop" : "")
+                            + (_dragging && _dragOver == $"seg:{k}" && IsDropTarget(_dragOver) ? " over" : "")
+                            + (_shopSlot == k && !_dragging ? " selected" : "");
+                        <g class="@cls" data-drop="seg:@k" @onpointerdown="e => SegmentDown(e, slot)">
+                            <rect x="@(x + .1)" y="@(y + .1)" width=".8" height=".8" rx=".2" class="shop-seg-box" />
+                            @if (filled && !beingMoved)
+                            {
+                                <g transform="translate(@(x + .22) @(y + .22)) scale(.56)"><PowerupIcon Kind="kind" /></g>
+                            }
+                        </g>
+                    }
+                </svg>
+                <div class="shop-info">
+                    @if (info is not null)
+                    {
+                        <p class="shop-info-name">@info.Name <span class="tag">@(info.IsActive ? "Active" : "Passive")</span></p>
+                        <p>@info.Effect</p>
+                        @if (_shopSlot is { } sk && _startPowerups.ContainsKey(sk))
+                        {
+                            <button class="sell" @onclick="() => Sell(sk)">Sell for <span class="coin-icon" aria-hidden="true"></span>@info.SellPrice</button>
+                        }
+                        else if (!CanBuy(info))
+                        {
+                            <p class="shop-hint">Not enough coins.</p>
+                        }
+                        else
+                        {
+                            <p class="shop-hint">Drag it onto an empty tail segment to buy it.</p>
+                        }
+                    }
+                    else if (length < 2)
+                    {
+                        <p class="shop-hint">You have no tail segments to carry powerups.</p>
+                    }
+                    else
+                    {
+                        <p class="shop-hint">Drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</p>
+                    }
+                </div>
+                <div class="shop-cards @(_dragging && IsDropTarget("sell") ? "can-drop" : null) @(_dragging && _dragOver == "sell" && IsDropTarget("sell") ? "over" : null)" data-drop="sell">
+                    @foreach (var p in Powerups.All)
+                    {
+                        var def = p;
+                        <div class="shop-card @(CanBuy(p) ? null : "poor") @(_shopInfo == p.Kind && _shopSlot is null ? "selected" : null)"
+                             @onpointerdown="e => CardDown(e, def)">
+                            <svg viewBox="0 0 1 1" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
+                            <span class="shop-card-name">@p.Name</span>
+                            <span class="shop-card-cost"><span class="coin-icon" aria-hidden="true"></span>@p.Cost</span>
+                        </div>
+                    }
+                </div>
+                <button class="shop-next" @onclick="LeaveShop">Next level</button>
+            </div>
+            @if (_dragging && _dragKind is { } dk)
+            {
+                <div class="shop-ghost" style="@FormattableString.Invariant($"left: {_dragX}px; top: {_dragY}px")">
+                    <svg viewBox="0 0 1 1" aria-hidden="true"><PowerupIcon Kind="dk" /></svg>
+                </div>
+            }
+        </div>
+    };
 
     // ---- Room pool panel ----
 
@@ -971,7 +1319,7 @@
     private void StartTest()
     {
         _level = LevelGenerator.TestRoom(_testRoom!, Random.Shared.Next());
-        _game = new Game(_level, _config, _startLength, _startFood);
+        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
         CancelHold();
     }
 
@@ -1023,6 +1371,8 @@
         _levelNumber = 1;
         _startLength = null;
         _startFood = 0;
+        _startPowerups = new();
+        _shopOpen = false;
         _bankedCoins = 0;
         Regenerate();
         await CloseRooms();
@@ -1038,6 +1388,8 @@
         _levelNumber = 1;
         _startLength = null;
         _startFood = 0;
+        _startPowerups = new();
+        _shopOpen = false;
         _bankedCoins = 0;
         Regenerate();
         await CloseRooms();

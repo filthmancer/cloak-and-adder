@@ -1,0 +1,57 @@
+@* A powerup's glyph, drawn in a 1 by 1 box in SVG user units, in its own colour. Goes inside an <svg>. *@
+<g class="pu-icon" style="color: @Color(Kind)">
+    @switch (Kind)
+    {
+        case PowerupKind.ScreeningScales:
+            @* An eye, struck through: guards cannot see past the tail. *@
+            <path d="M.1 .5Q.5 .14 .9 .5Q.5 .86 .1 .5Z" fill="none" stroke="currentColor" stroke-width=".08" stroke-linejoin="round" />
+            <circle cx=".5" cy=".5" r=".11" fill="currentColor" />
+            <path d="M.2 .84L.8 .16" stroke="currentColor" stroke-width=".09" stroke-linecap="round" />
+            break;
+        case PowerupKind.Ouroboros:
+            @* A loop chasing its own end. *@
+            <path d="M.5 .2A.3 .3 0 1 1 .2 .5" fill="none" stroke="currentColor" stroke-width=".1" stroke-linecap="round" />
+            <polygon points=".2,.24 .06,.46 .34,.46" fill="currentColor" />
+            break;
+        case PowerupKind.HeatProofScales:
+            @* A flame. *@
+            <path d="M.5 .08C.72 .34 .8 .5 .76 .66A.26 .26 0 0 1 .24 .66C.2 .5 .32 .38 .4 .28C.43 .4 .48 .46 .54 .44C.58 .32 .54 .2 .5 .08Z" fill="currentColor" />
+            break;
+        case PowerupKind.LowProfile:
+            @* Bars stepping down: guards see less far. *@
+            <rect x=".14" y=".3" width=".18" height=".56" rx=".04" fill="currentColor" opacity=".45" />
+            <rect x=".41" y=".5" width=".18" height=".36" rx=".04" fill="currentColor" opacity=".7" />
+            <rect x=".68" y=".68" width=".18" height=".18" rx=".04" fill="currentColor" />
+            break;
+        case PowerupKind.Rattle:
+            @* A rattle's sound arcs. *@
+            <circle cx=".26" cy=".5" r=".1" fill="currentColor" />
+            <path d="M.44 .3A.28 .28 0 0 1 .44 .7M.6 .16A.46 .46 0 0 1 .6 .84" fill="none" stroke="currentColor" stroke-width=".08" stroke-linecap="round" />
+            break;
+        case PowerupKind.VenomScales:
+            @* A drop of venom. *@
+            <path d="M.5 .08C.68 .36 .78 .5 .78 .64A.28 .28 0 0 1 .22 .64C.22 .5 .32 .36 .5 .08Z" fill="currentColor" />
+            break;
+        case PowerupKind.BodyArmour:
+            @* A shield. *@
+            <path d="M.5 .08L.84 .22V.48C.84 .7 .68 .84 .5 .92C.32 .84 .16 .7 .16 .48V.22Z" fill="currentColor" />
+            break;
+    }
+</g>
+
+@code {
+    [Parameter, EditorRequired] public PowerupKind Kind { get; set; }
+
+    /// <summary>Each powerup's colour, so they tell apart at a glance on a small segment.</summary>
+    public static string Color(PowerupKind kind) => kind switch
+    {
+        PowerupKind.ScreeningScales => "#c4b5fd",
+        PowerupKind.Ouroboros => "#5eead4",
+        PowerupKind.HeatProofScales => "#fb923c",
+        PowerupKind.LowProfile => "#93c5fd",
+        PowerupKind.Rattle => "#fde047",
+        PowerupKind.VenomScales => "#a3e635",
+        PowerupKind.BodyArmour => "#e2e8f0",
+        _ => "#fff",
+    };
+}

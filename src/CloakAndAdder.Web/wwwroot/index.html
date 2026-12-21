@@ -36,6 +36,12 @@
         })();
         // The room editor runs in a frame; its Game button asks the game to close it, and its Play button to try a room.
         window.cloakAndAdder = {
+            // The shop's drop target under a point: the data-drop value of the nearest element carrying one.
+            dropTarget: (x, y) => {
+                const el = document.elementFromPoint(x, y);
+                const target = el && el.closest("[data-drop]");
+                return target ? target.getAttribute("data-drop") : null;
+            },
             listenForEditor: game => window.addEventListener("message", e => {
                 if (e.origin !== location.origin) return;
                 if (e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");

@@ -44,6 +44,8 @@ public sealed class GameConfig
     public int LoseSightSteps { get; set; } = 4;
     /// <summary>Steps a guard that gave up waits where it is before walking back to the closest point of its route.</summary>
     public int SearchSteps { get; set; } = 4;
+    /// <summary>World steps a guard stays stunned after walking onto a tail with Venom Scales.</summary>
+    public int StunSteps { get; set; } = 5;
     /// <summary>Times the snake must run its head into an alerted guard (from any side) to kill it.</summary>
     public int GuardHitPoints { get; set; } = 2;
     /// <summary>
@@ -69,6 +71,9 @@ public sealed class Guard
     public bool IsAlerted => Mode is GuardMode.Suss or GuardMode.Chase;
     /// <summary>Steps left of the alert pause, a hit pause while chasing, or the search wait.</summary>
     internal int ModeClock;
+    /// <summary>World steps left of a stun (Venom Scales): a stunned guard neither moves, turns nor sees.</summary>
+    public int Stun { get; internal set; }
+    public bool IsStunned => Stun > 0;
     /// <summary>Times the snake's head has run into this guard while it was alerted.</summary>
     public int Hits { get; internal set; }
     /// <summary>The level turn on which the guard last ran into the snake's head, for the attack animation.</summary>
@@ -132,7 +137,7 @@ public sealed class Guard
         // On its first waypoint, facing that waypoint's way.
         Look = Looks[0];
         Mode = GuardMode.Patrol;
-        ModeClock = Unseen = StepClock = 0;
+        ModeClock = Unseen = StepClock = Stun = 0;
         Crossed = TurnDue = false;
         Hits = 0;
         HitTurn = int.MinValue / 2;
@@ -185,6 +190,8 @@ public sealed class Game
     public HashSet<int> KeysHeld { get; } = new();
     public int GuardsEaten { get; private set; }
     public int TimesBurned { get; private set; }
+    /// <summary>Burns Heat-Proof Scales took.</summary>
+    public int ShieldedBurns { get; private set; }
     public List<Guard> Guards { get; }
     /// <summary>Keycards still lying in the level, with their colour.</summary>
     public Dictionary<Cell, int> Keycards { get; }
@@ -219,7 +226,8 @@ public sealed class Game
 
     /// <param name="length">The snake's full length, head included, if not <see cref="GameConfig.SnakeLength"/>:
     /// a snake starting a new level keeps the length it had at the end of the last one.</param>
-    public Game(Level level, GameConfig? config = null, int? length = null, int food = 0)
+    /// <param name="powerups">Powerups on tail segments, by segment: 1 is the segment behind the head.</param>
+    public Game(Level level, GameConfig? config = null, int? length = null, int food = 0, IReadOnlyDictionary<int, PowerupKind>? powerups = null)
     {
         Level = level;
         Config = config ?? new GameConfig();
@@ -231,6 +239,9 @@ public sealed class Game
             Length++;
             Food = 0;
         }
+        if (powerups != null)
+            foreach (var (slot, kind) in powerups)
+                if (slot >= 1 && slot < Length) _powerups[slot] = kind;
         _snake.Add(level.Spawn);
         // The room the snake starts in: the placed room that holds the spawn. A spawn in a doorway on a room's
         // right or bottom wall would otherwise count as the next room over, which may not exist.
@@ -246,6 +257,75 @@ public sealed class Game
         UpdateVision();
         UpdateAlerts(false);
     }
+
+    private readonly Dictionary<int, PowerupKind> _powerups = new();
+    /// <summary>Powerups on tail segments, by segment (1 is the one behind the head). One lost with its segment is gone.</summary>
+    public IReadOnlyDictionary<int, PowerupKind> Powerups => _powerups;
+    /// <summary>How many of this powerup the tail carries.</summary>
+    public int CountOf(PowerupKind kind) => _powerups.Values.Count(k => k == kind);
+    private int _ouroborosUsed;
+    private readonly Dictionary<Cell, int> _rattlesUsed = new(), _heatShieldsUsed = new();
+
+    /// <summary>Uses left of an active powerup: Ouroboros this level, Rattle in this room. One per copy.</summary>
+    public int UsesLeft(PowerupKind kind) => kind switch
+    {
+        PowerupKind.Ouroboros => Math.Max(0, CountOf(kind) - _ouroborosUsed),
+        PowerupKind.Rattle => Math.Max(0, CountOf(kind) - _rattlesUsed.GetValueOrDefault(ActiveRoom)),
+        _ => 0,
+    };
+
+    /// <summary>How far guards see: <see cref="GameConfig.GuardSight"/>, a cell less for each Low Profile, never under one.</summary>
+    public int Sight => Math.Max(1, Config.GuardSight - CountOf(PowerupKind.LowProfile));
+
+    /// <summary>
+    /// Ouroboros: the snake swaps ends, the tip of its tail becoming its head, and faces the way that end was
+    /// going. Powerups stay on their segments, counted from the new head. Takes no step. False if it cannot.
+    /// </summary>
+    public bool UseOuroboros()
+    {
+        if (Status != GameStatus.Playing || UsesLeft(PowerupKind.Ouroboros) == 0 || _snake.Count < 2) return false;
+        _ouroborosUsed++;
+        _snake.Reverse();
+        var d = Head - _snake[1];
+        Heading = DirExtensions.All.First(x => x.Dx() == d.X && x.Dy() == d.Y);
+        HasMoved = true;
+        EnterRoomOfHead();
+        AfterAbility();
+        return true;
+    }
+
+    /// <summary>Rattle: every awake guard in the room turns to face <paramref name="dir"/>. Takes no step. False if it cannot.</summary>
+    public bool UseRattle(Dir dir)
+    {
+        if (Status != GameStatus.Playing || UsesLeft(PowerupKind.Rattle) == 0) return false;
+        _rattlesUsed[ActiveRoom] = _rattlesUsed.GetValueOrDefault(ActiveRoom) + 1;
+        foreach (var g in Guards)
+            if (IsAwake(g) && !g.IsStunned) g.Look = new Cell(dir.Dx(), dir.Dy());
+        AfterAbility();
+        return true;
+    }
+
+    /// <summary>After an ability: the guards look again, and the snake may have reached the exit or be stuck.</summary>
+    private void AfterAbility()
+    {
+        UpdateVision();
+        if (Level[Head] == Tile.Exit) { Status = GameStatus.Escaped; return; }
+        UpdateAlerts(false);
+        if (Status == GameStatus.Playing && !DirExtensions.All.Any(d => CanMove(d, guardsBlock: false))) Status = GameStatus.Trapped;
+    }
+
+    /// <summary>Entering a room wakes it; the room left behind goes to sleep, its living guards back where they started.</summary>
+    private void EnterRoomOfHead()
+    {
+        if (Level.IsOnRoomBorder(Head) || Level.RoomOriginOf(Head) == ActiveRoom) return;
+        foreach (var g in Guards)
+            if (g.Room == ActiveRoom) g.Reset();
+        ActiveRoom = Level.RoomOriginOf(Head);
+    }
+
+    /// <summary>Whether a guard can see through this cell: open floor, and not a tail segment while the snake has Screening Scales.</summary>
+    private bool SeeThrough(Cell c) => IsOpen(c) && !(_screened && c != Head && _snake.Contains(c));
+    private bool _screened;
 
     /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
     public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.Contains(c);
@@ -450,12 +530,7 @@ public sealed class Game
         Moves++;
         // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
         // back where they started.
-        if (!Level.IsOnRoomBorder(Head) && Level.RoomOriginOf(Head) != ActiveRoom)
-        {
-            foreach (var g in Guards)
-                if (g.Room == ActiveRoom) g.Reset();
-            ActiveRoom = Level.RoomOriginOf(Head);
-        }
+        EnterRoomOfHead();
 
         if (_coins.Remove(Head)) CoinsCollected++;
         if (Keycards.Remove(Head, out int color))
@@ -476,6 +551,7 @@ public sealed class Game
         foreach (var g in Guards)
         {
             if (!IsAwake(g)) continue;
+            if (g.IsStunned) { g.Stun--; continue; }
             switch (g.Mode)
             {
                 case GuardMode.Patrol:
@@ -545,6 +621,7 @@ public sealed class Game
                     g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
                     g.Position = g.Route[g.RouteIndex];
                     g.Crossed = true;
+                    Envenom(g);
                     // Arriving: keep the look it walked in with until the next beat.
                     g.TurnDue = true;
                 }
@@ -607,6 +684,7 @@ public sealed class Game
             g.Look = g.IsAlerted && target != g.WalkTo ? Aim(g, target - g.WalkTo) : g.WalkTo - g.Position;
             g.Position = g.WalkTo;
             g.Crossed = true;
+            Envenom(g);
         }
         g.WalkProgress = Math.Min(1, (double)walked / speed);
         if (walked >= speed) StopWalk(g);
@@ -643,7 +721,15 @@ public sealed class Game
     /// <summary>The guard hits the snake's head: tail lost, and the guard stands facing it, chasing, for the hit wait.</summary>
     private void HitSnake(Guard g)
     {
-        LoseTail(Config.GuardDamage);
+        // Body Armour takes the hit in place of the tail: the copy nearest the end of the tail breaks.
+        var armour = _powerups.Where(p => p.Value == PowerupKind.BodyArmour).Select(p => p.Key).DefaultIfEmpty(0).Max();
+        if (armour > 0)
+        {
+            _powerups.Remove(armour);
+            ArmourBroken++;
+            LastArmourBreakStep = StepCount;
+        }
+        else LoseTail(Config.GuardDamage);
         g.Mode = GuardMode.Chase;
         g.ModeClock = Math.Max(1, Config.HitWaitSteps);
         g.Unseen = 0;
@@ -669,10 +755,27 @@ public sealed class Game
         else Length = length;
     }
 
-    /// <summary>Tail segments lost: always from the end of the tail, each one popping.</summary>
+    /// <summary>Times Body Armour broke, and the <see cref="StepCount"/> of the last time, for its animation.</summary>
+    public int ArmourBroken { get; private set; }
+    public int LastArmourBreakStep { get; private set; } = int.MinValue / 2;
+
+    /// <summary>
+    /// Venom Scales: a guard (not a tank) that walks onto the tail from off it is stunned. One already on the
+    /// tail walking along it is not stunned again, so a guard is never pinned for good.
+    /// </summary>
+    private void Envenom(Guard g)
+    {
+        if (g.IsTank || CountOf(PowerupKind.VenomScales) == 0 || g.Position == Head || !_snake.Contains(g.Position)) return;
+        if (_snake.Contains(g.WalkFrom)) return;
+        g.Stun = Math.Max(1, Config.StunSteps);
+        StopWalk(g);
+    }
+
+    /// <summary>Tail segments lost: always from the end of the tail, each one popping, with any powerups on them.</summary>
     private void LoseTail(int segments)
     {
         Length = Math.Max(1, Length - segments);
+        foreach (var slot in _powerups.Keys.Where(k => k >= Length).ToList()) _powerups.Remove(slot);
         while (_snake.Count > Length)
         {
             AddEffect(_snake[^1], grow: false);
@@ -896,6 +999,14 @@ public sealed class Game
         if (Status != GameStatus.Playing || !_landed) return;
         var grate = Level.Grates.FirstOrDefault(g => g.At == Head);
         if (grate == null || !IsLit(grate)) return;
+        // Heat-Proof Scales: each copy shields one burn in each room.
+        var room = Level.RoomOriginOf(grate.At);
+        if (_heatShieldsUsed.GetValueOrDefault(room) < CountOf(PowerupKind.HeatProofScales))
+        {
+            _heatShieldsUsed[room] = _heatShieldsUsed.GetValueOrDefault(room) + 1;
+            ShieldedBurns++;
+            return;
+        }
         LoseTail(Config.GrateDamage);
         TimesBurned++;
         if (Length <= 1) Status = GameStatus.Burned;
@@ -903,12 +1014,12 @@ public sealed class Game
 
     public IEnumerable<Cell> VisibleCells(Guard g)
     {
-        // Guards asleep in another room see nothing.
-        if (!IsAwake(g)) yield break;
-        foreach (var offset in Cone(g.Look, Config.GuardSight))
+        // Guards asleep in another room, or stunned, see nothing.
+        if (!IsAwake(g) || g.IsStunned) yield break;
+        foreach (var offset in Cone(g.Look, Sight))
         {
             var c = g.Position + offset;
-            if (IsOpen(c) && HasLineOfSight(g.Position, c)) yield return c;
+            if (SeeThrough(c) && HasLineOfSight(g.Position, c)) yield return c;
         }
     }
 
@@ -946,16 +1057,17 @@ public sealed class Game
             int e2 = 2 * err;
             bool stepX = e2 > -dy, stepY = e2 < dx;
             // A diagonal step needs both cells beside it open: no peeking around a corner or through a gap.
-            if (stepX && stepY && (!IsOpen(new Cell(x + sx, y)) || !IsOpen(new Cell(x, y + sy)))) return false;
+            if (stepX && stepY && (!SeeThrough(new Cell(x + sx, y)) || !SeeThrough(new Cell(x, y + sy)))) return false;
             if (stepX) { err -= dy; x += sx; }
             if (stepY) { err += dx; y += sy; }
-            if (!IsOpen(new Cell(x, y))) return false;
+            if (!SeeThrough(new Cell(x, y))) return false;
         }
         return true;
     }
 
     private void UpdateVision()
     {
+        _screened = CountOf(PowerupKind.ScreeningScales) > 0;
         _vision.Clear();
         foreach (var g in Guards) _vision.UnionWith(VisibleCells(g));
     }
@@ -971,7 +1083,7 @@ public sealed class Game
         bool headSeen = _vision.Contains(Head), turned = false;
         foreach (var g in Guards)
         {
-            if (!IsAwake(g)) continue;
+            if (!IsAwake(g) || g.IsStunned) continue;
             bool sees = headSeen && VisibleCells(g).Contains(Head);
             if (sees && g.Mode is GuardMode.Patrol or GuardMode.Search or GuardMode.Return)
             {

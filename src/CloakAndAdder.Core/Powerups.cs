@@ -1,0 +1,40 @@
+namespace CloakAndAdder.Core;
+
+/// <summary>
+/// A powerup bought in the shop between levels. Each one sits on a tail segment of its own (never the
+/// head) and is lost with that segment. Copies stack: see each kind's notes in <see cref="Powerups.All"/>.
+/// </summary>
+public enum PowerupKind
+{
+    ScreeningScales,
+    Ouroboros,
+    HeatProofScales,
+    LowProfile,
+    Rattle,
+    VenomScales,
+    BodyArmour,
+}
+
+/// <summary>One powerup in the shop: what it is called, what it does, what it costs and whether it is used by hand.</summary>
+public sealed record PowerupDef(PowerupKind Kind, string Name, string Effect, int Cost, bool IsActive)
+{
+    /// <summary>What the shop pays back for one: half its cost, rounded down.</summary>
+    public int SellPrice => Cost / 2;
+}
+
+public static class Powerups
+{
+    /// <summary>Every powerup the shop sells, in shop order. Costs come from the powerup sheet.</summary>
+    public static readonly IReadOnlyList<PowerupDef> All = new PowerupDef[]
+    {
+        new(PowerupKind.ScreeningScales, "Screening Scales", "Your tail blocks guards' line of sight, like a wall.", 5, false),
+        new(PowerupKind.LowProfile, "Low Profile", "Guards see one cell less. Copies stack, down to one cell.", 5, false),
+        new(PowerupKind.HeatProofScales, "Heat-Proof Scales", "The first fire grate burn in each room does no harm. Each copy shields one more burn.", 5, false),
+        new(PowerupKind.VenomScales, "Venom Scales", "A guard that walks onto your tail is stunned for 5 steps: it neither moves nor sees.", 5, false),
+        new(PowerupKind.BodyArmour, "Body Armour", "Takes one hit from a guard in place of a tail segment, then breaks.", 3, false),
+        new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 5, true),
+        new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room turns to face the way you choose. Once per room per copy.", 5, true),
+    };
+
+    public static PowerupDef Get(PowerupKind kind) => All.First(p => p.Kind == kind);
+}

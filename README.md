@@ -69,6 +69,26 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   button at the bottom left shows and hides how to play.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.
+- **Powerup shop:** after clearing a level the shop opens before the next one. It shows your snake coiled
+  in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
+  takes up one tail segment and shows on it, in the shop and in the level. **Drag** a powerup from the
+  list onto an empty tail segment to buy it with the coins you have collected. Drag one between
+  segments to move it (onto a filled segment swaps them). Tap one on your tail to sell it for half its
+  price, rounded down, or drag it back onto the list. Powerups carry over with your tail, and a segment
+  lost takes its powerup with it. Copies of the same powerup stack. The powerups (`Powerups.cs`):
+  - **Screening Scales** (5): your tail blocks guards' sight like a wall.
+  - **Low Profile** (5): guards see one cell less per copy, never less than one.
+  - **Heat-Proof Scales** (5): each copy shields one fire grate burn in each room.
+  - **Venom Scales** (5): a guard (not a tank) that steps onto your tail from off it is stunned for 5
+    world steps (`GameConfig.StunSteps`): it neither moves, turns, sees nor attacks. One walking along
+    your tail is not stunned again.
+  - **Body Armour** (3): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
+    the end of your tail goes first).
+  - **Ouroboros** (5, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
+    Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
+  - **Rattle** (5, active, **E** or its button, then a direction): every awake guard in the room turns to
+    face that way. Once per room per copy.
+  Active powerups you carry get a button at the bottom of the screen showing their uses left.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
   rooms share one wall.
 
