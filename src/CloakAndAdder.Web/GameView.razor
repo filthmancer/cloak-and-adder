@@ -185,12 +185,12 @@
         }
 
         @* While the editor is open it has the whole screen; its own header has the way back to the game. *@
-        <div class="hud" hidden="@_editorOpen" @onpointerdown:stopPropagation>
-            @if (!_editorOpen)
+        <div class="hud" hidden="@(_editorOpen || _titleOpen)" @onpointerdown:stopPropagation>
+            @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
                 <span class="hud-line">
-                    LVL @_levelNumber - Moves @game.Moves
+                    LVL @(_testRoom is null ? $"{_levelNumber}/{RunLevels}" : "-") - Moves @game.Moves
                     <span class="coins" aria-label="Coins: @(_bankedCoins + game.CoinsCollected)"><span class="coin-icon" aria-hidden="true"></span>@(_bankedCoins + game.CoinsCollected)</span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
@@ -229,21 +229,47 @@
         @if (_editorOpen)
         {
         }
+        else if (_titleOpen)
+        {
+            <div class="overlay title-screen" @onpointerdown:stopPropagation>
+                <div class="title-box">
+                    <h1 class="title">Cloak <span>and</span> Adder</h1>
+                    <button class="start-btn" @onclick="StartRun">Start</button>
+                </div>
+            </div>
+        }
         else if (_shopOpen)
         {
             @ShopPanel
+        }
+        else if (RunOver)
+        {
+            var score = RunScore(game);
+            <div class="overlay score" @onpointerdown:stopPropagation>
+                <div class="panel score-panel">
+                    <h1>Run complete</h1>
+                    <p class="score-total">@score.Total<span> points</span></p>
+                    <ul class="score-list">
+                        @foreach (var line in score.Lines)
+                        {
+                            <li><span class="what">@line.What</span><span class="count">@line.Count</span><span class="pts">@line.Points</span></li>
+                        }
+                    </ul>
+                    <button class="start-btn" @onclick="StartRun">New run</button>
+                </div>
+            </div>
         }
         else if (game.Status != GameStatus.Playing)
         {
             <div class="overlay" @onclick="Continue">
                 <div class="panel">
                     <h1>@Headline(game.Status)</h1>
-                    <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the next level" : "Tap or press Enter to retry")</p>
+                    <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the shop and the next level" : "Tap or press Enter to retry")</p>
                 </div>
             </div>
         }
 
-        @if (!_editorOpen && !_shopOpen && game.Status == GameStatus.Playing)
+        @if (!_editorOpen && !_shopOpen && !_titleOpen && game.Status == GameStatus.Playing)
         {
             var actives = Powerups.All.Where(p => p.IsActive && game.CountOf(p.Kind) > 0).ToList();
             if (actives.Count > 0)
@@ -283,8 +309,9 @@
                         <li>Bite a guard from the side or behind to eat it. A chasing guard can be bitten from any side: two bites kill it. Guards walk straight over your tail.</li>
                         <li>Coloured doors need the keycard of the same colour.</li>
                         <li>A lit fire grate burns off a tail segment. Lose your whole tail and the run is over.</li>
-                        <li>Reach the exit to clear the level. Your tail comes with you to the next one.</li>
+                        <li>A run is @RunLevels levels. Reach the exit to clear a level; your tail comes with you to the next one.</li>
                         <li>Between levels, spend coins in the shop: drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</li>
+                        <li>Score at the end of a run: 5 per guard eaten, 5 per coin kept and per coin your powerups cost, 10 per tail segment, then ×1.1 for each level cleared without any guard spotting you.</li>
                     </ul>
                 </div>
             }
@@ -493,7 +520,7 @@
     private bool _roomsOpen;
     private bool _editorOpen;
     private bool _menuOpen;
-    private bool Paused => _roomsOpen || _editorOpen;
+    private bool Paused => _roomsOpen || _editorOpen || _titleOpen;
     private string _poolDraft = "";
     private string? _poolError;
 
@@ -631,7 +658,7 @@
     private void StartLevel()
     {
         int rooms = Math.Min(2 + _levelNumber, 8);
-        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, _config.CoinsForLevel(_levelNumber));
+        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, _config.CoinsForLevel(_levelNumber), _runRooms);
         _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
         CancelHold();
     }
@@ -694,8 +721,13 @@
     {
         if (_shopOpen || _game is null || _game.Status == GameStatus.Playing) return;
         if (_testRoom is not null) { StartTest(); return; }
+        if (RunOver) { _ = StartRun(); return; }
         if (_game.Status == GameStatus.Escaped)
         {
+            // What this level adds to the run: its rooms are left out of the levels to come where others fit.
+            foreach (var placed in _game.Level.Rooms) _runRooms.Add(placed.Room.Id);
+            _runEaten += _game.GuardsEaten;
+            if (!_game.Alerted) _runClean++;
             // The tail carries over to the next level.
             _startLength = _game.Length;
             _startFood = _game.CarriedFood;
@@ -819,6 +851,73 @@
         return pick;
     }
 
+    // ---- The run: title screen, levels, score ----
+
+    /// <summary>Levels in a run; clearing the last one ends it with the score.</summary>
+    private const int RunLevels = 4;
+    /// <summary>The title screen, shown when the page loads, until Start begins a run.</summary>
+    private bool _titleOpen = true;
+    /// <summary>Rooms the levels already cleared this run were built from.</summary>
+    private readonly HashSet<string> _runRooms = new();
+    /// <summary>Guards eaten in the levels already cleared this run.</summary>
+    private int _runEaten;
+    /// <summary>Levels already cleared this run without any guard spotting the snake.</summary>
+    private int _runClean;
+
+    /// <summary>The last level of the run is cleared: the score shows instead of the shop.</summary>
+    private bool RunOver => _testRoom is null && !_shopOpen && _levelNumber >= RunLevels && _game is { Status: GameStatus.Escaped };
+
+    /// <summary>Back to level 1 with the starting snake and no coins, rooms or score.</summary>
+    private void ResetRun()
+    {
+        _levelNumber = 1;
+        _startLength = null;
+        _startFood = 0;
+        _startPowerups = new();
+        _shopOpen = false;
+        _bankedCoins = 0;
+        _runRooms.Clear();
+        _runEaten = 0;
+        _runClean = 0;
+    }
+
+    /// <summary>The Start button: a new run of <see cref="RunLevels"/> levels, from level 1.</summary>
+    private async Task StartRun()
+    {
+        _titleOpen = false;
+        _menuOpen = false;
+        ResetRun();
+        Regenerate();
+        await _root.FocusAsync();
+    }
+
+    private sealed record ScoreLine(string What, string Count, string Points);
+    private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
+
+    /// <summary>
+    /// The run's score, with the last level just cleared: 5 per guard eaten, 5 per coin kept and per coin the
+    /// powerups on the tail cost, 10 per tail segment, then ×1.1 for each level cleared with no guard alerted.
+    /// </summary>
+    private Score RunScore(Game game)
+    {
+        int eaten = _runEaten + game.GuardsEaten;
+        int coins = _bankedCoins + game.CoinsCollected;
+        int powerups = game.Powerups.Values.Sum(k => Powerups.Get(k).Cost);
+        int tail = Math.Max(0, game.Length - 1);
+        int clean = _runClean + (game.Alerted ? 0 : 1);
+        int points = eaten * 5 + coins * 5 + powerups * 5 + tail * 10;
+        double multiplier = Math.Pow(1.1, clean);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        return new Score((int)Math.Round(points * multiplier), new ScoreLine[]
+        {
+            new("Guards eaten", $"{eaten} × 5", (eaten * 5).ToString()),
+            new("Coins stored", $"{coins} × 5", (coins * 5).ToString()),
+            new("Powerups equipped", $"{powerups} coins × 5", (powerups * 5).ToString()),
+            new("Tail segments", $"{tail} × 10", (tail * 10).ToString()),
+            new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)),
+        });
+    }
+
     private static string Headline(GameStatus status) => status switch
     {
         GameStatus.Caught => "Caught",
@@ -892,6 +991,12 @@
         if (e.Repeat)
         {
             _skipRender = true;
+            return;
+        }
+        if (_titleOpen)
+        {
+            if (e.Key is "Enter" or " ") _ = StartRun();
+            else _skipRender = true;
             return;
         }
         if (_shopOpen)
@@ -1039,7 +1144,7 @@
     {
         _shopOpen = false;
         _dragKind = null;
-        _levelNumber++;
+        _levelNumber = Math.Min(_levelNumber + 1, RunLevels);
         Regenerate();
         // The shop's button goes with it: keys go back to the game.
         await _root.FocusAsync();
@@ -1387,12 +1492,7 @@
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolStorageKey, _poolDraft); } catch { }
         _remoteSelected = false;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolSourceStorageKey, "local"); } catch { }
-        _levelNumber = 1;
-        _startLength = null;
-        _startFood = 0;
-        _startPowerups = new();
-        _shopOpen = false;
-        _bankedCoins = 0;
+        ResetRun();
         Regenerate();
         await CloseRooms();
     }
@@ -1404,12 +1504,7 @@
         try { await JS.InvokeVoidAsync("localStorage.removeItem", PoolStorageKey); } catch { }
         _remoteSelected = false;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolSourceStorageKey, "local"); } catch { }
-        _levelNumber = 1;
-        _startLength = null;
-        _startFood = 0;
-        _startPowerups = new();
-        _shopOpen = false;
-        _bankedCoins = 0;
+        ResetRun();
         Regenerate();
         await CloseRooms();
     }

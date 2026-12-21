@@ -65,11 +65,18 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
   clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings change without closing the menu and, like the step length and
   motion time, are saved on the device.
-- The header shows the level and moves, the keycards, and the name of the room you are in. The **i**
+- **Runs:** the page opens on a title screen (the **i** button works there too). **Start** begins a
+  run of 4 levels from level 1 with the starting snake and no coins. Rooms used in earlier levels of the
+  run are left out of later ones wherever another room fits. Clearing the last level ends the run with
+  its score: 5 per guard eaten, 5 per coin stored and per coin the powerups on your tail cost, and 10
+  per tail segment, all multiplied by 1.1 for each level cleared without any guard spotting or hitting
+  the snake (rounded). **New run** (or Enter) starts again from level 1. Loading a new room pool also
+  starts a new run.
+- The header shows the level of the run (for example LVL 2/4) and moves, the keycards, and the name of the room you are in. The **i**
   button at the bottom left shows and hides how to play.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.
-- **Powerup shop:** after clearing a level the shop opens before the next one. It shows your snake coiled
+- **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
   in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
   takes up one tail segment and shows on it, in the shop and in the level. **Drag** a powerup from the
   list onto an empty tail segment to buy it with the coins you have collected. Drag one between

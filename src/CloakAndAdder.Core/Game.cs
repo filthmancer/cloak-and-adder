@@ -191,6 +191,8 @@ public sealed class Game
     /// <summary>Colours of the keycards collected so far.</summary>
     public HashSet<int> KeysHeld { get; } = new();
     public int GuardsEaten { get; private set; }
+    /// <summary>Whether any guard has spotted or hit the snake this level.</summary>
+    public bool Alerted { get; private set; }
     public int TimesBurned { get; private set; }
     /// <summary>Burns Heat-Proof Scales took.</summary>
     public int ShieldedBurns { get; private set; }
@@ -711,6 +713,7 @@ public sealed class Game
     private void Spot(Guard g)
     {
         StopWalk(g);
+        Alerted = true;
         g.Mode = GuardMode.Suss;
         // It keeps facing the way it was on the step it spots the head, and turns to look on its next step.
         g.HoldFacing = true;
@@ -723,6 +726,7 @@ public sealed class Game
     /// <summary>The guard hits the snake's head: tail lost, and the guard stands facing it, chasing, for the hit wait.</summary>
     private void HitSnake(Guard g)
     {
+        Alerted = true;
         // Body Armour takes the hit in place of the tail: the copy nearest the end of the tail breaks.
         var armour = _powerups.Where(p => p.Value == PowerupKind.BodyArmour).Select(p => p.Key).DefaultIfEmpty(0).Max();
         if (armour > 0)

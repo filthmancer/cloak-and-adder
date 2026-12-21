@@ -11,16 +11,18 @@ namespace CloakAndAdder.Core;
 public static class LevelGenerator
 {
     /// <param name="coins">How many coins the level holds: reward spots first, then topped up at random.</param>
-    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int coins = 0)
+    /// <param name="avoid">Room ids to leave out where another room fits, such as those earlier levels of a run used.</param>
+    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int coins = 0, IReadOnlyCollection<string>? avoid = null)
     {
+        avoid ??= Array.Empty<string>();
         var rng = new Random(seed);
         mainPathRooms = Math.Max(2, mainPathRooms);
 
         // 1. Lay out room slots on a coarse grid. The start and exit rooms are chosen first, evenly among the
         // rooms that can be them, and the path is walked again until it reaches each through a side it has a
         // door on, so a room with doors on few sides is still picked as often as any other.
-        var startRoom = ChooseEnd(pool, rng, 'S');
-        var exitRoom = ChooseEnd(pool, rng, 'X');
+        var startRoom = ChooseEnd(pool, rng, 'S', avoid);
+        var exitRoom = ChooseEnd(pool, rng, 'X', avoid);
         List<Cell> path = WalkPath(rng, mainPathRooms);
         for (int tries = 0; tries < 50 && !(HasSide(startRoom, path[0], path[1]) && HasSide(exitRoom, path[^1], path[^2])); tries++)
             path = WalkPath(rng, mainPathRooms);
@@ -55,7 +57,7 @@ public static class LevelGenerator
         var slots = doors.Keys.OrderBy(c => c == path[^1] ? 0 : c == path[0] ? 1 : 2).ThenBy(c => c.Y).ThenBy(c => c.X).ToList();
         foreach (var slot in slots)
         {
-            picked[slot] = PickRoom(pool, rng, needs.GetValueOrDefault(slot, '.'), slot, doors[slot], picked, used, prefer.GetValueOrDefault(slot));
+            picked[slot] = PickRoom(pool, rng, needs.GetValueOrDefault(slot, '.'), slot, doors[slot], picked, used, avoid, prefer.GetValueOrDefault(slot));
             used.Add(picked[slot].Id);
         }
 
@@ -163,9 +165,11 @@ public static class LevelGenerator
     }
 
     /// <summary>A room that can start (<paramref name="need"/> 'S') or end ('X') a level, each equally likely; null if none.</summary>
-    private static RoomDef? ChooseEnd(RoomPool pool, Random rng, char need)
+    private static RoomDef? ChooseEnd(RoomPool pool, Random rng, char need, IReadOnlyCollection<string> avoid)
     {
         var rooms = pool.Rooms.Where(r => r.Tiles.Any(row => row.Contains(need)) && (need == 'S' || !r.StartOnly)).ToList();
+        var fresh = rooms.Where(r => !avoid.Contains(r.Id)).ToList();
+        if (fresh.Count > 0) rooms = fresh;
         return rooms.Count == 0 ? null : rooms[rng.Next(rooms.Count)];
     }
 
@@ -209,7 +213,7 @@ public static class LevelGenerator
     /// the start slot (need 'S').
     /// </summary>
     private static RoomDef PickRoom(RoomPool pool, Random rng, char need, Cell slot, HashSet<Dir> needed,
-        Dictionary<Cell, RoomDef> picked, HashSet<string> used, string? prefer = null)
+        Dictionary<Cell, RoomDef> picked, HashSet<string> used, IReadOnlyCollection<string> avoid, string? prefer = null)
     {
         bool Fits(RoomDef room) => needed.All(side =>
         {
@@ -224,7 +228,9 @@ public static class LevelGenerator
         if (fits.Count == 0) return RoomPool.Fallback(need);
         // The room chosen for this slot, if it fits.
         if (prefer != null && fits.Any(r => r.Id == prefer)) fits = fits.Where(r => r.Id == prefer).ToList();
-        var fresh = fits.Where(r => !used.Contains(r.Id)).ToList();
+        // Rooms not yet in this level, nor in those to avoid; failing that, not yet in this level.
+        var fresh = fits.Where(r => !used.Contains(r.Id) && !avoid.Contains(r.Id)).ToList();
+        if (fresh.Count == 0) fresh = fits.Where(r => !used.Contains(r.Id)).ToList();
         if (fresh.Count > 0) fits = fresh;
         // Each room equally likely, however many of its placements fit; then one of those placements.
         var ids = fits.Select(r => r.Id).Distinct().ToList();
