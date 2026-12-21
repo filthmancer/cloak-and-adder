@@ -186,7 +186,7 @@ can be a door slot.
   inside the room; format 2 counted ticks four to a move
   (times are divided by 4), and rooms without `v` are 11 rows tall with times in moves (three
   floor rows added at the top and bottom).
-- Any room can have any number of `S` and `X` tiles. A level's main path starts in a room with an `S` and ends in a room with an `X`; one `S` in the first room becomes the spawn and one `X` in the last room the exit. Every other `S` and `X` in the level is plain floor. (Older files may still have a `type` field; it is ignored.)
+- Any room can have any number of `S` and `X` tiles. A level's main path starts in a room with an `S` and ends in a room with an `X`; one `S` in the first room becomes the spawn and one `X` in the last room the exit. Every other `S` and `X` in the level is plain floor. The start and exit rooms are chosen first, each room that can be one equally likely however many sides it has doors on, and the level's path is laid out so it reaches them through a side they have a door on; then they are placed before their neighbours, which are fitted to their doors. Every other slot also picks each fitting room equally often, whichever of its placements fit. (Older files may still have a `type` field; it is ignored.)
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
   middle of the side.
 - `doorCells`: optional, replaces `doors`. Door slots per side as positions along the edge (1 to 9,
