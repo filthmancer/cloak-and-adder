@@ -189,7 +189,7 @@
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
-                <span class="hud-line">LVL @(_testRoom is null ? $"{_levelNumber}/{RunLevels}" : "-") - Moves @game.Moves</span>
+                <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
                 <span class="hud-items">
                     <span class="coins" aria-label="Coins: @(_bankedCoins + game.CoinsCollected)"><span class="coin-icon" aria-hidden="true"></span>@(_bankedCoins + game.CoinsCollected)</span>
                     @if (game.Level.LockedDoors.Count > 0)
@@ -920,6 +920,10 @@
             new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)),
         });
     }
+
+    /// <summary>The header's top line: the level of the run and the moves made, as "2/4 - 37" (just the moves while trying a room).</summary>
+    private string HudLine(Game game) => _testRoom is null ? $"{_levelNumber}/{RunLevels} - {game.Moves}" : game.Moves.ToString();
+    private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "") + $"{game.Moves} moves";
 
     private static string Headline(GameStatus status) => status switch
     {
