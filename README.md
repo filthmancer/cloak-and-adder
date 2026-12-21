@@ -72,7 +72,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   per tail segment, all multiplied by 1.1 for each level cleared without any guard spotting or hitting
   the snake (rounded). **New run** (or Enter) starts again from level 1. Loading a new room pool also
   starts a new run.
-- The header shows the level of the run (for example LVL 2/4) and moves, the keycards, and the name of the room you are in. The **i**
+- The header shows the level of the run (for example LVL 2/4) and moves, with your coins and keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
   button at the bottom left shows and hides how to play.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.

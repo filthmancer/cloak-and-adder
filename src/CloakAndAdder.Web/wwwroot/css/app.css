@@ -144,9 +144,14 @@ html, body {
 .key.held { background: var(--key); }
 
 .hud[hidden] { display: none; }
-.hud-stats { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hud-stats { flex: none; display: flex; flex-direction: column; gap: 1px; }
 .hud-line { white-space: nowrap; font: 600 15px/18px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; padding-left: 6px; }
-.hud-room { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/15px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; padding-left: 6px; }
+/* Coins and keycards, under the level and moves. */
+.hud-items { display: flex; align-items: center; gap: 0; white-space: nowrap; font: 600 13px/16px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; padding-left: 6px; }
+.hud-items .coins { margin-left: 0; }
+/* The room name above the pool name, right-aligned, just before the restart button. */
+.hud-where { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: 2px; }
+.hud-room { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/15px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; }
 /* How to play: hidden behind the i button at the bottom left. */
 .info-btn { position: absolute; z-index: 4; left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); border-radius: 50%; }
 .info-btn svg { width: 20px; height: 20px; }
@@ -156,9 +161,19 @@ html, body {
     box-shadow: 0 8px 24px rgba(0,0,0,.55); font-size: 14px; line-height: 1.4; }
 .help-panel h2 { margin: 0 0 6px; font-size: 15px; }
 .help-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-.hud-buttons { display: flex; flex: none; flex-wrap: nowrap; gap: 6px; align-items: center; }
+.hud-buttons { display: flex; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; gap: 6px; align-items: center; }
 /* Which pool the level came from, small, just before the restart button. */
-.hud-pool { font: 11px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; white-space: nowrap; margin-right: 2px; }
+.hud-pool { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 11px/14px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; white-space: nowrap; }
+.hud-buttons > :not(.hud-where) { flex: none; }
+/* Narrow phones: a smaller level line and tighter gaps leave room for the room and pool names. */
+@media (max-width: 360px) {
+    .hud { column-gap: 8px; }
+    .hud-line { font-size: 13px; padding-left: 2px; }
+    .hud-items { padding-left: 2px; }
+    .hud-buttons { gap: 4px; }
+    .hud-where { min-width: 52px; }
+    .hud button.icon { width: 32px; height: 32px; }
+}
 /* The header's buttons match the room editor's: 34px squares on the panel colour. */
 .hud button.icon { width: 34px; height: 34px; background: #232a31; border-color: #36404a; }
 .hud button.icon:hover { border-color: #9aa6b2; }

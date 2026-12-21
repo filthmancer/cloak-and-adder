@@ -189,8 +189,8 @@
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
-                <span class="hud-line">
-                    LVL @(_testRoom is null ? $"{_levelNumber}/{RunLevels}" : "-") - Moves @game.Moves
+                <span class="hud-line">LVL @(_testRoom is null ? $"{_levelNumber}/{RunLevels}" : "-") - Moves @game.Moves</span>
+                <span class="hud-items">
                     <span class="coins" aria-label="Coins: @(_bankedCoins + game.CoinsCollected)"><span class="coin-icon" aria-hidden="true"></span>@(_bankedCoins + game.CoinsCollected)</span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
@@ -202,10 +202,13 @@
                         </span>
                     }
                 </span>
-                <span class="hud-room">@RoomName(game)</span>
             </span>
             <span class="hud-buttons">
-                <span class="hud-pool" title="@(_testRoom is null ? "The room pool this level was built from, as selected in the editor" : "Trying a room from the editor: the pencil goes back to it")">@(_testRoom is not null ? $"Testing {_testRoom.Id}" : _remoteSelected ? "Remote pool" : "Local pool")</span>
+                @* Where you are: the room, and under it the pool the level was built from. *@
+                <span class="hud-where">
+                    <span class="hud-room">@RoomName(game)</span>
+                    <span class="hud-pool" title="@(_testRoom is null ? "The room pool this level was built from, as selected in the editor" : "Trying a room from the editor: the pencil goes back to it")">@(_testRoom is not null ? $"Testing {_testRoom.Id}" : _remoteSelected ? "Remote pool" : "Local pool")</span>
+                </span>
                 <button class="icon" @onclick="Regenerate" aria-label="New layout for this level" title="New layout for this level">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                 </button>
