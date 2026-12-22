@@ -763,7 +763,7 @@ function bfs(room, from, to, extra) {
 function buildRoute(room, g) {
   const pts = g.path.filter(p => walkable(room, p[0], p[1]));
   if (!pts.length) return null;
-  const cells = [pts[0]], waits = [pts[0][2] || 0], looks = [lookOf(pts[0])], point = [0];
+  const cells = [pts[0]], waits = [pts[0][2] || 0], looks = [lookOf(pts[0])], point = [0], isNode = [true];
   let last = 0;
   for (let i = 1; i < pts.length; i++) {
     const leg = bfs(room, cells[cells.length - 1], pts[i]);
@@ -771,20 +771,21 @@ function buildRoute(room, g) {
     const from = lookOf(pts[last]);
     last = i;
     // A node on the same cell as the one before is one more stop there, with no walk between.
-    for (const c of leg.length === 1 ? leg : leg.slice(1)) { cells.push(c); waits.push(0); looks.push(from); point.push(i); }
+    for (const c of leg.length === 1 ? leg : leg.slice(1)) { cells.push(c); waits.push(0); looks.push(from); point.push(i); isNode.push(false); }
+    isNode[isNode.length - 1] = true;
     waits[waits.length - 1] = pts[i][2] || 0;
     looks[looks.length - 1] = lookOf(pts[i]);
   }
   if (cells.length > 1) {
     const back = bfs(room, cells[cells.length - 1], cells[0]);
-    if (back) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[last])); }
+    if (back) for (const c of back.slice(1, -1)) { cells.push(c); waits.push(0); looks.push(lookOf(pts[last])); isNode.push(false); }
     else for (let i = cells.length - 2; i >= 1; i--) {
-      cells.push(cells[i]); waits.push(waits[i]);
+      cells.push(cells[i]); waits.push(waits[i]); isNode.push(isNode[i]);
       looks.push(point[i] === last ? lookOf(pts[last]) : backOf(pts[point[i]]));
     }
   }
   // Node cells are whole nodes: cut back to [x, y], so a cell's key matches a button's or a door's.
-  return { cells: cells.map(c => c.slice(0, 2)), waits, looks };
+  return { cells: cells.map(c => c.slice(0, 2)), waits, looks, isNode };
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
 // Mirrors Game's steps with no snake: the buttons work the doors, each guard takes its step, and the buttons
@@ -792,11 +793,13 @@ const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? 
 // while a shut door or another guard is in the way, turning back along its route (and then looking where it walks)
 // if that guard would never move. It turns to a cell's look one step after it walks onto it (or as it leaves,
 // if sooner) and keeps it through the wait and the walk on. When the next cell is the same cell it turns there
-// at once, without a step. It starts on its first node, facing its look.
+// at once, without a step. It starts on its first node, facing its look, and leaves it without waiting there.
+// With its way shut it walks to the next node in its list that it can get to, and patrols on from there.
 // Returns each guard's pos and look (null for one with no route), and the doors now shut.
 function simulate(room, step) {
   const routes = room.guards.map(g => buildRoute(room, g));
-  const live = routes.map(r => r && { pos: r.cells[0], look: r.looks[0], walkTo: r.cells[0], i: 0, clock: 0, crossed: false, turnDue: false, rev: false });
+  const live = routes.map(r => r && { pos: r.cells[0], look: r.looks[0], walkTo: r.cells[0], i: 0,
+    clock: r.cells[1 % r.cells.length].join() === r.cells[0].join() ? 0 : r.waits[0], crossed: false, turnDue: false, rev: false, det: -1 });
   const buttons = findAll(room, "b").map(c => ({ key: c.join(), links: buttonAt(room, c[0], c[1]).links.map(t => t.join()) }));
   const gates = findAll(room, "d").map(c => ({ key: c.join(), ...gateAt(room, c[0], c[1]) }));
   const crates = new Set(findAll(room, "c").map(c => c.join()));
@@ -824,9 +827,9 @@ function simulate(room, step) {
       seen.add(other);
       const s = live[other], { cells } = routes[other];
       if (cells.every(c => same(c, s.pos))) return true;
-      const next = cells[routeAt(s, cells.length, 1)];
+      const next = nextCell(s, routes[other]);
       if (same(next, s.pos)) return false;
-      if (shut.has(next.join())) return true;
+      if (closed(next)) return true;
       const ahead = live.findIndex((o, j) => o && j !== other && same(o.pos, next));
       if (ahead < 0) return false;
       if (ahead === g) return true;
@@ -834,26 +837,68 @@ function simulate(room, step) {
     }
     return false;
   };
+  const closed = c => shut.has(c.join()) || crates.has(c.join());
+  // Steps to `to` from each cell a guard can walk to it from, inside the room. Mirrors Game.Distances.
+  const distances = (from, to) => {
+    const dist = new Map([[to.join(), 0]]), queue = [to];
+    while (queue.length) {
+      const c = queue.shift();
+      for (const side of SIDES) {
+        const x = c[0] + DELTA[side][0], y = c[1] + DELTA[side][1], k = x + "," + y;
+        if (dist.has(k) || !(k === from.join() || (x > 0 && y > 0 && x < W - 1 && y < H - 1 && walkable(room, x, y) && !closed([x, y])))) continue;
+        dist.set(k, dist.get(c.join()) + 1);
+        queue.push([x, y]);
+      }
+    }
+    return dist;
+  };
+  // Mirrors Game.NextCell.
+  const nextCell = (s, { cells }) => {
+    if (s.det < 0) return cells[routeAt(s, cells.length, 1)];
+    const dist = distances(s.pos, cells[s.det]), d = dist.get(s.pos.join());
+    if (closed(cells[s.det]) || d === undefined) return s.pos;
+    for (const side of SIDES) {
+      const n = [s.pos[0] + DELTA[side][0], s.pos[1] + DELTA[side][1]];
+      if (dist.get(n.join()) === d - 1) return n;
+    }
+  };
+  // Mirrors Game.NextNode.
+  const nextNode = (s, { cells, isNode }) => {
+    for (let k = 1; k <= cells.length; k++) {
+      const i = routeAt(s, cells.length, k), c = cells[i];
+      if (isNode[i] && !same(c, s.pos) && !closed(c) && distances(s.pos, c).has(s.pos.join())) return i;
+    }
+    return -1;
+  };
   // Mirrors Game.Patrol.
-  const patrol = (g, s, { cells, waits, looks }, index) => {
-    const n = cells.length, speed = speedOf(g), next = () => cells[routeAt(s, n, 1)];
+  const patrol = (g, s, route, index) => {
+    const { cells, waits, looks } = route, n = cells.length, speed = speedOf(g), next = () => nextCell(s, route);
     if (n < 2) return;
     if (s.turnDue) { s.look = looks[s.i]; s.turnDue = false; }
-    const walked = ++s.clock - (s.crossed ? waits[routeAt(s, n, -1)] : waits[s.i]);
+    let wait = s.det >= 0 ? 0 : s.crossed ? waits[routeAt(s, n, -1)] : waits[s.i];
+    if (!s.crossed && s.clock >= wait && (same(next(), s.pos) ? s.det >= 0 : closed(next()))) {
+      const node = nextNode(s, route);
+      if (node >= 0) { s.det = node; s.clock = wait = 0; }
+    }
+    const walked = ++s.clock - wait;
     if (walked > 0 && (s.crossed || !same(next(), s.pos))) {
       if (!s.crossed) {
         s.walkTo = next();
         if (walked * 2 >= speed) {
-          const door = shut.has(s.walkTo.join()), other = live.findIndex((o, j) => o && j !== index && same(o.pos, s.walkTo));
+          const door = closed(s.walkTo), other = live.findIndex((o, j) => o && j !== index && same(o.pos, s.walkTo));
           if (door || other >= 0) { s.clock--; s.walkTo = s.pos; if (!door && deadlocked(index, other)) s.rev = !s.rev; return; }
           const from = s.pos;
-          s.i = routeAt(s, n, 1); s.pos = cells[s.i]; s.crossed = true; s.turnDue = !s.rev;
-          if (s.rev) s.look = [s.pos[0] - from[0], s.pos[1] - from[1]];
+          if (s.det < 0) s.i = routeAt(s, n, 1);
+          s.pos = s.walkTo; s.crossed = true; s.turnDue = !s.rev && s.det < 0;
+          if (s.rev || s.det >= 0) s.look = [s.pos[0] - from[0], s.pos[1] - from[1]];
         }
       }
-      if (walked >= speed) { s.clock = 0; s.crossed = false; s.walkTo = s.pos; }
+      if (walked >= speed) {
+        s.clock = 0; s.crossed = false; s.walkTo = s.pos;
+        if (s.det >= 0 && same(s.pos, cells[s.det])) { s.i = s.det; s.det = -1; s.rev = false; s.turnDue = true; }
+      }
     }
-    for (let k = 0; k < n && !s.crossed && s.clock >= waits[s.i] && same(next(), s.pos); k++) { s.i = routeAt(s, n, 1); s.look = looks[s.i]; s.clock = 0; }
+    for (let k = 0; s.det < 0 && k < n && !s.crossed && s.clock >= waits[s.i] && same(next(), s.pos); k++) { s.i = routeAt(s, n, 1); s.look = looks[s.i]; s.clock = 0; }
   };
   updateGates();
   for (let t = 0; t < worldStep(step); t++) {

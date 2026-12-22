@@ -143,6 +143,9 @@ public sealed class Guard
     internal int Seed { get; init; }
 
     /// <summary>A copy to try a step on, leaving this guard as it is.</summary>
+    /// <summary>The route index of the node a patrolling guard is making for, off the order of its route, because its way was shut. -1 otherwise.</summary>
+    internal int Detour = -1;
+    public IReadOnlyList<bool>? IsNode { get; }
     internal Guard Copy() => (Guard)MemberwiseClone();
 
     internal Guard(GuardSpawn spawn, GameConfig config)
@@ -151,6 +154,7 @@ public sealed class Guard
         Route = spawn.Route;
         Room = Level.RoomOriginOf(Route[0]);
         Waits = spawn.Waits;
+        IsNode = spawn.IsNode;
         Looks = spawn.Looks;
         IsTank = spawn.IsTank;
         Reset();
@@ -169,6 +173,9 @@ public sealed class Guard
         Mode = GuardMode.Patrol;
         ModeClock = Unseen = StepClock = Stun = 0;
         Crossed = TurnDue = HoldFacing = SussArrived = false;
+        Detour = -1;
+        // It does not stand out its first wait: with somewhere to walk to, it sets off on its first step.
+        if (Route[RouteAt(1)] != Position) StepClock = Waits[at];
         Hits = 0;
         HitTurn = int.MinValue / 2;
     }
@@ -750,6 +757,7 @@ public sealed class Game
         // Back on the route: patrol on from that cell, starting with its wait.
         g.RouteIndex = g.ReturnIndex;
         g.Reversed = false;
+        g.Detour = -1;
         g.Look = g.Looks[g.RouteIndex];
         g.TurnDue = false;
         g.Mode = GuardMode.Patrol;
@@ -776,7 +784,14 @@ public sealed class Game
         if (g.TurnDue) { g.Look = g.Looks[g.RouteIndex]; g.TurnDue = false; }
         // Stand for this cell's wait, then spend Speed steps walking to the next one, crossing into
         // it halfway. The next waypoint can be on the same cell: then the guard turns without walking.
-        int wait = g.Crossed ? g.Waits[g.RouteAt(-1)] : g.Waits[g.RouteIndex];
+        int wait = g.Detour >= 0 ? 0 : g.Crossed ? g.Waits[g.RouteAt(-1)] : g.Waits[g.RouteIndex];
+        // About to set off and the way is shut: make for the next node it can get to instead.
+        if (!g.Crossed && g.StepClock >= wait && NextCell(g) is var ahead && (ahead == g.Position ? g.Detour >= 0 : !IsOpen(ahead))
+            && NextNode(g) is { } node)
+        {
+            g.Detour = node;
+            g.StepClock = wait = 0;
+        }
         int walked = ++g.StepClock - wait;
         if (walked > 0 && (g.Crossed || NextCell(g) != g.Position))
         {
@@ -800,23 +815,54 @@ public sealed class Game
                         if (IsOpen(step) && Deadlocked(g, other!)) g.Reversed = !g.Reversed;
                         return;
                     }
-                    g.RouteIndex = g.RouteAt(1);
-                    g.Position = g.Route[g.RouteIndex];
+                    if (g.Detour < 0) g.RouteIndex = g.RouteAt(1);
+                    g.Position = step;
                     g.Crossed = true;
                     Envenom(g);
                     // Arriving: keep the look it walked in with until the next beat.
-                    g.TurnDue = !g.Reversed;
-                    // Turned back, it looks where it walks: the route's looks are for walking it forwards.
-                    if (g.Reversed) g.Look = g.Position - g.WalkFrom;
+                    g.TurnDue = !g.Reversed && g.Detour < 0;
+                    // Turned back or off its route's order, it looks where it walks: the route's looks are for walking it forwards.
+                    if (g.Reversed || g.Detour >= 0) g.Look = g.Position - g.WalkFrom;
                 }
             }
             g.WalkProgress = Math.Min(1, (double)walked / g.Speed);
-            if (walked >= g.Speed) StopWalk(g);
+            if (walked >= g.Speed)
+            {
+                StopWalk(g);
+                if (g.Detour >= 0 && g.Position == g.Route[g.Detour])
+                {
+                    // Got there: patrol on from that node.
+                    g.RouteIndex = g.Detour;
+                    g.Detour = -1;
+                    g.Reversed = false;
+                    g.TurnDue = true;
+                }
+            }
         }
-        TurnInPlace(g);
+        if (g.Detour < 0) TurnInPlace(g);
     }
 
-    private static Cell NextCell(Guard g) => g.Route[g.RouteAt(1)];
+    /// <summary>The cell a patrolling guard walks into next; its own while a detour has no way through.</summary>
+    private Cell NextCell(Guard g)
+    {
+        if (g.Detour < 0) return g.Route[g.RouteAt(1)];
+        var dist = Distances(g, g.Route[g.Detour], null);
+        if (!IsOpen(g.Route[g.Detour]) || !dist.TryGetValue(g.Position, out int d)) return g.Position;
+        // The first of the shortest ways in a fixed order, which the editor's preview follows too.
+        return DirExtensions.All.Select(g.Position.Step).First(n => dist.TryGetValue(n, out int dn) && dn == d - 1);
+    }
+
+    /// <summary>The route index of the next node in the guard's list, other than where it stands, that it can get to now.</summary>
+    private int? NextNode(Guard g)
+    {
+        for (int k = 1; k <= g.Route.Count; k++)
+        {
+            int i = g.RouteAt(k);
+            if (g.IsNode?[i] != false && g.Route[i] != g.Position && IsOpen(g.Route[i]) && Distances(g, g.Route[i], null).ContainsKey(g.Position))
+                return i;
+        }
+        return null;
+    }
 
     /// <summary>
     /// Whether <paramref name="g"/>, held up by <paramref name="other"/>, would wait for ever: the guards ahead
@@ -860,7 +906,7 @@ public sealed class Game
     {
         for (int n = 0; n < g.Route.Count; n++)
         {
-            if (g.Crossed || g.StepClock < g.Waits[g.RouteIndex] || NextCell(g) != g.Position) return;
+            if (g.Crossed || g.StepClock < g.Waits[g.RouteIndex] || g.Route[g.RouteAt(1)] != g.Position) return;
             g.RouteIndex = g.RouteAt(1);
             g.Look = g.Looks[g.RouteIndex];
             g.StepClock = 0;

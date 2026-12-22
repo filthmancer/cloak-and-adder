@@ -305,8 +305,8 @@ public class GuardAlertTests
         var guard = game.Guards.Single();
 
         Assert.Equal(new Cell(1, 0), guard.Look);   // first node's facing, not the last cell's
-        for (int t = 0; t < 16; t++) game.Step(null);
-        Assert.Equal(new Cell(2, 3), guard.Position);   // waited its 16 ticks on the first node
+        game.Step(null);
+        Assert.NotEqual(new Cell(2, 3), guard.WalkTo);   // sets off at once, without its first node's wait
         Assert.Equal(new Cell(1, 0), guard.Look);
         for (int t = 0; t < 200 && guard.Position != new Cell(2, 9); t++) game.Step(null);
         Assert.Equal(new Cell(1, 0), guard.Look);   // still facing the way it walked in on the step it arrives
@@ -663,9 +663,24 @@ public class DoorTests
         for (int t = 0; t < 12; t++)
         {
             game.Step(null);
-            Assert.Equal(new Cell(5, 2), game.Guards[0].Position);
+            Assert.NotEqual(new Cell(6, 2), game.Guards[0].Position);
             Assert.False(game.IsGateOpen(new Cell(6, 2)));
         }
+    }
+
+    [Fact]
+    public void AGuardWhoseWayIsShutWalksToTheNextNodeInItsList()
+    {
+        // A corridor along y = 2 with a shut door at (6, 2); nodes in order: (3, 2), (8, 2) behind it, (1, 2).
+        var level = Room(open: false, new Cell(9, 9));
+        for (int x = 1; x < 10; x++) level[new Cell(x, 1)] = level[new Cell(x, 3)] = Tile.Wall;
+        var route = new[] { 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 2 }.Select(x => new Cell(x, 2)).ToArray();
+        var nodes = route.Select(c => c.X is 3 or 8 or 1).ToArray();
+        level.Guards.Add(new GuardSpawn(route, new int[route.Length], route.Select(_ => new Cell(0, 1)).ToArray(), false, nodes));
+        var game = new Game(level, new GameConfig { TurnBased = false, GuardSpeed = 1 });
+        var seen = new List<int>();
+        for (int t = 0; t < 12; t++) { game.Step(null); seen.Add(game.Guards[0].Position.X); }
+        Assert.Equal(new[] { 4, 5, 4, 3, 2, 1, 2, 3, 4, 5, 4, 3 }, seen);
     }
 
     [Fact]

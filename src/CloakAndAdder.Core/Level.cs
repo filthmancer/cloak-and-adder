@@ -4,12 +4,13 @@ public enum Tile : byte { Void, Wall, Floor, Exit }
 
 /// <summary>
 /// A guard placed in a level. <see cref="Route"/> is a closed cycle of adjacent cells,
+/// <see cref="IsNode"/> which route cells are the guard's nodes (all of them if not said),
 /// <see cref="Waits"/> the steps to stand at each of them before moving on, and <see cref="Looks"/>
 /// the way the guard looks from reaching each cell (through its wait there) until it reaches the next, as an
 /// offset from itself. It starts on the first cell facing its look. Consecutive cells can be the same cell:
 /// the guard turns there without walking.
 /// </summary>
-public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, bool IsTank);
+public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Waits, IReadOnlyList<Cell> Looks, bool IsTank, IReadOnlyList<bool>? IsNode = null);
 
 public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 

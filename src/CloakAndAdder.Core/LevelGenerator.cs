@@ -400,6 +400,7 @@ public static class LevelGenerator
                     route.Add(c);
                     waits.Add(0);
                     looks.Add(points[last].Look);
+                    isPoint.Add(false);
                 }
             }
             else
@@ -413,9 +414,10 @@ public static class LevelGenerator
                     route.Add(route[i]);
                     waits.Add(waits[i]);
                     looks.Add(Back(point[i]));
+                    isPoint.Add(isPoint[i]);
                 }
             }
         }
-        return new GuardSpawn(route, waits, looks, def.IsTank);
+        return new GuardSpawn(route, waits, looks, def.IsTank, isPoint);
     }
 }
