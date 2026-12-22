@@ -66,9 +66,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   guards take to glide into the cell they count as being in, as a share of the time that move takes (step
   length times the steps it needs). At 1 the snake glides for its whole move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
-- The restart button (or R) puts the current room back as the snake came into it, for one tail segment.
-  Being trapped does the same while there is a segment to pay with. Retrying after losing keeps the same
-  layout; **New layout** (under Debug in the menu) rolls another.
+- Dying ends the run: the score shows and there is no retrying the level. A snake folded right up with
+  no move passes turns (tap its head) until something lets it out; if nothing ever could, the run ends.
+  While trying a room from the editor, the restart button (or R) puts it back for one tail segment.
 - **Update** (under Other in the menu): Step (default; one cell per input, or one after another while held, and
   the guards and grates only move while the snake does) or Real-time (one input sets the snake going
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the

@@ -720,8 +720,14 @@ public sealed class Game
     /// <summary>The way back into the neck. A snake folded up into its head has none, and may turn right round.</summary>
     public bool Backwards(Dir dir) => HasMoved && _snake.Count > 1 && dir == Heading.Opposite();
 
-    /// <summary>Whether the snake can wait: there is a tail segment out to fold back in.</summary>
-    public bool CanWait => Status == GameStatus.Playing && _snake.Count > 1;
+    /// <summary>Whether the snake can wait: there is a tail segment out to fold back in, or it is <see cref="IsStuck"/>.</summary>
+    public bool CanWait => Status == GameStatus.Playing && (_snake.Count > 1 || IsStuck);
+
+    /// <summary>Folded right up with no move: it can only pass turns until the world lets it out.</summary>
+    public bool IsStuck { get; private set; }
+    private int _stuckTurns;
+    // shortcut: a world that keeps changing but never frees the snake ends the run after this many turns, rather than being searched.
+    private const int MaxStuckTurns = 50;
 
     /// <summary>
     /// Folds the last segment out into the one ahead of it, as all are on entering a level. It is not lost:
@@ -729,6 +735,8 @@ public sealed class Game
     /// </summary>
     private void Fold()
     {
+        // A stuck snake is folded right up already: the turn just passes.
+        if (_snake.Count == 1) return;
         var tip = _snake[^1];
         _snake.RemoveAt(_snake.Count - 1);
         if (_snake.Contains(tip)) return;
@@ -769,18 +777,29 @@ public sealed class Game
     private bool Stays(Guard g) => Config.TurnBased || (g.IsTank && g.Mode == GuardMode.Patrol && g.Route.All(c => c == g.Position));
 
     /// <summary>
-    /// The snake is trapped when no neighbouring cell will ever let it in, and no ability would change that.
-    /// It costs a room restart (<see cref="RestartRoom"/>), or the run with no tail segment left to pay with.
+    /// The snake is stuck when no neighbouring cell will let it in, it has nothing to fold and no Rattle would
+    /// change that. It may then pass turns (<see cref="IsStuck"/>). It is trapped, ending the run, only if that
+    /// could never free it.
     /// </summary>
     private void CheckTrapped()
     {
-        if (Status != GameStatus.Playing || DirExtensions.All.Any(d => CanMove(d, stayersOnly: true))) return;
+        IsStuck = false;
+        if (Status != GameStatus.Playing) return;
         // Waiting lets guards move on and folds the tail out of the way; it runs out, and this is asked again.
-        if (CanWait) return;
-        // Rattle can turn a guard's back to the snake, to be eaten. (Ouroboros needs a tail out, so CanWait covers it.)
-        if (RattleFrees()) return;
-        Status = GameStatus.Trapped;
+        // Rattle can turn a guard's back to the snake, to be eaten. (Ouroboros needs a tail out.)
+        if (DirExtensions.All.Any(d => CanMove(d, stayersOnly: true)) || _snake.Count > 1 || RattleFrees())
+        {
+            _stuckTurns = 0;
+            return;
+        }
+        // With every awake guard posted for good, no turn changes anything.
+        if (Guards.Any(g => IsAwake(g) && !IsFixed(g)) && _stuckTurns < MaxStuckTurns) IsStuck = true;
+        else Status = GameStatus.Trapped;
     }
+
+    /// <summary>A guard that will stand and look the same way for as long as nothing disturbs it.</summary>
+    private static bool IsFixed(Guard g) => g.Mode == GuardMode.Patrol && !g.IsStunned && g.Rattled == 0 && g.LookBeforeRattle is null
+        && g.Route.All(c => c == g.Position) && g.Looks.All(l => l == g.Look);
 
     /// <summary>Whether the snake moved into a new cell on this step.</summary>
     private bool _landed;
@@ -823,6 +842,9 @@ public sealed class Game
             moving = true;
             Fold();
             Moves++;
+            if (IsStuck) _stuckTurns++;
+            // Waiting on a lit grate burns, as moving onto one does.
+            _landed = true;
         }
         bool world = false;
         if (!Config.TurnBased || moving)

@@ -271,9 +271,12 @@
                     <span class="hud-room">@RoomName(game)</span>
                     <span class="hud-pool" title="@(_testRoom is null ? "The room pool this level was built from, as selected in the editor" : "Trying a room from the editor: the pencil goes back to it")">@(_testRoom is not null ? $"Testing {_testRoom.Id}" : _remoteSelected ? "Remote pool" : "Local pool")</span>
                 </span>
-                <button class="icon" @onclick="RestartRoomButton" disabled="@(!game.CanRestartRoom)" aria-label="Restart room, costs a tail segment" title="Restart room (R): costs a tail segment">
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
-                </button>
+                @if (_testRoom is not null)
+                {
+                    <button class="icon" @onclick="RestartRoomButton" disabled="@(!game.CanRestartRoom)" aria-label="Restart room, costs a tail segment" title="Restart room (R): costs a tail segment">
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
+                    </button>
+                }
                 <span class="menu">
                     <button class="icon" @onclick="() => _menuOpen = !_menuOpen" aria-label="More options" aria-haspopup="true" aria-expanded="@(_menuOpen ? "true" : "false")">
                         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="13" cy="8" r="1.5" fill="currentColor" /></svg>
@@ -312,7 +315,7 @@
             var score = RunScore(game);
             <div class="overlay score" @onpointerdown:stopPropagation>
                 <div class="panel score-panel">
-                    <h1>Run complete</h1>
+                    <h1>@(game.Status == GameStatus.Escaped ? "Run complete" : $"{Headline(game.Status)}: run over")</h1>
                     <p class="score-total">@score.Total<span> points</span></p>
                     <ul class="score-list">
                         @foreach (var line in score.Lines)
@@ -320,7 +323,14 @@
                             <li><span class="what">@line.What</span><span class="count">@line.Count</span><span class="pts">@line.Points</span></li>
                         }
                     </ul>
-                    <button class="start-btn" @onclick="ShowTitle">Continue</button>
+                    @if (game.Status == GameStatus.Escaped)
+                    {
+                        <button class="start-btn" @onclick="ShowTitle">Continue</button>
+                    }
+                    else
+                    {
+                        <button class="start-btn" @onclick="StartRun">New run</button>
+                    }
                 </div>
             </div>
         }
@@ -337,19 +347,7 @@
                             <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
                         </p>
                     }
-                    @if (game.Status == GameStatus.Trapped && game.CanRestartRoom)
-                    {
-                        <p>You will lose a tail segment and restart the room.</p>
-                        <button class="start-btn">Restart room</button>
-                    }
-                    else
-                    {
-                        @if (game.Status == GameStatus.Trapped)
-                        {
-                            <p>No tail segment left to restart the room with.</p>
-                        }
-                        <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the shop and the next level" : "Tap or press Enter to retry")</p>
-                    }
+                    <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : "Tap or press Enter for the shop and the next level")</p>
                 </div>
             </div>
         }
@@ -373,7 +371,7 @@
                         <li>Swipe or use the arrow keys to move, and hold to keep going. Tap your head to wait a turn instead: each wait pulls in one tail segment.</li>
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it. One showing <b>?</b> or <b>!</b> can be bitten from any side, twice to kill it. Tanks can't be bitten.</li>
-                        <li>Your tail is your health. Guards, fire, getting trapped and restarting a room all cost segments, so don't run out.</li>
+                        <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
                         <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points. Buy powerups between levels, and tap them on your tail to use or switch off.</li>
                     </ul>
                 </div>
@@ -848,10 +846,10 @@
         try { await JS.InvokeVoidAsync("localStorage.setItem", TargetsStorageKey, _showTargets ? "1" : "0"); } catch { }
     }
 
-    /// <summary>Puts the room back as the snake came into it, for a tail segment.</summary>
+    /// <summary>Trying a room from the editor: puts it back as the snake came into it, for a tail segment.</summary>
     private void RestartRoom()
     {
-        if (_game?.RestartRoom() != true) return;
+        if (_testRoom is null || _game?.RestartRoom() != true) return;
         CancelHold();
         // Jump there, as at a level start: no pan, glide or sight sweep.
         _cameraGame = null;
@@ -866,17 +864,9 @@
         await _root.FocusAsync();
     }
 
-    /// <summary>Plays the same layout again from the start.</summary>
-    private void Restart()
-    {
-        CancelHold();
-        if (_level is not null) _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
-    }
-
     private void Continue()
     {
         if (_shopOpen || _game is null || _game.Status == GameStatus.Playing) return;
-        if (_game.Status == GameStatus.Trapped && _game.CanRestartRoom) { RestartRoom(); return; }
         if (_testRoom is not null) { StartTest(); return; }
         if (RunOver) { _ = ShowTitle(); return; }
         if (_game.Status == GameStatus.Escaped)
@@ -901,7 +891,6 @@
             _startOff = new(_game.Off);
             OpenShop();
         }
-        else Restart();
     }
 
 
@@ -996,6 +985,7 @@
         // Turn-based guards: nothing happens while the snake stands still.
         if (_config.TurnBased && dir is null && !wait) return false;
         game.Step(dir, wait);
+        if (game.IsStuck) _ = Note("Stuck: tap your head to let a turn pass.");
         _lastStepAt = Environment.TickCount64;
         HoldWorld(game);
         return true;
@@ -1081,8 +1071,9 @@
     /// <summary>Points for clearing a level with its objective done.</summary>
     private const int ObjectivePoints = 50;
 
-    /// <summary>The last level of the run is cleared: the score shows instead of the shop.</summary>
-    private bool RunOver => _testRoom is null && !_shopOpen && _levelNumber >= RunLevels && _game is { Status: GameStatus.Escaped };
+    /// <summary>The snake died, or cleared the last level: the run's score shows. There is no retrying a level.</summary>
+    private bool RunOver => _testRoom is null && !_shopOpen && _game is { Status: not GameStatus.Playing } game
+        && (game.Status != GameStatus.Escaped || _levelNumber >= RunLevels);
 
     /// <summary>Back to level 1 with the starting snake and no points, rooms or score.</summary>
     private void ResetRun()
@@ -1149,17 +1140,19 @@
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
     /// <summary>
-    /// The run's score, with the last level just cleared: the points held (coins and objectives, less what the
-    /// shop took; powerups add nothing), then ×1.1 for each level cleared with no guard alerted.
+    /// The run's score: the points held (coins, objectives and move points, less what the shop took; powerups
+    /// add nothing), then ×1.1 for each level cleared with no guard alerted. A level died in adds only its coins.
     /// </summary>
     private Score RunScore(Game game)
     {
+        bool cleared = game.Status == GameStatus.Escaped;
         int coins = _runCoins + game.CoinsCollected;
-        int objectives = _runObjectives + (game.ObjectiveDone ? 1 : 0);
-        int moves = _runMovePoints + MovePoints(game);
-        int held = _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0) + MovePoints(game);
+        int objectives = _runObjectives + (cleared && game.ObjectiveDone ? 1 : 0);
+        int levelMoves = cleared ? MovePoints(game) : 0;
+        int moves = _runMovePoints + levelMoves;
+        int held = _points + game.CoinsCollected * CoinPoints + (cleared && game.ObjectiveDone ? ObjectivePoints : 0) + levelMoves;
         int earned = coins * CoinPoints + objectives * ObjectivePoints + moves;
-        int clean = _runClean + (game.Alerted ? 0 : 1);
+        int clean = _runClean + (cleared && !game.Alerted ? 1 : 0);
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var lines = new List<ScoreLine>
