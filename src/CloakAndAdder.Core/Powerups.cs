@@ -30,16 +30,16 @@ public static class Powerups
     /// <summary>Every powerup the shop sells, in shop order. Costs are in points.</summary>
     public static readonly IReadOnlyList<PowerupDef> All = new PowerupDef[]
     {
-        new(PowerupKind.ScreeningScales, "Screening Scales", "Your tail blocks guards' line of sight, like a wall.", 75, false),
-        new(PowerupKind.LowProfile, "Low Profile", "Guards see one cell less. Copies stack, down to one cell.", 60, false),
-        new(PowerupKind.HeatProofScales, "Heat-Proof Scales", "The first fire grate burn in each room does no harm. Each copy shields one more burn.", 40, false),
-        new(PowerupKind.VenomScales, "Venom Scales", "A guard that walks onto your tail is stunned for 5 steps: it neither moves nor sees.", 40, false),
-        new(PowerupKind.BodyArmour, "Body Armour", "Takes one hit from a guard in place of a tail segment, then breaks.", 30, false),
-        new(PowerupKind.Sledgehammer, "Sledgehammer", "Move into a cracked wall to smash through it.", 50, false),
-        new(PowerupKind.TrajectoryAnalysis, "Trajectory Analysis", "Marks where each guard will be after your next move.", 40, false),
-        new(PowerupKind.AutoSentry, "Auto Sentry", "Shoots the first guard that starts chasing you. Tanks are immune. Once per level per copy.", 70, false),
-        new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 75, true),
-        new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room turns to face the way you choose. Once per room per copy.", 60, true),
+        new(PowerupKind.ScreeningScales, "Screening Scales", "Your tail blocks guards' line of sight, like a wall.", 150, false),
+        new(PowerupKind.LowProfile, "Low Profile", "Guards see one cell less. Copies stack, down to one cell.", 120, false),
+        new(PowerupKind.HeatProofScales, "Heat-Proof Scales", "The first fire grate burn in each room does no harm. Each copy shields one more burn.", 80, false),
+        new(PowerupKind.VenomScales, "Venom Scales", "A guard that walks onto your tail is stunned for 5 steps: it neither moves nor sees.", 80, false),
+        new(PowerupKind.BodyArmour, "Body Armour", "Takes one hit from a guard in place of a tail segment, then breaks.", 60, false),
+        new(PowerupKind.Sledgehammer, "Sledgehammer", "Move into a cracked wall to smash through it.", 100, false),
+        new(PowerupKind.TrajectoryAnalysis, "Trajectory Analysis", "Marks where each guard will be after your next move.", 80, false),
+        new(PowerupKind.AutoSentry, "Auto Sentry", "Shoots the first guard that starts chasing you. Tanks are immune. Once per level per copy.", 140, false),
+        new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 150, true),
+        new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room looks at the cell this segment is on. Once per room per copy.", 120, true),
     };
 
     public static PowerupDef Get(PowerupKind kind) => All.First(p => p.Kind == kind);

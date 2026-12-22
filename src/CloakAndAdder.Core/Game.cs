@@ -277,7 +277,9 @@ public sealed class Game
     /// <param name="length">The snake's full length, head included, if not <see cref="GameConfig.SnakeLength"/>:
     /// a snake starting a new level keeps the length it had at the end of the last one.</param>
     /// <param name="powerups">Powerups on tail segments, by segment: 1 is the segment behind the head.</param>
-    public Game(Level level, GameConfig? config = null, int? length = null, int food = 0, IReadOnlyDictionary<int, PowerupKind>? powerups = null)
+    /// <param name="off">Segments whose passive powerup is switched off.</param>
+    public Game(Level level, GameConfig? config = null, int? length = null, int food = 0, IReadOnlyDictionary<int, PowerupKind>? powerups = null,
+        IEnumerable<int>? off = null)
     {
         Level = level;
         Config = config ?? new GameConfig();
@@ -292,6 +294,7 @@ public sealed class Game
         if (powerups != null)
             foreach (var (slot, kind) in powerups)
                 if (slot >= 1 && slot < Length) _powerups[slot] = kind;
+        if (off != null) _off.UnionWith(off.Where(_powerups.ContainsKey));
         _snake.Add(level.Spawn);
         // The room the snake starts in: the placed room that holds the spawn. A spawn in a doorway on a room's
         // right or bottom wall would otherwise count as the next room over, which may not exist.
@@ -321,7 +324,8 @@ public sealed class Game
     {
         var (snake, heading, moved, room) = (_snake.ToArray(), Heading, HasMoved, ActiveRoom);
         var (length, food, growPops, eaten, coinsCollected) = (Length, Food, _growPops, GuardsEaten, CoinsCollected);
-        var (ouroboros, sentry, roomTurn) = (_ouroborosUsed, _sentryUsed, RoomTurn(ActiveRoom));
+        var roomTurn = RoomTurn(ActiveRoom);
+        var (ouroboros, sentry) = (_ouroborosUsed.ToArray(), _sentryUsed.ToArray());
         var guards = Guards.Select(g => g.Copy()).ToList();
         var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
         var (crates, coins, shut, held) = (_crates.ToArray(), _coins.ToArray(), _shut.ToArray(), _held.ToArray());
@@ -337,7 +341,9 @@ public sealed class Game
         {
             Fill(_snake, snake);
             (Heading, HasMoved, ActiveRoom, Length, Food, _growPops) = (heading, moved, room, length, food, growPops);
-            (GuardsEaten, CoinsCollected, _ouroborosUsed, _sentryUsed, _roomTurns[room]) = (eaten, coinsCollected, ouroboros, sentry, roomTurn);
+            (GuardsEaten, CoinsCollected, _roomTurns[room]) = (eaten, coinsCollected, roomTurn);
+            Fill(_ouroborosUsed, ouroboros);
+            Fill(_sentryUsed, sentry);
             // Copies again, so the room can be restarted more than once.
             Fill(Guards, guards.Select(g => g.Copy()));
             Fill(Keycards, keycards);
@@ -403,20 +409,46 @@ public sealed class Game
     private readonly Dictionary<int, PowerupKind> _powerups = new();
     /// <summary>Powerups on tail segments, by segment (1 is the one behind the head). One lost with its segment is gone.</summary>
     public IReadOnlyDictionary<int, PowerupKind> Powerups => _powerups;
-    /// <summary>How many of this powerup the tail carries.</summary>
-    public int CountOf(PowerupKind kind) => _powerups.Values.Count(k => k == kind);
-    private int _ouroborosUsed;
-    private readonly Dictionary<Cell, int> _rattlesUsed = new(), _heatShieldsUsed = new();
+    private readonly HashSet<int> _off = new();
+    /// <summary>Segments whose passive powerup is switched off: it does nothing until switched back on.</summary>
+    public IReadOnlySet<int> Off => _off;
+    /// <summary>The segments whose copy of this powerup is switched on, from the head end down.</summary>
+    private IEnumerable<int> SlotsOf(PowerupKind kind) => _powerups.Where(p => p.Value == kind && !_off.Contains(p.Key)).Select(p => p.Key).Order();
+    /// <summary>How many of this powerup the tail carries, switched on.</summary>
+    public int CountOf(PowerupKind kind) => SlotsOf(kind).Count();
+    // Uses are kept by segment, so each copy is spent on its own.
+    private readonly HashSet<int> _ouroborosUsed = new(), _sentryUsed = new();
+    private readonly HashSet<(Cell Room, int Slot)> _rattlesUsed = new(), _heatShieldsUsed = new();
+
+    /// <summary>Whether the powerup on this segment has been used up, for now.</summary>
+    public bool IsSpent(int slot) => _powerups.GetValueOrDefault(slot, (PowerupKind)(-1)) switch
+    {
+        PowerupKind.Ouroboros => _ouroborosUsed.Contains(slot),
+        PowerupKind.Rattle => _rattlesUsed.Contains((ActiveRoom, slot)),
+        PowerupKind.AutoSentry => _sentryUsed.Contains(slot),
+        PowerupKind.HeatProofScales => _heatShieldsUsed.Contains((ActiveRoom, slot)),
+        _ => false,
+    };
+
+    /// <summary>The first segment, from the head end, with a copy that is switched on and not spent.</summary>
+    public int? ReadySlot(PowerupKind kind) => SlotsOf(kind).Where(s => !IsSpent(s)).Select(s => (int?)s).FirstOrDefault();
+
+    /// <summary>Switches the passive powerup on a segment off, or back on. Takes no step. False if it cannot.</summary>
+    public bool Toggle(int slot)
+    {
+        if (Status != GameStatus.Playing || !_powerups.TryGetValue(slot, out var kind) || Core.Powerups.Get(kind).IsActive) return false;
+        if (!_off.Remove(slot)) _off.Add(slot);
+        AfterAbility();
+        return true;
+    }
 
     /// <summary>Uses left of an active powerup: Ouroboros this level, Rattle in this room. One per copy.</summary>
     public int UsesLeft(PowerupKind kind) => kind switch
     {
-        PowerupKind.Ouroboros => Math.Max(0, CountOf(kind) - _ouroborosUsed),
-        PowerupKind.Rattle => Math.Max(0, CountOf(kind) - _rattlesUsed.GetValueOrDefault(ActiveRoom)),
+        PowerupKind.Ouroboros or PowerupKind.Rattle => SlotsOf(kind).Count(s => !IsSpent(s)),
         _ => 0,
     };
 
-    private int _sentryUsed;
     private readonly List<SentryShot> _shots = new();
     /// <summary>Auto Sentry's shots this level.</summary>
     public IReadOnlyList<SentryShot> Shots => _shots;
@@ -424,10 +456,9 @@ public sealed class Game
     /// <summary>Auto Sentry: a guard (not a tank) that has just started chasing is shot, if a copy has a shot left.</summary>
     private void Sentry(Guard g)
     {
-        if (g.IsTank || _sentryUsed >= CountOf(PowerupKind.AutoSentry)) return;
         // The copies fire in turn, from the head end down.
-        int slot = _powerups.Where(p => p.Value == PowerupKind.AutoSentry).Select(p => p.Key).Order().ElementAt(_sentryUsed);
-        _sentryUsed++;
+        if (g.IsTank || ReadySlot(PowerupKind.AutoSentry) is not { } slot) return;
+        _sentryUsed.Add(slot);
         _shots.Add(new SentryShot(_shots.Count, _snake[Math.Min(slot, _snake.Count - 1)], g.Position, StepCount));
         _splatters.Add(g.Position);
         Guards.Remove(g);
@@ -481,10 +512,12 @@ public sealed class Game
     /// Ouroboros: the snake swaps ends, the tip of its tail becoming its head, and faces the way that end was
     /// going. Powerups stay on their segments, counted from the new head. Takes no step. False if it cannot.
     /// </summary>
-    public bool UseOuroboros()
+    /// <param name="slot">The copy to use; the first ready one if not given.</param>
+    public bool UseOuroboros(int? slot = null)
     {
-        if (!CanUseOuroboros) return false;
-        _ouroborosUsed++;
+        slot ??= ReadySlot(PowerupKind.Ouroboros);
+        if (!CanUseOuroboros || slot is not { } s || !IsReady(PowerupKind.Ouroboros, s)) return false;
+        _ouroborosUsed.Add(s);
         SwapEnds();
         EnterRoomOfHead();
         AfterAbility();
@@ -514,15 +547,41 @@ public sealed class Game
         return frees;
     }
 
-    /// <summary>Rattle: every awake guard in the room turns to face <paramref name="dir"/>. Takes no step. False if it cannot.</summary>
-    public bool UseRattle(Dir dir)
+    private bool IsReady(PowerupKind kind, int slot) => SlotsOf(kind).Contains(slot) && !IsSpent(slot);
+
+    /// <summary>Rattle: every awake guard in the room looks at the cell its segment is on. Takes no step. False if it cannot.</summary>
+    /// <param name="slot">The copy to use; the first ready one if not given.</param>
+    public bool UseRattle(int? slot = null)
     {
-        if (Status != GameStatus.Playing || UsesLeft(PowerupKind.Rattle) == 0) return false;
-        _rattlesUsed[ActiveRoom] = _rattlesUsed.GetValueOrDefault(ActiveRoom) + 1;
-        foreach (var g in Guards)
-            if (IsAwake(g) && !g.IsStunned) g.Look = new Cell(dir.Dx(), dir.Dy());
+        slot ??= ReadySlot(PowerupKind.Rattle);
+        if (Status != GameStatus.Playing || slot is not { } s || !IsReady(PowerupKind.Rattle, s)) return false;
+        _rattlesUsed.Add((ActiveRoom, s));
+        TurnGuardsTo(s);
         AfterAbility();
         return true;
+    }
+
+    private void TurnGuardsTo(int slot)
+    {
+        var at = _snake[Math.Min(slot, _snake.Count - 1)];
+        foreach (var g in Guards)
+            if (IsAwake(g) && !g.IsStunned && g.Position != at) g.Look = at - g.Position;
+    }
+
+    /// <summary>Whether a ready Rattle would leave a guard beside the head open to a bite.</summary>
+    private bool RattleFrees()
+    {
+        var looks = Guards.Select(g => g.Look).ToList();
+        bool frees = false;
+        foreach (int slot in SlotsOf(PowerupKind.Rattle).Where(s => !IsSpent(s)))
+        {
+            TurnGuardsTo(slot);
+            // Its back is turned, or it now sees the head, which alerts it: an alerted guard can be bitten from any side.
+            frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (!(HasMoved && d == Heading.Opposite())
+                && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position) && VisibleCells(g).Contains(Head))));
+            for (int i = 0; i < Guards.Count; i++) Guards[i].Look = looks[i];
+        }
+        return frees;
     }
 
     /// <summary>After an ability or a room restart: the guards look again, and the snake may have reached the exit or be stuck.</summary>
@@ -565,7 +624,8 @@ public sealed class Game
     private readonly HashSet<Cell> _broken = new();
     /// <summary>Destructible walls smashed this level: floor from then on.</summary>
     public IReadOnlySet<Cell> Broken => _broken;
-    private bool CanBreak(Cell c) => Level.Breakables.Contains(c) && !_broken.Contains(c) && CountOf(PowerupKind.Sledgehammer) > 0;
+    private bool IsCracked(Cell c) => Level.Breakables.Contains(c) && !_broken.Contains(c);
+    private bool CanBreak(Cell c) => IsCracked(c) && CountOf(PowerupKind.Sledgehammer) > 0;
 
     private readonly HashSet<Cell> _crates = new();
     private readonly HashSet<Cell> _coins = new();
@@ -642,7 +702,9 @@ public sealed class Game
         var body = _snake;
         if (HasMoved && dir == Heading.Opposite()) return false;
         var target = body[0].Step(dir);
-        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)) return false;
+        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)
+            // A Sledgehammer that is switched off can be switched on, so it does not count as trapped.
+            && !(stayersOnly && IsCracked(target) && _powerups.ContainsValue(PowerupKind.Sledgehammer))) return false;
         if (Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir) && (!stayersOnly || Stays(g)))) return false;
         // The tail tip moves out of the way unless the snake is still growing.
         int solid = body.Count < Length ? body.Count : body.Count - 1;
@@ -666,8 +728,7 @@ public sealed class Game
     {
         if (Status != GameStatus.Playing || DirExtensions.All.Any(d => CanMove(d, stayersOnly: true))) return;
         // Ouroboros moves the head to the other end; Rattle can turn a guard's back to the snake, to be eaten.
-        if (OuroborosFrees() || (UsesLeft(PowerupKind.Rattle) > 0 && DirExtensions.All.Any(d => !(HasMoved && d == Heading.Opposite())
-            && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && IsAwake(g) && !g.IsStunned)))) return;
+        if (OuroborosFrees() || RattleFrees()) return;
         Status = GameStatus.Trapped;
     }
 
@@ -1119,7 +1180,7 @@ public sealed class Game
     {
         Alerted = true;
         // Body Armour takes the hit in place of the tail: the copy nearest the end of the tail breaks.
-        var armour = _powerups.Where(p => p.Value == PowerupKind.BodyArmour).Select(p => p.Key).DefaultIfEmpty(0).Max();
+        var armour = SlotsOf(PowerupKind.BodyArmour).DefaultIfEmpty(0).Max();
         if (armour > 0)
         {
             _powerups.Remove(armour);
@@ -1173,6 +1234,7 @@ public sealed class Game
     {
         Length = Math.Max(1, Length - segments);
         foreach (var slot in _powerups.Keys.Where(k => k >= Length).ToList()) _powerups.Remove(slot);
+        _off.RemoveWhere(k => k >= Length);
         while (_snake.Count > Length)
         {
             AddEffect(_snake[^1], grow: false);
@@ -1398,9 +1460,9 @@ public sealed class Game
         if (grate == null || !IsLit(grate)) return;
         // Heat-Proof Scales: each copy shields one burn in each room.
         var room = Level.RoomOriginOf(grate.At);
-        if (_heatShieldsUsed.GetValueOrDefault(room) < CountOf(PowerupKind.HeatProofScales))
+        if (SlotsOf(PowerupKind.HeatProofScales).Where(s => !_heatShieldsUsed.Contains((room, s))).Select(s => (int?)s).FirstOrDefault() is { } shield)
         {
-            _heatShieldsUsed[room] = _heatShieldsUsed.GetValueOrDefault(room) + 1;
+            _heatShieldsUsed.Add((room, shield));
             ShieldedBurns++;
             return;
         }

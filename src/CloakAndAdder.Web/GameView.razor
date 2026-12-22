@@ -5,7 +5,7 @@
 <div class="game" tabindex="0" @ref="_root"
      @onkeydown="OnKeyDown" @onkeyup="OnKeyUp" @onblur="OnBlur"
      @onpointerdown="OnPointerDown" @onpointermove="OnPointerMove"
-     @onpointerup="OnPointerUp" @onpointercancel="OnPointerUp">
+     @onpointerup="OnPointerUp" @onpointercancel="OnPointerCancel">
 
     @if (_game is null)
     {
@@ -115,8 +115,16 @@
                         <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Snake.Count - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
                         @if (game.Powerups.TryGetValue(i, out var power))
                         {
-                            <circle cx=".5" cy=".5" r=".24" class="pu-back" />
-                            <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
+                            bool off = game.Off.Contains(i), spent = game.IsSpent(i);
+                            @* A ring marks an active one that is ready to tap. *@
+                            <g class="@(off ? "pu off" : spent ? "pu spent" : "pu")">
+                                <circle cx=".5" cy=".5" r=".24" class="pu-back" style="@(!spent && Powerups.Get(power).IsActive ? $"stroke: {PowerupIcon.Color(power)}" : null)" />
+                                <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
+                            </g>
+                            @if (off)
+                            {
+                                <path d="M.3 .7L.7 .3" class="pu-slash" />
+                            }
                         }
                     </g>
                 }
@@ -343,28 +351,9 @@
             </div>
         }
 
-        @if (!_editorOpen && !_shopOpen && !_titleOpen && game.Status == GameStatus.Playing)
+        @if (_note is not null && !_editorOpen && !_shopOpen && !_titleOpen && game.Status == GameStatus.Playing)
         {
-            var actives = Powerups.All.Where(p => p.IsActive && game.CountOf(p.Kind) > 0).ToList();
-            if (actives.Count > 0)
-            {
-                <div class="ability-bar" @onpointerdown:stopPropagation>
-                    @foreach (var p in actives)
-                    {
-                        int left = game.UsesLeft(p.Kind);
-                        bool armed = p.Kind == PowerupKind.Rattle && _rattleArmed;
-                        <button class="ability @(armed ? "armed" : null)" disabled="@(left == 0)" @onclick="() => UseAbility(p.Kind)"
-                                title="@p.Name (@(p.Kind == PowerupKind.Ouroboros ? "Q" : "E")): @p.Effect" aria-label="@p.Name, @left left">
-                            <svg viewBox="0 0 1 1" width="36" height="36" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
-                            <span class="uses">@left</span>
-                        </button>
-                    }
-                    @if (_rattleArmed)
-                    {
-                        <span class="ability-hint">Swipe the way the guards should face</span>
-                    }
-                </div>
-            }
+            <div class="pu-note" role="status">@_note</div>
         }
 
         @if (!_editorOpen)
@@ -643,6 +632,8 @@
     private int _points;
     /// <summary>Powerups bought, by tail segment, that the snake takes into the next level; what the last one ended with.</summary>
     private Dictionary<int, PowerupKind> _startPowerups = new();
+    /// <summary>Segments of <see cref="_startPowerups"/> switched off.</summary>
+    private HashSet<int> _startOff = new();
     private string? _error;
 
     private bool _roomsOpen;
@@ -787,7 +778,7 @@
     {
         int rooms = Math.Min(2 + _levelNumber, 8);
         _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, _config.CoinsForLevel(_levelNumber), _runRooms);
-        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
+        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
         CancelHold();
     }
 
@@ -877,7 +868,7 @@
     private void Restart()
     {
         CancelHold();
-        if (_level is not null) _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
+        if (_level is not null) _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
     }
 
     private void Continue()
@@ -902,6 +893,7 @@
             _startLength = _game.Length;
             _startFood = _game.CarriedFood;
             _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
+            _startOff = new(_game.Off);
             OpenShop();
         }
         else Restart();
@@ -1073,6 +1065,7 @@
         _startLength = null;
         _startFood = 0;
         _startPowerups = new();
+        _startOff = new();
         _shopOpen = false;
         _points = 0;
         _runRooms.Clear();
@@ -1169,13 +1162,6 @@
     /// </summary>
     private void StartHold(Dir dir)
     {
-        // An armed Rattle takes the direction for the guards to face, instead of a move.
-        if (_rattleArmed && _game is { } rattler)
-        {
-            _rattleArmed = false;
-            rattler.UseRattle(dir);
-            return;
-        }
         // The snake cannot reverse, so that input could never apply.
         if (_game is { } g && g.HasMoved && dir == g.Heading.Opposite()) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
@@ -1189,7 +1175,7 @@
     /// <summary>Drops every pending or repeating move outright.</summary>
     private void CancelHold()
     {
-        _rattleArmed = false;
+        _note = null;
         _turns.Clear();
         _heldDir = null;
         _running = false;
@@ -1292,26 +1278,84 @@
 
     private void OnPointerUp(PointerEventArgs e)
     {
+        // A tap: down and up in about the same place, without having swiped.
+        bool tap = _pointerDown && !_swipeActive && Math.Max(Math.Abs(e.ClientX - _startX), Math.Abs(e.ClientY - _startY)) < SwipeThreshold;
+        OnPointerCancel(e);
+        if (tap) TapBoard(e.ClientX, e.ClientY);
+    }
+
+    private void OnPointerCancel(PointerEventArgs e)
+    {
         _pointerDown = false;
         StopHold();
         _skipRender = true;
     }
 
-    // ---- Active powerups ----
+    // ---- Powerups on the tail ----
 
-    /// <summary>Rattle is armed: the next direction asked for turns the guards instead of moving the snake.</summary>
-    private bool _rattleArmed;
+    /// <summary>How far, in cells, a tap may land from a segment's middle and still count: a cell is small on a phone.</summary>
+    private const double TapReach = .9;
+    /// <summary>What the powerup last tapped is and does, shown for a moment.</summary>
+    private string? _note;
+    private int _noteId;
 
+    /// <summary>A tap on the board: the powerup on the nearest tail segment within reach, if any.</summary>
+    private void TapBoard(double x, double y)
+    {
+        if (Paused || _shopOpen || _game is not { Status: GameStatus.Playing } game) return;
+        // The board's box is its 12 by 18 viewBox, from -5.5 -8.5 around the camera's cell.
+        double[]? box = (JS as IJSInProcessRuntime)?.Invoke<double[]?>("cloakAndAdder.boardBox");
+        if (box is not [var left, var top, var width] || width <= 0) return;
+        double tile = width / 12, atX = CameraCell.X - 5.5 + (x - left) / tile, atY = CameraCell.Y - 8.5 + (y - top) / tile;
+        double From(int slot) => Math.Sqrt(Math.Pow(game.Snake[slot].X + .5 - atX, 2) + Math.Pow(game.Snake[slot].Y + .5 - atY, 2));
+        var near = game.Powerups.Keys.Where(k => k < game.Snake.Count && From(k) <= TapReach).OrderBy(From).ThenBy(k => k).ToList();
+        if (near.Count > 0) UsePowerup(near[0]);
+    }
+
+    /// <summary>Uses the active powerup on a segment, or switches its passive one off or on.</summary>
+    private void UsePowerup(int slot)
+    {
+        if (_game is not { Status: GameStatus.Playing } game || !game.Powerups.TryGetValue(slot, out var kind)) return;
+        var def = Powerups.Get(kind);
+        string state;
+        if (!def.IsActive)
+        {
+            game.Toggle(slot);
+            state = game.Off.Contains(slot) ? "off" : game.IsSpent(slot) ? "on, used up" : "on";
+        }
+        else if (game.IsSpent(slot)) state = kind == PowerupKind.Rattle ? "used in this room" : "used this level";
+        else if (kind == PowerupKind.Ouroboros)
+        {
+            if (game.UseOuroboros(slot))
+            {
+                CancelHold();
+                _snapSnake = (game, game.StepCount);
+                state = "used";
+            }
+            else state = "not while a guard is on your tail tip";
+        }
+        else state = game.UseRattle(slot) ? "used" : "not now";
+        _skipRender = false;
+        _ = Note($"{def.Name}: {state}. {def.Effect}");
+    }
+
+    private async Task Note(string text)
+    {
+        _note = text;
+        int id = ++_noteId;
+        try { await Task.Delay(2500, _cts.Token); }
+        catch (OperationCanceledException) { return; }
+        if (id != _noteId) return;
+        _note = null;
+        StateHasChanged();
+    }
+
+    /// <summary>The Q and E keys: the first ready copy, or the first at all, to say why it cannot be used.</summary>
     private void UseAbility(PowerupKind kind)
     {
-        if (_shopOpen || _game is not { Status: GameStatus.Playing } game) return;
-        if (kind == PowerupKind.Ouroboros)
-        {
-            if (!game.UseOuroboros()) return;
-            CancelHold();
-            _snapSnake = (game, game.StepCount);
-        }
-        else if (kind == PowerupKind.Rattle) _rattleArmed = !_rattleArmed && game.UsesLeft(kind) > 0;
+        if (_shopOpen || _game is not { } game) return;
+        var slot = game.ReadySlot(kind) ?? game.Powerups.Where(p => p.Value == kind).Select(p => (int?)p.Key).FirstOrDefault();
+        if (slot is { } s) UsePowerup(s);
     }
 
     // ---- Powerup shop, between levels ----
@@ -1363,6 +1407,7 @@
         _startLength = _game.Length;
         _startFood = _game.CarriedFood;
         _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
+        _startOff = new(_game.Off);
         _points += _game.CoinsCollected * CoinPoints + (_game.ObjectiveDone ? ObjectivePoints : 0);
         OpenShop();
     }
@@ -1469,7 +1514,10 @@
         int k = int.Parse(target!.AsSpan(4));
         if (from is { } f)
         {
-            // Moving between segments: swap with whatever is there.
+            // Moving between segments: swap with whatever is there, on/off switches included.
+            bool offFrom = _startOff.Remove(f), offTo = _startOff.Remove(k);
+            if (offFrom) _startOff.Add(k);
+            if (offTo) _startOff.Add(f);
             if (_startPowerups.Remove(k, out var other)) _startPowerups[f] = other;
             else _startPowerups.Remove(f);
             _startPowerups[k] = kind;
@@ -1479,6 +1527,7 @@
             var def = Powerups.Get(kind);
             if (!CanBuy(def)) return;
             _points -= def.Cost;
+            _startOff.Remove(k);
             _startPowerups[k] = kind;
         }
         _shopSlot = k;
@@ -1489,6 +1538,7 @@
     private void Sell(int k)
     {
         if (!_startPowerups.Remove(k, out var kind)) return;
+        _startOff.Remove(k);
         _points += Powerups.Get(kind).SellPrice;
         _shopSlot = null;
         _shopInfo = kind;
@@ -1547,7 +1597,7 @@
                             <rect x="@(x + .1)" y="@(y + .1)" width=".8" height=".8" rx=".2" class="shop-seg-box" />
                             @if (filled && !beingMoved)
                             {
-                                <g transform="translate(@(x + .22) @(y + .22)) scale(.56)"><PowerupIcon Kind="kind" /></g>
+                                <g class="@(_startOff.Contains(k) ? "pu off" : null)" transform="translate(@(x + .22) @(y + .22)) scale(.56)"><PowerupIcon Kind="kind" /></g>
                             }
                         </g>
                     }
@@ -1671,7 +1721,7 @@
     private void StartTest()
     {
         _level = LevelGenerator.TestRoom(_testRoom!, Random.Shared.Next());
-        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups);
+        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
         CancelHold();
     }
 

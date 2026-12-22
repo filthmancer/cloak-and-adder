@@ -41,13 +41,9 @@ public class TrappedTests
         Assert.Equal(GameStatus.Trapped, MoveUpToAGuard(tank: true, turnBased: true, PowerupKind.Ouroboros).Status);
     }
 
-    [Fact]
-    public void RattleCountsOnlyAgainstAGuardItCanTurn()
-    {
-        Assert.Equal(GameStatus.Trapped, MoveUpToAGuard(tank: true, turnBased: true, PowerupKind.Rattle).Status);
-        var game = MoveUpToAGuard(tank: false, turnBased: true, PowerupKind.Rattle);
-        Assert.Equal(GameStatus.Playing, game.Status);
-        Assert.True(game.UseRattle(Dir.S));
-        Assert.True(game.CanMove(Dir.S));
-    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RattleBehindTheSnakeDoesNotHelpInACorridor(bool tank) =>
+        Assert.Equal(GameStatus.Trapped, MoveUpToAGuard(tank, turnBased: true, PowerupKind.Rattle).Status);
 }

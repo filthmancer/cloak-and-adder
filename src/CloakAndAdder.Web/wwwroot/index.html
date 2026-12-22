@@ -42,6 +42,11 @@
                 const target = el && el.closest("[data-drop]");
                 return target ? target.getAttribute("data-drop") : null;
             },
+            // Where the board is on screen, to tell which cell a tap landed on.
+            boardBox: () => {
+                const box = document.querySelector(".board")?.getBoundingClientRect();
+                return box ? [box.left, box.top, box.width] : null;
+            },
             listenForEditor: game => window.addEventListener("message", e => {
                 if (e.origin !== location.origin) return;
                 if (e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");

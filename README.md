@@ -97,21 +97,22 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   segments to move it (onto a filled segment swaps them). Tap one on your tail to sell it for half its
   price, rounded down, or drag it back onto the list. Powerups carry over with your tail, and a segment
   lost takes its powerup with it. Copies of the same powerup stack. The powerups (`Powerups.cs`), with their prices in points:
-  - **Screening Scales** (75): your tail blocks guards' sight like a wall.
-  - **Low Profile** (60): guards see one cell less per copy (the outer range goes first), never less than one.
-  - **Heat-Proof Scales** (40): each copy shields one fire grate burn in each room.
-  - **Venom Scales** (40): a guard (not a tank) that steps onto your tail from off it is stunned for 5
+  - **Screening Scales** (150): your tail blocks guards' sight like a wall.
+  - **Low Profile** (120): guards see one cell less per copy (the outer range goes first), never less than one.
+  - **Heat-Proof Scales** (80): each copy shields one fire grate burn in each room.
+  - **Venom Scales** (80): a guard (not a tank) that steps onto your tail from off it is stunned for 5
     world steps (`GameConfig.StunSteps`): it neither moves, turns, sees nor attacks. One walking along
     your tail is not stunned again.
-  - **Body Armour** (30): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
+  - **Body Armour** (60): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
     the end of your tail goes first).
-  - **Sledgehammer** (50): move into a destructible (cracked) wall to smash it. It is not used up, and the
+  - **Sledgehammer** (100): move into a destructible (cracked) wall to smash it. It is not used up, and the
     wall stays open for the rest of the level. Set **Destructible** on a wall in the room editor.
-  - **Ouroboros** (75, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
-    Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
-  - **Rattle** (60, active, **E** or its button, then a direction): every awake guard in the room turns to
-    face that way. Once per room per copy.
-  Active powerups you carry get a button at the bottom of the screen showing their uses left.
+  - **Ouroboros** (150, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your
+    head. Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
+  - **Rattle** (120, active, tap its segment or **E**): every awake guard in the room looks at the cell
+    that segment is on. Alerted guards keep watching where they saw you. Once per room per copy.
+  Tap a passive powerup's segment to switch it off or back on: switched off it does nothing. It takes no
+  step, and the switch stays with the powerup from level to level.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
   rooms share one wall.
 
