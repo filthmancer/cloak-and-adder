@@ -205,7 +205,7 @@
         @* While a room is being tried the editor stays loaded, hidden, so going back to it keeps its edits. *@
         @if (_editorOpen || _testRoom is not null)
         {
-            <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1" hidden="@(!_editorOpen)"></iframe>
+            <iframe class="editor-frame" title="Room editor" src="editor/index.html?embedded=1&room=@_editorRoom" hidden="@(!_editorOpen)"></iframe>
         }
 
         @* While the editor is open it has the whole screen; its own header has the way back to the game. *@
@@ -606,6 +606,7 @@
 
     private bool _roomsOpen;
     private bool _editorOpen;
+    private string _editorRoom = ""; // the room the editor opens on
     private bool _menuOpen;
     private bool Paused => _roomsOpen || _editorOpen || _titleOpen;
     private string _poolDraft = "";
@@ -1532,6 +1533,7 @@
         _menuOpen = false;
         // Back from trying a room: the editor is still loaded, just hidden.
         if (_testRoom is not null) { _editorOpen = true; return; }
+        _editorRoom = Uri.EscapeDataString(_game?.Level.Rooms.FirstOrDefault(p => p.Origin == _game.ActiveRoom)?.Room.Id ?? "");
         // The editor starts from the pool the game is using, unless this device already has its own.
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolBaseStorageKey, _builtInJson); } catch { }
         _editorOpen = true;

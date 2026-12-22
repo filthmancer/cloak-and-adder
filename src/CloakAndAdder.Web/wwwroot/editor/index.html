@@ -1839,8 +1839,9 @@ function useGameStore() {
   };
   $("store-status").textContent = "";
   setPool(read());
-  // Opened from the game: straight into the first room of the pool.
-  if (state.view === "list") pool.length ? loadRoom(pool[0]) : newRoom();
+  // Opened from the game: straight into the room the snake is in, else the first room of the pool.
+  const wanted = new URLSearchParams(location.search).get("room");
+  if (state.view === "list") pool.length ? loadRoom(pool.find(r => r.id === wanted) || pool[0]) : newRoom();
 }
 function useDbStore(db) {
   const rooms = db.collection("rooms");
