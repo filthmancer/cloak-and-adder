@@ -548,6 +548,7 @@ function upgradeRoom(raw) {
   for (const g of Array.isArray(out.guards) ? out.guards : []) {
     if (g && Array.isArray(g.path)) g.path = g.path.map(p => p.length > 6 ? [p[0], (p[1] | 0) + shift, T(p[2]), p[3], (p[4] | 0) + shift, p[5], (p[6] | 0) + shift]
       : p.length > 4 ? [p[0], (p[1] | 0) + shift, T(p[2]), p[3], (p[4] | 0) + shift]
+      : p.length > 3 ? [p[0], (p[1] | 0) + shift, T(p[2]), p[3]]
       : p.length > 2 ? [p[0], (p[1] | 0) + shift, T(p[2])] : [p[0], (p[1] | 0) + shift]);
     if (g && g.speed != null) g.speed = T(g.speed);
   }
@@ -621,7 +622,8 @@ function normalizeRoom(raw) {
   for (const c of findAll(room, "k")) if (!room.rewards[c.join()]) room.rewards[c.join()] = { item: "keycard" };
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y, steps to wait there, look x, look y, back look x, back look y]: the cells the guard
-    // looks at from there, and from there on its way back. With no wait given, the guard pauses for its old
+    // looks at from there, and from there on its way back. One that looks at another node also has that node's
+    // index, eighth here and fourth in saved rooms, which the look cells follow (syncLooks). With no wait given, the guard pauses for its old
     // speed if the room gave one (speed is global now and otherwise ignored), or else the default wait.
     const speed = clamp(g.speed == null ? DEFAULT_WAIT : g.speed | 0, 1, MAX_STEPS);
     const nodes = (Array.isArray(g.path) ? g.path : []).filter(p => inside(p[0] | 0, p[1] | 0));
@@ -634,6 +636,7 @@ function normalizeRoom(raw) {
       const q = nodes[i], t = q.length > 4 ? [q[3] | 0, q[4] | 0] : null, b = q.length > 6 ? [q[5] | 0, q[6] | 0] : null;
       const look = usable(p, t) ? t : [p[0] + old.looks[i][0], p[1] + old.looks[i][1]];
       p.push(...look, ...(usable(p, b) ? b : usable(p, t) ? t : [p[0] + old.backs[i][0], p[1] + old.backs[i][1]]));
+      if (q.length === 4) p.push(q[3] | 0);
     });
     const guard = { path, tank: g.tank === true };
     // A standing guard that spun becomes a spin path: mirrors the conversion in RoomDef.FromJson.
@@ -641,7 +644,42 @@ function normalizeRoom(raw) {
     if (spin && path.length === 1) spinPath(guard, path[0], cardinal(lookOf(path[0])), spin, OLD_SPIN_EVERY);
     room.guards.push(guard);
   }
+  syncLooks(room);
   return room;
+}
+// Points every node that looks at a node at where that node is now. One on the same cell gives no direction,
+// so the look goes on to the first node after it that is somewhere else. Mirrors RoomDef.FromJson.
+function syncLooks(room) {
+  for (const { path } of room.guards) path.forEach((p, i) => {
+    if (p[7] == null) return;
+    if (!(p[7] >= 0 && p[7] < path.length) || p[7] === i) { p.length = 7; return; }
+    for (let s = 0; s < path.length; s++) {
+      const c = path[(p[7] + s) % path.length];
+      if (c[0] !== p[0] || c[1] !== p[1]) { p[3] = p[5] = c[0]; p[4] = p[6] = c[1]; return; }
+    }
+  });
+}
+// Puts a new node at position j, looking at the node after it. The node before it, if it was looking at the
+// one the new node goes in front of, looks at the new one; every other node keeps its own.
+function spliceNode(g, j, node) {
+  const next = j % g.path.length;
+  g.path.forEach((p, i) => {
+    if (p[7] == null) return;
+    if (i === j - 1 && p[7] === next) p[7] = j;
+    else if (p[7] >= j) p[7]++;
+  });
+  node[7] = (j + 1) % (g.path.length + 1);
+  g.path.splice(j, 0, node);
+}
+// Takes node j out. A node that looked at it looks at the one that followed it.
+function dropNode(g, j) {
+  g.path.splice(j, 1);
+  const n = g.path.length;
+  g.path.forEach((p, i) => {
+    if (p[7] == null) return;
+    if (p[7] > j) p[7]--;
+    else if (p[7] === j) p[7] = j % n !== i ? j % n : (i + 1) % n;
+  });
 }
 // Mirrors RoomDef.OldLooks in the game: rooms from before looks were per node, when guards looked the
 // way they walked. From each node, the way of its first step towards the next (the last node: towards the
@@ -831,11 +869,12 @@ function validate(room, pool) {
   return { errs, warns };
 }
 function exportRoom(room) {
+  syncLooks(room);
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
   const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
   const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
   const rewards = findAll(room, "k").map(c => ({ at: c, item: rewardAt(room, c[0], c[1]).item }));
-  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), breakable: findAll(room, "#").filter(c => room.breakable[c.join()]).map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), breakable: findAll(room, "#").filter(c => room.breakable[c.join()]).map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[7] != null ? [p[0], p[1], p[2], p[7]] : p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -896,6 +935,7 @@ const selGuard = () => state.sel && state.sel.kind === "guard" ? state.room.guar
 
 // ---------- Rendering ----------
 function render() {
+  syncLooks(state.room);
   if (state.sel && state.sel.kind === "guard" && !selGuard()) state.sel = null;
   $("list-view").hidden = state.view !== "list" && !state.poolOpen;
   document.body.classList.toggle("pool-open", state.view === "room" && state.poolOpen);
@@ -1099,7 +1139,14 @@ function grateFields(prefix, g, commit) {
 function guardFields(g) {
   return [el("div", { class: "quick" },
       el("button", { type: "button", id: "quick-spin", text: "Spin", title: "Stand on this node and turn a quarter every 4 steps", onclick: quickSpin }),
-      el("button", { type: "button", id: "quick-loop", text: "4 loop", title: "Walk a square loop through four corners, starting here", onclick: quickLoop }))];
+      el("button", { type: "button", id: "quick-loop", text: "4 loop", title: "Walk a square loop through four corners, starting here", onclick: quickLoop }),
+    el("button", { type: "button", id: "quick-look", text: "Reset vision", title: "Point every node's vision at the next node", disabled: g.path.length < 2, onclick: resetVision }))];
+}
+function resetVision() {
+  const g = selGuard();
+  if (!g) return;
+  g.path.forEach((p, i) => p[7] = (i + 1) % g.path.length);
+  touch();
 }
 // The quick paths start from the selected node.
 const quickFrom = g => g.path[state.sel.node] || g.path[0];
@@ -1125,7 +1172,7 @@ function quickLoop() {
         if (c.some(p => !walkable(room, p[0], p[1]))) continue;
         if (!c.every((p, k) => strict ? straight(p, c[(k + 1) % 4]) : bfs(room, p, c[(k + 1) % 4]))) continue;
         // Each corner looks along the side to the next one, the way it walks on.
-        g.path = c.map((p, k) => { const q = c[(k + 1) % 4], t = lookTarget(p[0], p[1], [q[0] - p[0], q[1] - p[1]]); return [p[0], p[1], DEFAULT_WAIT, ...t, ...t]; });
+        g.path = c.map((p, k) => { const q = c[(k + 1) % 4]; return [p[0], p[1], DEFAULT_WAIT, ...q, ...q, (k + 1) % 4]; });
         state.sel.node = 0;
         return touch();
       }
@@ -1197,7 +1244,7 @@ function copySelection() {
     const g = room.guards[sel.i], n0 = g.path[0];
     tool = g.tank ? "T" : "G";
     const { path, ...rest } = g;
-    brush[tool] = { look: lookOf(n0), copy: { ...JSON.parse(JSON.stringify(rest)), path: path.map(n => n.map((v, k) => k === 2 ? v : v - ([0, 3, 5].includes(k) ? n0[0] : n0[1]))) } };
+    brush[tool] = { look: lookOf(n0), copy: { ...JSON.parse(JSON.stringify(rest)), path: path.map(n => n.map((v, k) => k === 2 || k === 7 ? v : v - ([0, 3, 5].includes(k) ? n0[0] : n0[1]))) } };
   } else {
     tool = tileAt(room, sel.x, sel.y);
     const key = sel.x + "," + sel.y;
@@ -1267,7 +1314,7 @@ function insertNode(j) {
   const a = g.path[j - 1], b = g.path[j], walk = bfs(room, a, b);
   const [x, y] = walk && walk.length > 2 ? walk[Math.floor(walk.length / 2)] : a;
   const t = lookTarget(x, y, lookOf(a));
-  g.path.splice(j, 0, [x, y, DEFAULT_WAIT, ...t, ...t]);
+  spliceNode(g, j, [x, y, DEFAULT_WAIT, ...t, ...t]);
   state.sel.node = j;
   touch();
 }
@@ -1285,7 +1332,7 @@ function addNode() {
     if (!walkable(room, x, y) || (d[1] && g.path.some(p => p[0] === x && p[1] === y))) continue;
     // It looks the same way as the node before it.
     const t = lookTarget(x, y, lookOf(last));
-    g.path.push([x, y, DEFAULT_WAIT, ...t, ...t]);
+    spliceNode(g, g.path.length, [x, y, DEFAULT_WAIT, ...t, ...t]);
     state.sel.node = g.path.length - 1;
     return touch();
   }
@@ -1294,6 +1341,8 @@ function addNode() {
 function deleteSelection() {
   const sel = state.sel, room = state.room;
   if (!sel) return;
+  // A path node goes alone; the first node is the guard itself.
+  if (sel.kind === "guard" && sel.node > 0 && selGuard()?.path[sel.node]) return removeNode();
   if (sel.kind === "tile") setTile(room, sel.x, sel.y, ".");
   else room.guards.splice(sel.i, 1);
   state.sel = null;
@@ -1302,7 +1351,7 @@ function deleteSelection() {
 function removeNode(j = state.sel.node) {
   const g = selGuard();
   if (!g || g.path.length < 2) return;
-  g.path.splice(j, 1);
+  dropNode(g, j);
   // The node before the removed one is selected (the new first node if the first went).
   state.sel.node = Math.max(0, j - 1);
   touch();
@@ -1501,7 +1550,7 @@ let painting = false, lastCell = "", doorBrush = null;
 // Set when a drag began with a tap that removed something with the current tool: the drag goes on removing that.
 let eraseBrush = null;
 // While dragging one of the selected node's yellow look nodes: where its x is in the node (3, or 5 for the back look).
-let lookDrag = null;
+let lookDrag = null, lookTap = null;
 function paint(e, first) {
   const [x, y] = cellFromEvent(e), room = state.room;
   if (x < 0 || y < 0 || x >= W || y >= H || lastCell === x + "," + y) return;
@@ -1509,9 +1558,17 @@ function paint(e, first) {
   // Grabbing the yellow look node drags it, live, without restarting the guard preview, so a guard
   // stepped to that node turns as it moves.
   const lg = selGuard(), ln = lg && lg.path[state.sel.node];
-  if (first) lookDrag = !ln || state.tool ? null : ln[3] === x && ln[4] === y ? 3 : null;
+  // It goes before anything else on its cell, but a press that never leaves the cell is still a tap there.
+  if (first) { lookDrag = !ln || state.tool ? null : ln[3] === x && ln[4] === y ? 3 : null; lookTap = lookDrag ? [x, y] : null; }
   if (lookDrag) {
-    if (!first && (x !== ln[0] || y !== ln[1])) { ln[lookDrag] = x; ln[lookDrag + 1] = y; state.dirty = true; render(); }
+    if (first) return;
+    lookTap = null;
+    if (x === ln[0] && y === ln[1]) return;
+    ln[lookDrag] = x; ln[lookDrag + 1] = y;
+    // Dropped on another of its guard's nodes it looks at that node from then on, elsewhere at the cell.
+    const node = lg.path.findIndex(p => p !== ln && p[0] === x && p[1] === y);
+    if (node >= 0) ln[7] = node; else ln.length = 7;
+    state.dirty = true; render();
     return;
   }
   if (!inside(x, y)) {
@@ -1607,7 +1664,8 @@ function applyAt(tool, x, y, first, dropped) {
     if (changed) setTile(room, x, y, ".");
     for (let i = room.guards.length - 1; i >= 0; i--) {
       const g = room.guards[i], before = g.path.length;
-      g.path = at(g.path[0]) ? [] : g.path.filter(p => !at(p));
+      if (at(g.path[0])) g.path = [];
+      else for (let j = g.path.length - 1; j > 0; j--) if (at(g.path[j])) dropNode(g, j);
       if (g.path.length !== before) changed = true;
       if (!g.path.length) room.guards.splice(i, 1);
     }
@@ -1637,7 +1695,7 @@ function applyAt(tool, x, y, first, dropped) {
     if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
     // A copied patrol is moved here, if every node lands on floor; otherwise only its first node is placed.
-    const moved = b.copy && b.copy.path.map(n => n.map((v, k) => k < 2 ? v + (k ? y : x) : k > 2 ? clamp(v + (k % 2 ? x : y), 0, (k % 2 ? W : H) - 1) : v));
+    const moved = b.copy && b.copy.path.map(n => n.map((v, k) => k === 7 ? v : k < 2 ? v + (k ? y : x) : k > 2 ? clamp(v + (k % 2 ? x : y), 0, (k % 2 ? W : H) - 1) : v));
     if (moved && moved.every(n => walkable(room, n[0], n[1]))) room.guards.push({ ...JSON.parse(JSON.stringify(b.copy)), path: moved });
     else {
       if (moved && moved.length > 1) toast("The copied patrol doesn't fit here, so only its first node was placed.", true);
@@ -1660,6 +1718,9 @@ $("board").addEventListener("pointermove", e => { if (painting) paint(e, false);
 let pendingCycle = null;
 for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, e => {
   painting = false;
+  const tap = lookTap;
+  lookTap = null;
+  if (tap && e.type === "pointerup" && stackAt(...tap).length) return applyAt(null, ...tap, true, false);
   const ld = linkDrag;
   linkDrag = null;
   if (ld) {

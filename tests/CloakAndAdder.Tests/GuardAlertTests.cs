@@ -559,3 +559,22 @@ public class GuardButtonTests
         Assert.True(been);
     }
 }
+
+public class GuardLookAtNodeTests
+{
+    [Fact]
+    public void AWaypointCanLookTowardsAnother()
+    {
+        var floor = "#" + new string('.', RoomDef.Width - 2) + "#";
+        var wall = new string('#', RoomDef.Width);
+        var tiles = Enumerable.Repeat(floor, RoomDef.Height - 2).Prepend(wall).Append(wall);
+        // Node 0 looks at node 1; node 1 at node 2, which shares its cell, so on to node 0.
+        var json = $$"""{"id":"t","v":7,"tiles":[{{string.Join(",", tiles.Select(t => $"\"{t}\""))}}],"guards":[{"path":[[2,2,4,1],[6,5,4,2],[6,5,4,0]]}]}""";
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var guard = RoomDef.FromJson(doc.RootElement).Guards.Single();
+
+        Assert.Equal(new[] { new Cell(4, 3), new Cell(-4, -3), new Cell(-4, -3) }, guard.Looks);
+        Assert.Equal(guard.Looks, guard.BackLooks);
+    }
+}

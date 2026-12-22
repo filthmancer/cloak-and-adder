@@ -250,6 +250,7 @@ public sealed class RoomDef
                 var waits = new List<int>();
                 var targets = new List<Cell?>();
                 var backTargets = new List<Cell?>();
+                var nodeTargets = new List<int?>();
                 if (g.TryGetProperty("path", out var pathEl) && pathEl.ValueKind == JsonValueKind.Array)
                     foreach (var p in pathEl.EnumerateArray())
                     {
@@ -263,8 +264,16 @@ public sealed class RoomDef
                         // the one it looks at from here on its way back.
                         targets.Add(p.GetArrayLength() > 4 ? new Cell(p[3].GetInt32(), p[4].GetInt32() + shift) : null);
                         backTargets.Add(p.GetArrayLength() > 6 ? new Cell(p[5].GetInt32(), p[6].GetInt32() + shift) : null);
+                        // Or just a fourth: the index of the waypoint the guard looks towards from here.
+                        nodeTargets.Add(p.GetArrayLength() == 4 ? p[3].GetInt32() : null);
                     }
                 if (path.Count == 0) throw Bad("a guard has an empty path.");
+                // A waypoint looked towards that shares this one's cell gives no direction, so the look goes on to
+                // the first after it that is somewhere else.
+                for (int i = 0; i < path.Count; i++)
+                    if (nodeTargets[i] is { } n && n >= 0 && n < path.Count && n != i)
+                        targets[i] = Enumerable.Range(0, path.Count).Select(s => (Cell?)path[(n + s) % path.Count])
+                            .FirstOrDefault(c => c != path[i]);
                 bool loop = g.TryGetProperty("loop", out var l) && l.ValueKind == JsonValueKind.True;
                 var facing = DirExtensions.Parse((Str(g, "facing") ?? "S")[0]) ?? Dir.S;
                 int spin = g.TryGetProperty("spin", out var s) && s.ValueKind == JsonValueKind.Number ? Math.Sign(s.GetInt32()) : 0;
