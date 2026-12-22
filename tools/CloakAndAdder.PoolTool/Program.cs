@@ -3,13 +3,15 @@
 //                                        rooms as the editor exports them. Writes rooms.json in the
 //                                        editor's layout, sorted by id.
 //   check <rooms.json>                  Parses the pool and generates levels from it: fails if any is
-//                                        unwinnable, has a bad door, or the pool lacks a start or exit.
+//                                        unwinnable, has a bad door, or the pool lacks a start or exit,
+//                                        or a room has somewhere its button doors and crates cut off.
 // Problems are printed as GitHub Actions error lines, and the exit code is 1.
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CloakAndAdder.Core;
+using CloakAndAdder.PoolTool;
 
 try
 {
@@ -120,6 +122,11 @@ static int Check(string poolPath)
     if (!pool.Rooms.Any(r => r.HasExit)) problems.Add("No room has an exit tile.");
     if (problems.Count > 0) { problems.ForEach(m => Fail(m)); return 1; }
 
+    // Each room on its own, with its button doors and crates played out: the generated levels below then only
+    // need to check the way between rooms.
+    var unsolved = pool.Rooms.AsParallel().AsOrdered().Select(RoomSolver.Problem).OfType<string>().ToList();
+    unsolved.ForEach(m => Fail(m));
+
     const int levels = 3000;
     int unwinnable = 0, badDoors = 0, filler = 0;
     var unwinnableSeeds = new List<int>();
@@ -131,15 +138,16 @@ static int Check(string poolPath)
         if (!Winnable(level)) { unwinnable++; if (unwinnableSeeds.Count < 5) unwinnableSeeds.Add(seed); }
         badDoors += BadDoors(level);
     }
-    Console.WriteLine($"{pool.Rooms.Count} rooms, {levels} levels: unwinnable {unwinnable}, door problems {badDoors}, empty filler rooms {filler}.");
+    Console.WriteLine($"{pool.Rooms.Count} rooms, {levels} levels: unwinnable {unwinnable}, door problems {badDoors}, empty filler rooms {filler}, unsolvable rooms {unsolved.Count}.");
     if (filler > 0) Console.WriteLine($"::warning::{filler} times in {levels} levels no pool room fit a slot and an empty room was used instead.");
     if (unwinnable > 0) problems.Add($"{unwinnable} of {levels} levels cannot be won (seeds {string.Join(", ", unwinnableSeeds)}).");
     if (badDoors > 0) problems.Add($"{badDoors} doors between rooms are blocked or doubled up.");
     problems.ForEach(m => Fail(m));
-    return problems.Count > 0 ? 1 : 0;
+    return problems.Count > 0 || unsolved.Count > 0 ? 1 : 0;
 }
 
-// The exit can be reached, picking up keycards to open locked doors on the way. Button doors count as open.
+// The exit can be reached, picking up keycards to open locked doors on the way. Button doors
+// count as open here: RoomSolver has already shown each room can be crossed with them worked for real.
 static bool Winnable(Level level)
 {
     var locked = new Dictionary<Cell, int>(level.LockedDoors);

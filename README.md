@@ -150,9 +150,17 @@ The editor in the game (and its page on GitHub Pages) has a **Push to live** but
 rooms saved in the pool it shows since they were last pushed (marked **changed** in the list) to
 the **Update room pool** workflow (`.github/workflows/pool.yml`). The workflow replaces each room
 with the same id in `rooms.json`, or adds it, checks the pool (every room parses, some room has a
-start and some room an exit, and 3000 generated levels can all be won), then commits to `main`. If
+start and some room an exit, every room passes the room check below, and 3000 generated levels can
+all be won), then commits to `main`. If
 a check fails nothing is committed, and the editor says which step failed with a link to the run.
 Rooms deleted or renamed in the editor are not removed from the live pool: edit `rooms.json` for that.
+
+The room check (`RoomSolver.cs` in the pool tool) plays each room on its own with the game's rules
+for buttons, button doors and crates. From every door slot and start tile, a snake of the starting
+length must be able to reach every door on the other sides, every exit tile and every floor cell
+(any of them can get a coin), and after each floor cell still leave by any door. Guards and fire
+grates are left out, so it does not show that they can be passed, or that the "no alerts" objective
+can be done.
 
 It needs a GitHub token, entered once with the **GitHub token** button and kept in that browser:
 a fine-grained personal access token (GitHub > Settings > Developer settings > Fine-grained

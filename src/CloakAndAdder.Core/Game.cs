@@ -2,6 +2,12 @@ namespace CloakAndAdder.Core;
 
 public enum GameStatus { Playing, Caught, Trapped, Burned, Escaped }
 
+/// <summary>
+/// Where the snake, the crates and the button doors are at one moment, enough to carry on from there in a level
+/// with no guards, grates, coins or keycards. Used to search a room for what can be reached.
+/// </summary>
+public sealed record PuzzleState(Cell[] Snake, Dir Heading, bool HasMoved, Cell[] Crates, Cell[] Held, Cell[] Shut);
+
 /// <summary>A tail segment lost (popping) or grown (spawning in) on <see cref="Game.StepCount"/> <paramref name="Step"/>.</summary>
 public sealed record TailEffect(int Id, Cell At, int Step, bool Grow);
 
@@ -275,6 +281,26 @@ public sealed class Game
             if (!open) _shut.Add(gate);
         UpdateVision();
         UpdateAlerts(false);
+    }
+
+    /// <summary>The snake, crates and button doors as they are now.</summary>
+    public PuzzleState Save() => new(_snake.ToArray(), Heading, HasMoved, _crates.ToArray(), _held.ToArray(), _shut.ToArray());
+
+    /// <summary>Puts the snake, crates and button doors back as <see cref="Save"/> found them.</summary>
+    public void Load(PuzzleState state)
+    {
+        _snake.Clear();
+        _snake.AddRange(state.Snake);
+        Heading = state.Heading;
+        HasMoved = state.HasMoved;
+        _crates.Clear();
+        _crates.UnionWith(state.Crates);
+        _held.Clear();
+        _held.UnionWith(state.Held);
+        _shut.Clear();
+        _shut.UnionWith(state.Shut);
+        Status = GameStatus.Playing;
+        ActiveRoom = Level.RoomOriginOf(Head);
     }
 
     private readonly Dictionary<int, PowerupKind> _powerups = new();
