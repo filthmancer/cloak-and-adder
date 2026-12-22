@@ -1315,7 +1315,7 @@ function copySelection() {
 // Beside the thing, never over its cell, and always wholly on screen; or just above the tools for a held tool.
 function placeSettings(what = settingsFor()) {
   const box = $("settings");
-  if (!what || box.hidden) return;
+  if (!what || box.hidden || dragging) return;
   const stage = box.parentElement.getBoundingClientRect(), m = $("board").getScreenCTM();
   if (!m) return;
   const tile = m.a, gap = 6;
@@ -1328,13 +1328,29 @@ function placeSettings(what = settingsFor()) {
     left = panel.left - stage.left; top = panel.top - stage.top - gap - h;
   } else {
     const x0 = m.e - stage.left + what.cell[0] * tile, y0 = m.f - stage.top + what.cell[1] * tile;
-    // Lined up with a corner of the cell: right or left of it from its top, else below or above from its left.
-    const sides = [
-      [x0 + tile + gap, fit(y0, h, SH)],
-      [x0 - gap - w, fit(y0, h, SH)],
-      [fit(x0, w, SW), y0 + tile + gap],
-      [fit(x0, w, SW), y0 - gap - h]];
-    [left, top] = sides.find(([l, t]) => l >= 0 && t >= 0 && l + w <= SW && t + h <= SH) || sides[0];
+    const right = x0 + tile + gap, leftOf = x0 - gap - w, below = y0 + tile + gap, above = y0 - gap - h;
+    const flushR = x0 + tile - w, flushB = y0 + tile - h;
+    // Every way of lining up with a corner of the cell, clockwise from right of it, level with its top.
+    const round = [[right, y0], [right, flushB], [flushR, below], [x0, below], [leftOf, flushB], [leftOf, y0], [x0, above], [flushR, above]];
+    const onScreen = ([l, t]) => l >= 0 && t >= 0 && l + w <= SW && t + h <= SH;
+    // Right or left of the cell from its top, else below or above from its left, slid to stay on screen.
+    let start = [0, 5, 3, 6].find((k, side) => onScreen(side < 2 ? [round[k][0], fit(round[k][1], h, SH)] : [fit(round[k][0], w, SW), round[k][1]])) ?? 0;
+    const slid = k => [fit(round[k][0], w, SW), fit(round[k][1], h, SH)];
+    [left, top] = slid(start);
+    // A selected node's vision target is for dragging, so it stays clear: the next corner round that fits
+    // without covering it, or else whichever place covers least of it (and then of the node's own cell).
+    const n = what.guard && (what.guard.path[state.sel.node] || what.guard.path[0]);
+    if (n) {
+      const over = ([l, t], cx, cy, r) => Math.max(0, Math.min(l + w, m.e - stage.left + (cx + .5 + r) * tile) - Math.max(l, m.e - stage.left + (cx + .5 - r) * tile))
+        * Math.max(0, Math.min(t + h, m.f - stage.top + (cy + .5 + r) * tile) - Math.max(t, m.f - stage.top + (cy + .5 - r) * tile));
+      const covers = at => over(at, n[3], n[4], .25);
+      if (covers([left, top])) {
+        const order = round.map((_, i) => (start + i) % round.length);
+        const clear = order.find(k => onScreen(round[k]) && !covers(round[k]));
+        const score = at => covers(at) * 1e6 + over(at, n[0], n[1], .5);
+        [left, top] = clear != null ? round[clear] : order.map(slid).reduce((best, at) => score(at) < score(best) ? at : best, [left, top]);
+      }
+    }
   }
   box.style.left = fit(left, w, SW) + "px";
   box.style.top = fit(top, h, SH) + "px";
@@ -1603,7 +1619,7 @@ function cellFromEvent(e) {
   const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
   return [Math.floor(pt.x), Math.floor(pt.y)];
 }
-let painting = false, lastCell = "", doorBrush = null;
+let painting = false, dragging = false, lastCell = "", doorBrush = null;
 // Set when a drag began with a tap that removed something with the current tool: the drag goes on removing that.
 let eraseBrush = null;
 // While dragging one of the selected node's yellow look nodes: where its x is in the node (3, or 5 for the back look).
@@ -1787,10 +1803,16 @@ function applyAt(tool, x, y, first, dropped) {
   touch();
 }
 $("board").addEventListener("pointerdown", e => { painting = true; lastCell = ""; $("board").setPointerCapture(e.pointerId); paint(e, true); });
-$("board").addEventListener("pointermove", e => { if (painting) paint(e, false); });
+$("board").addEventListener("pointermove", e => {
+  if (!painting) return;
+  const [x, y] = cellFromEvent(e);
+  if (lastCell !== x + "," + y) dragging = true;
+  paint(e, false);
+});
 let pendingCycle = null;
 for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, e => {
   painting = false;
+  if (dragging) { dragging = false; placeSettings(); }
   const tap = lookTap;
   lookTap = null;
   if (tap && e.type === "pointerup" && stackAt(...tap).length) return applyAt(null, ...tap, true, false);
