@@ -433,6 +433,7 @@
     // converted the first time; the one before that held ticks, and is left behind.
     private const string ConfigStorageKey = "cloak-and-adder.config-moves", OldConfigStorageKey = "cloak-and-adder.config-steps";
     private const string TargetsStorageKey = "cloak-and-adder.show-targets";
+    private const string LiveSettingsStorageKey = "cloak-and-adder.live-settings";
     /// <summary>Outline the cell each alerted (or returning) guard is walking to. Saved on the device.</summary>
     private bool _showTargets;
 
@@ -726,6 +727,7 @@
         try { SetMovement(await JS.InvokeAsync<string?>("localStorage.getItem", MovementStorageKey) == "realtime"); }
         catch { /* storage unavailable: keep the default */ }
 
+        await PublishSettings();
         StartLevel();
         _ = RunClock();
         _self = DotNetObjectReference.Create(this);
@@ -776,6 +778,7 @@
         _stepMs = Math.Clamp(_stepMs + by, MinStepMs, MaxStepMs);
         if (_clock is not null) _clock.Period = StepTime;
         try { await JS.InvokeVoidAsync("localStorage.setItem", StepMsStorageKey, _stepMs.ToString()); } catch { }
+        await PublishSettings();
     }
 
     /// <summary>Settings apply to the game in play at once (start length on the next start) and are saved on the device.</summary>
@@ -795,6 +798,22 @@
     private async Task SaveSettings()
     {
         try { await JS.InvokeVoidAsync("localStorage.setItem", ConfigStorageKey, System.Text.Json.JsonSerializer.Serialize(_config)); } catch { }
+        await PublishSettings();
+    }
+
+    /// <summary>The settings in force that the room editor's preview goes by, for the editor to read.</summary>
+    private async Task PublishSettings()
+    {
+        var live = new Dictionary<string, int>
+        {
+            [nameof(GameConfig.GuardAlertSight)] = _config.GuardAlertSight,
+            [nameof(GameConfig.GuardSussSight)] = _config.GuardSussSight,
+            [nameof(GameConfig.GuardSpeed)] = _config.GuardSpeed,
+            [nameof(GameConfig.TankSpeed)] = _config.TankSpeed,
+            [nameof(GameConfig.EnvironmentFactor)] = _config.EnvironmentFactor,
+            ["MoveMs"] = _stepMs,
+        };
+        try { await JS.InvokeVoidAsync("localStorage.setItem", LiveSettingsStorageKey, System.Text.Json.JsonSerializer.Serialize(live)); } catch { }
     }
 
     private async Task ChangeMotion(int by)

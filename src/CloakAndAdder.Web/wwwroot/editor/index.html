@@ -430,9 +430,16 @@ document.addEventListener("contextmenu", e => { if (!typing(e.target)) e.prevent
 // Holding a finger on the grid paints; it must not do anything else.
 document.addEventListener("touchstart", e => { if (e.target instanceof Element && e.target.closest("#board")) e.preventDefault(); }, { passive: false });
 const W = 11, H = 17;
-// How many cells ahead every guard sees: a look node only gives the direction. The inner range alerts a guard,
-// the outer one only makes it suss. Mirrors GameConfig.GuardAlertSight and GameConfig.GuardSussSight.
-const GUARD_ALERT_SIGHT = 3, GUARD_SUSS_SIGHT = 3, GUARD_SIGHT = GUARD_ALERT_SIGHT + GUARD_SUSS_SIGHT;
+// The game's settings that the preview goes by. The game writes the values in force to LIVE_KEY when it starts
+// and whenever one changes; the defaults here are for a browser it has never run in (a test holds them to
+// GameConfig's).
+const LIVE_KEY = "cloak-and-adder.live-settings";
+const DEFAULT_SETTINGS = { "GuardAlertSight": 3, "GuardSussSight": 3, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "MoveMs": 180 };
+const readSettings = () => { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(LIVE_KEY) || "{}") }; } catch { return { ...DEFAULT_SETTINGS }; } };
+let settings = readSettings();
+const guardSight = () => settings.GuardAlertSight + settings.GuardSussSight;
+// The guards' and grates' clock: they take a step every EnvironmentFactor snake moves.
+const worldStep = step => Math.floor(step / Math.max(1, settings.EnvironmentFactor));
 // How far old rooms' guards looked when they did not say, and the most they could. Mirrors GuardDef.
 const DEFAULT_SIGHT = 4, MAX_SIGHT = 10;
 // Times are in steps, the game's one unit of time: one snake move (or one world step, when the game's
@@ -457,8 +464,7 @@ const doorList = room => [...SIDES].flatMap(side => room.doorCells[side].map(i =
 const sidesOf = room => [...SIDES].filter(side => room.doorCells[side].length).join("");
 const SIDE_NAME = { N: "North", E: "East", S: "South", W: "West" };
 // Walking speeds are global: steps a guard, or a tank, takes to walk one cell. Mirror GameConfig.
-const GUARD_SPEED = 1, TANK_SPEED = 2;
-const speedOf = g => g.tank ? TANK_SPEED : GUARD_SPEED;
+const speedOf = g => Math.max(1, g.tank ? settings.TankSpeed : settings.GuardSpeed);
 // Steps a guard waits at a node that does not say, and the wait a new node starts with. Mirrors GuardDef.DefaultWait.
 const DEFAULT_WAIT = 2;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
@@ -775,26 +781,62 @@ function buildRoute(room, g) {
   return { cells, waits, looks };
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
-// Mirrors the guards in Game.StepWorld: stand for the cell's wait, then take `speed` steps to walk a cell.
-// A guard turns to a cell's look one step after it walks onto it (or as it leaves, if sooner) and keeps
-// it through the wait and the walk on. When the next cell is the same cell it turns there at once, without a
-// step. It starts on its first node, facing its look.
-function guardAt(g, route, step) {
-  const { cells, waits, looks } = route, n = cells.length;
-  if (n < 2) return { pos: cells[0], look: looks[0] };
-  const same = i => cells[(i + 1) % n][0] === cells[i][0] && cells[(i + 1) % n][1] === cells[i][1];
-  let i = 0, clock = 0, look = looks[0], due = -1;
-  for (let t = 0; t < step; t++) {
-    clock++;
-    if (due >= 0 && t - due >= 1) { look = looks[i]; due = -1; }
-    if (!same(i) && clock >= waits[i] + speedOf(g)) { clock = 0; look = looks[i]; i = (i + 1) % n; due = t; }
-    for (let k = 0; k < n && clock >= waits[i] && same(i); k++) { i = (i + 1) % n; look = looks[i]; clock = 0; due = -1; }
+// Mirrors Game's steps with no snake: the buttons work the doors, each guard takes its step, and the buttons
+// work the doors again. A guard stands for its cell's wait, then takes `speed` steps to walk a cell, and holds
+// while a shut door is in the way. It turns to a cell's look one step after it walks onto it (or as it leaves,
+// if sooner) and keeps it through the wait and the walk on. When the next cell is the same cell it turns there
+// at once, without a step. It starts on its first node, facing its look.
+// Returns each guard's pos and look (null for one with no route), and the doors now shut.
+function simulate(room, step) {
+  const routes = room.guards.map(g => buildRoute(room, g));
+  const live = routes.map(r => r && { pos: r.cells[0], look: r.looks[0], walkTo: r.cells[0], i: 0, clock: 0, crossed: false, turnDue: false });
+  const buttons = findAll(room, "b").map(c => ({ key: c.join(), links: buttonAt(room, c[0], c[1]).links.map(t => t.join()) }));
+  const gates = findAll(room, "d").map(c => ({ key: c.join(), ...gateAt(room, c[0], c[1]) }));
+  const crates = new Set(findAll(room, "c").map(c => c.join()));
+  const shut = new Set(gates.filter(g => !g.open).map(g => g.key)), held = new Set();
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  // Mirrors Game.UpdateGates.
+  const updateGates = () => {
+    const pressed = new Set(buttons.filter(b => crates.has(b.key) || live.some(s => s && s.pos.join() === b.key)).map(b => b.key));
+    const feeds = key => buttons.filter(b => b.links.includes(key));
+    const all = key => { const f = feeds(key); return f.length > 0 && f.every(b => pressed.has(b.key)); };
+    for (const g of gates) if (g.hold && all(g.key)) held.add(g.key);
+    for (const key of held) for (const b of feeds(key)) pressed.add(b.key);
+    for (const g of gates) {
+      const triggered = held.has(g.key) || all(g.key);
+      const close = g.open === triggered && !crates.has(g.key) && !live.some(s => s && (s.pos.join() === g.key || s.walkTo.join() === g.key));
+      if (close) shut.add(g.key); else shut.delete(g.key);
+    }
+  };
+  // Mirrors Game.Patrol.
+  const patrol = (g, s, { cells, waits, looks }) => {
+    const n = cells.length, speed = speedOf(g), next = () => cells[(s.i + 1) % n];
+    if (n < 2) return;
+    if (s.turnDue) { s.look = looks[s.i]; s.turnDue = false; }
+    const walked = ++s.clock - (s.crossed ? waits[(s.i - 1 + n) % n] : waits[s.i]);
+    if (walked > 0 && (s.crossed || !same(next(), s.pos))) {
+      if (!s.crossed) {
+        s.walkTo = next();
+        if (walked * 2 >= speed) {
+          if (shut.has(s.walkTo.join())) { s.clock--; return; }
+          s.i = (s.i + 1) % n; s.pos = cells[s.i]; s.crossed = true; s.turnDue = true;
+        }
+      }
+      if (walked >= speed) { s.clock = 0; s.crossed = false; s.walkTo = s.pos; }
+    }
+    for (let k = 0; k < n && !s.crossed && s.clock >= waits[s.i] && same(next(), s.pos); k++) { s.i = (s.i + 1) % n; s.look = looks[s.i]; s.clock = 0; }
+  };
+  updateGates();
+  for (let t = 0; t < worldStep(step); t++) {
+    updateGates();
+    live.forEach((s, i) => s && patrol(room.guards[i], s, routes[i]));
+    updateGates();
   }
-  return { pos: cells[i], look };
+  return { guards: live, shut };
 }
-// Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to GUARD_SIGHT,
+// Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to the guards' sight,
 // and no further to the side than half the distance ahead.
-function cone([lx, ly], reach = GUARD_SIGHT) {
+function cone([lx, ly], reach = guardSight()) {
   const out = [];
   if (!lx && !ly) return out;
   // Aim along the eighth of a turn the guard is drawn facing. Mirrors Game.Cone.
@@ -807,20 +849,21 @@ function cone([lx, ly], reach = GUARD_SIGHT) {
   return out;
 }
 // Mirrors Game.VisibleCells in the game.
-function visionCells(room, pos, look) {
-  return cone(look).map(([dx, dy]) => [pos[0] + dx, pos[1] + dy]).filter(c => walkable(room, c[0], c[1]) && lineOfSight(room, pos, c));
+function visionCells(room, pos, look, shut) {
+  const open = (x, y) => walkable(room, x, y) && !shut.has(x + "," + y);
+  return cone(look).map(([dx, dy]) => [pos[0] + dx, pos[1] + dy]).filter(c => open(c[0], c[1]) && lineOfSight(open, pos, c));
 }
-function lineOfSight(room, a, b) {
+function lineOfSight(open, a, b) {
   const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]), sx = a[0] < b[0] ? 1 : -1, sy = a[1] < b[1] ? 1 : -1;
   let err = dx - dy, x = a[0], y = a[1];
   while (x !== b[0] || y !== b[1]) {
     const e2 = 2 * err;
     const stepX = e2 > -dy, stepY = e2 < dx;
     // A diagonal step needs both cells beside it open. Mirrors Game.HasLineOfSight.
-    if (stepX && stepY && (!walkable(room, x + sx, y) || !walkable(room, x, y + sy))) return false;
+    if (stepX && stepY && (!open(x + sx, y) || !open(x, y + sy))) return false;
     if (stepX) { err -= dy; x += sx; }
     if (stepY) { err += dx; y += sy; }
-    if (!walkable(room, x, y)) return false;
+    if (!open(x, y)) return false;
   }
   return true;
 }
@@ -854,9 +897,9 @@ function validate(room, pool) {
     const label = `Guard ${i + 1}`;
     if (g.path.some(p => !walkable(room, p[0], p[1]))) return errs.push(`${label} has a path node inside a wall.`);
     for (let j = 1; j < g.path.length; j++) if (!bfs(room, g.path[j - 1], g.path[j])) errs.push(`${label} cannot walk from node ${j} to ${j + 1}.`);
-    const route = buildRoute(room, g);
-    if (route && spawns.length) {
-      const start = guardAt(g, route, 0), seen = visionCells(room, start.pos, start.look).concat([start.pos]);
+    const at0 = spawns.length && simulate(room, 0), start = at0 && at0.guards[i];
+    if (start) {
+      const seen = visionCells(room, start.pos, start.look, at0.shut).concat([start.pos]);
       for (const sp of spawns) if (seen.some(c => c[0] === sp[0] && c[1] === sp[1]))
         errs.push(`${label} sees the start tile at ${sp[0]},${sp[1]} on the first turn.`);
     }
@@ -1368,6 +1411,7 @@ const linkPoints = (f, t) => `${f[0] + .5},${f[1] + .5} ${t[0] + .5},${f[1] + .5
 function renderBoard() {
   const room = state.room, svg = $("board"), sel = state.sel;
   svg.replaceChildren();
+  const now = simulate(room, preview.step);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const edge = edgeOf(x, y), door = isDoorCell(room, x, y);
     const ch = tileAt(room, x, y);
@@ -1377,7 +1421,7 @@ function renderBoard() {
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .126, y: y + .126, width: .748, height: .748, rx: .238, class: "m-spawn" }));
     if (ch === "f") {
-      const gr = grateAt(room, x, y), lit = grateLit(gr, preview.step) ? " lit" : grateLit(gr, preview.step + 1) ? " warm" : "";
+      const gr = grateAt(room, x, y), lit = grateLit(gr, worldStep(preview.step)) ? " lit" : grateLit(gr, worldStep(preview.step + 1)) ? " warm" : "";
       svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
       svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
@@ -1388,7 +1432,7 @@ function renderBoard() {
       if (item !== "keycard") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: item === "random" ? .12 : .2, class: "m-coin" }));
     }
     if (ch === "d") {
-      if (gateAt(room, x, y).open) svg.append(sv("rect", { x: x + .08, y: y + .08, width: .84, height: .84, rx: .06, class: "m-gate open" }));
+      if (!now.shut.has(x + "," + y)) svg.append(sv("rect", { x: x + .08, y: y + .08, width: .84, height: .84, rx: .06, class: "m-gate open" }));
       else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
@@ -1416,16 +1460,16 @@ function renderBoard() {
   room.guards.forEach((g, i) => {
     const route = buildRoute(room, g);
     if (!route) return;
+    const guard = now.guards[i];
     const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
-    const now = guardAt(g, route, preview.step);
-    const near = new Set(cone(now.look, GUARD_ALERT_SIGHT).map(([dx, dy]) => `${now.pos[0] + dx},${now.pos[1] + dy}`));
-    for (const c of visionCells(room, now.pos, now.look))
+    const near = new Set(cone(guard.look, Math.min(settings.GuardAlertSight, guardSight())).map(([dx, dy]) => `${guard.pos[0] + dx},${guard.pos[1] + dy}`));
+    for (const c of visionCells(room, guard.pos, guard.look, now.shut))
       svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: near.has(`${c[0]},${c[1]}`) ? "vision near" : "vision" }));
-    live.push({ now, on: on + (g.tank ? " tank" : "") });
+    live.push({ guard, on: on + (g.tank ? " tank" : "") });
   });
-  for (const { now, on } of live) {
-    const [x, y] = now.pos, rot = `rotate(${eighthAngle(now.look)} ${x + .5} ${y + .5})`;
+  for (const { guard, on } of live) {
+    const [x, y] = guard.pos, rot = `rotate(${eighthAngle(guard.look)} ${x + .5} ${y + .5})`;
     svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .34, class: "guard" + on, transform: rot }));
     svg.append(sv("polygon", { points: `${x + .5},${y + .02} ${x + .7},${y + .3} ${x + .3},${y + .3}`, class: "nose", transform: rot }));
   }
@@ -1625,7 +1669,7 @@ function moveSelection(x, y) {
 function guardOn(x, y, tank) {
   const room = state.room, kind = g => tank == null || !!g.tank === tank;
   let i = room.guards.findIndex(g => kind(g) && g.path[0][0] === x && g.path[0][1] === y);
-  if (i < 0) i = room.guards.findIndex(g => { if (!kind(g)) return false; const r = buildRoute(room, g); if (!r) return false; const p = guardAt(g, r, preview.step).pos; return p[0] === x && p[1] === y; });
+  if (i < 0) { const now = simulate(room, preview.step).guards; i = room.guards.findIndex((g, j) => kind(g) && now[j] && now[j].pos[0] === x && now[j].pos[1] === y); }
   return i;
 }
 // Removes what the tool places, if it is on this cell. Returns whether anything went.
@@ -1838,9 +1882,9 @@ $("import").addEventListener("click", async () => {
 });
 
 // Preview: step the guards one turn at a time.
-// Play runs the preview a step (one snake move) at a time, at the game's 180 ms step, for up to 128 moves. Anything that
+// Play runs the preview a step (one snake move) at a time, at the game's step time, for up to 128 moves. Anything that
 // moves the preview elsewhere (stepping, stopping, an edit that restarts it) stops the playing.
-const PLAY_MOVES = 128, PLAY_STEP_MS = 180;
+const PLAY_MOVES = 128;
 let playTimer = 0, playAt = -1;
 function stopPlaying() { clearInterval(playTimer); playTimer = 0; renderPlay(); }
 function renderPlay() {
@@ -1858,9 +1902,10 @@ function startPlaying() {
     playAt = ++preview.step;
     renderBoard();
     if (preview.step >= PLAY_MOVES) stopPlaying();
-  }, PLAY_STEP_MS);
+  }, settings.MoveMs);
   renderPlay();
 }
+addEventListener("storage", e => { if (e.key === LIVE_KEY) { settings = readSettings(); if (playTimer) stopPlaying(); render(); } });
 $("pv-play").addEventListener("click", () => playTimer ? stopPlaying() : startPlaying());
 $("pv-step").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.step++; renderBoard(); });
 $("pv-reset").addEventListener("click", () => { if (playTimer) stopPlaying(); preview.step = 0; renderBoard(); });

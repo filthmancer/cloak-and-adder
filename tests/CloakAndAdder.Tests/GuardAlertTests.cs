@@ -578,3 +578,20 @@ public class GuardLookAtNodeTests
         Assert.Equal(guard.Looks, guard.BackLooks);
     }
 }
+
+public class EditorSettingsTests
+{
+    [Fact]
+    public void EditorDefaultsAreTheGames()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!Directory.Exists(Path.Combine(dir.FullName, "src"))) dir = dir.Parent!;
+        var html = File.ReadAllText(Path.Combine(dir.FullName, "src/CloakAndAdder.Web/wwwroot/editor/index.html"));
+        var line = System.Text.RegularExpressions.Regex.Match(html, @"const DEFAULT_SETTINGS = (\{.*\});").Groups[1].Value;
+        var editor = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(line)!;
+        editor.Remove("MoveMs"); // the view's, not GameConfig's
+
+        var config = new GameConfig();
+        Assert.All(editor, s => Assert.Equal((int)typeof(GameConfig).GetProperty(s.Key)!.GetValue(config)!, s.Value));
+    }
+}
