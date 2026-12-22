@@ -77,10 +77,10 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:
   **eat every guard** (only in levels with guards and no tanks), **collect every coin** (levels with
   coins), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
-  level with it done scores 100 points; each coin collected is 5 points. The header shows the objective
+  level with it done scores 50 points; each coin collected is 10 points. The header shows the objective
   and how far along it is, and the level-clear panel what it earned. Points are what the shop takes.
-  Clearing the last level ends the run with its score: the points you hold plus what the powerups on
-  your tail cost, multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
+  Clearing the last level ends the run with its score: the points you have left (powerups on your
+  tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
 - The header shows the level of the run and the moves made (for example 2/4 - 37), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
@@ -94,17 +94,17 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   segments to move it (onto a filled segment swaps them). Tap one on your tail to sell it for half its
   price, rounded down, or drag it back onto the list. Powerups carry over with your tail, and a segment
   lost takes its powerup with it. Copies of the same powerup stack. The powerups (`Powerups.cs`), with their prices in points:
-  - **Screening Scales** (25): your tail blocks guards' sight like a wall.
-  - **Low Profile** (25): guards see one cell less per copy (the outer range goes first), never less than one.
-  - **Heat-Proof Scales** (25): each copy shields one fire grate burn in each room.
-  - **Venom Scales** (25): a guard (not a tank) that steps onto your tail from off it is stunned for 5
+  - **Screening Scales** (75): your tail blocks guards' sight like a wall.
+  - **Low Profile** (60): guards see one cell less per copy (the outer range goes first), never less than one.
+  - **Heat-Proof Scales** (40): each copy shields one fire grate burn in each room.
+  - **Venom Scales** (40): a guard (not a tank) that steps onto your tail from off it is stunned for 5
     world steps (`GameConfig.StunSteps`): it neither moves, turns, sees nor attacks. One walking along
     your tail is not stunned again.
-  - **Body Armour** (15): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
+  - **Body Armour** (30): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
     the end of your tail goes first).
-  - **Ouroboros** (25, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
+  - **Ouroboros** (75, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
     Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
-  - **Rattle** (25, active, **E** or its button, then a direction): every awake guard in the room turns to
+  - **Rattle** (60, active, **E** or its button, then a direction): every awake guard in the room turns to
     face that way. Once per room per copy.
   Active powerups you carry get a button at the bottom of the screen showing their uses left.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
@@ -238,7 +238,7 @@ can be a door slot.
 - `rewards[]`: reward spots on floor cells, `{"at":[x,y],"item":"coin"|"keycard"|"random"}` (the Reward tool;
   its **Holds** setting). When a level is built each spot gets its item, or for `random` a coin or a
   keycard, or nothing once the level has all of that item it can hold (see below). The head picks a coin
-  up by moving onto it; each is worth 5 points, which the header adds to your points. Rooms from before rewards had
+  up by moving onto it; each is worth 10 points, which the header adds to your points. Rooms from before rewards had
   `coins[]`, which load as coin rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 4, delay 0). Guards ignore them. Tail segments lost per burn is
