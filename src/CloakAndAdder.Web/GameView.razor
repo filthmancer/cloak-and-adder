@@ -102,6 +102,13 @@
                     <path d="M@(intel.X).29 @(intel.Y).22h.28l.14 .14v.42h-.42z" class="intel" />
                     <path d="M@(intel.X).37 @(intel.Y).44h.26M@(intel.X).37 @(intel.Y).55h.26M@(intel.X).37 @(intel.Y).66h.16" class="intel-lines" />
                 }
+                @* Rations: a tin with a pull tab. *@
+                @foreach (var ration in game.Rations)
+                {
+                    <rect x="@(ration.X).24" y="@(ration.Y).32" width=".52" height=".4" rx=".1" class="ration" />
+                    <path d="M@(ration.X).24 @(ration.Y).46h.52M@(ration.X).24 @(ration.Y).58h.52" class="ration-band" />
+                    <circle cx="@(ration.X).5" cy="@(ration.Y).29" r=".07" class="ration-tab" />
+                }
                 @if (game.Briefcase is { } lying)
                 {
                     <g transform="translate(@lying.X @lying.Y)">@BriefcaseIcon</g>
@@ -119,8 +126,15 @@
                     int slot = SlotShown(game, i);
                     bool briefcase = CarriesBriefcase(game, i);
                     <g @key="i" class="@(SnakeClass(game, i))" style="@(SegmentStyle(game, i))">
-                        @* A segment on a cell holding a guard being digested is tinted red. *@
-                        <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Length - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
+                        @* A segment full of food, or with a meal passing through it, bulges. *@
+                        @if (i >= game.Length - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]))
+                        {
+                            <rect x=".06" y=".06" width=".88" height=".88" rx=".4" class="snake-body bulge" />
+                        }
+                        else
+                        {
+                            <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="snake-body" />
+                        }
                         @if (briefcase)
                         {
                             @BriefcaseIcon
@@ -189,7 +203,14 @@
                     <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
                         @* Bumping an alerted guard: the head lunges forward. Bites alternate two classes so back-to-back ones each play. *@
                         <g class="@(game.StepCount == game.LastBiteStep ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
-                            <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="@(game.Growing || game.Digests.Contains(game.Head) ? "snake-head digest" : "snake-head")" />
+                            @if (game.Growing || game.Digests.Contains(game.Head))
+                            {
+                                <rect x=".03" y=".06" width=".94" height=".9" rx=".42" class="snake-head" />
+                            }
+                            else
+                            {
+                                <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="snake-head" />
+                            }
                             <circle cx=".347" cy=".33" r=".068" class="snake-eye" />
                             <circle cx=".653" cy=".33" r=".068" class="snake-eye" />
                         </g>
@@ -374,6 +395,10 @@
                             Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
                             <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
                             <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
+                            @if (game.GhostBonus)
+                            {
+                                <br />@("Ghost bonus: +1 tail segment")
+                            }
                         </p>
                     }
                     <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : "Tap or press Enter for the shop and the next level")</p>
@@ -411,7 +436,7 @@
                     <ul>
                         <li>Swipe or use the arrow keys to move, and hold to keep going. The hourglass waits a turn, pulling in one tail segment. The backpack shows your tail.</li>
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
-                        <li>Bite a guard from the side or behind to eat it. One showing <b>?</b> or <b>!</b> can be bitten from any side, twice to kill it. Tanks can't be bitten.</li>
+                        <li>Bite a guard from the side or behind to eat it (from any side, twice, if it shows <b>?</b> or <b>!</b>; never tanks). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
                         <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on a tail segment with no powerup; tap it to drop it). Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
                     </ul>
@@ -1035,7 +1060,7 @@
             _points += movePoints;
             if (!_game.Alerted) _runClean++;
             // The tail carries over to the next level.
-            _startLength = _game.Length;
+            _startLength = _game.CarriedLength;
             _startFood = _game.CarriedFood;
             _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
             _startOff = new(_game.Off);
@@ -1885,7 +1910,14 @@
                             + (_dragging && _dragOver == $"seg:{k}" && IsDropTarget(_dragOver) ? " over" : "")
                             + (_shopSlot == k && !_dragging ? " selected" : "");
                         <g class="@cls" data-drop="seg:@k" @onpointerdown="e => SegmentDown(e, slot)">
-                            <rect x="@(x + .1)" y="@(y + .1)" width=".8" height=".8" rx=".2" class="shop-seg-box" />
+                            @if (food)
+                            {
+                                <rect x="@(x + .02)" y="@(y + .02)" width=".96" height=".96" rx=".44" class="shop-seg-box" />
+                            }
+                            else
+                            {
+                                <rect x="@(x + .1)" y="@(y + .1)" width=".8" height=".8" rx=".2" class="shop-seg-box" />
+                            }
                             @if (briefcase)
                             {
                                 <g transform="translate(@x @y)">@BriefcaseIcon</g>

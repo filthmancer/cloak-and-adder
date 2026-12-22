@@ -114,6 +114,9 @@ html, body {
 .intel { fill: #eef2f6; stroke: #7d8894; stroke-width: .04; }
 .briefcase { fill: #8a5a33; stroke: #e8cfa8; stroke-width: .04; }
 .briefcase-handle, .briefcase-band { fill: none; stroke: #e8cfa8; stroke-width: .05; }
+.ration { fill: #b8935a; stroke: #6e5530; stroke-width: .04; }
+.ration-band { fill: none; stroke: #6e5530; stroke-width: .04; }
+.ration-tab { fill: none; stroke: #e8cfa8; stroke-width: .04; }
 .intel-lines { fill: none; stroke: #7d8894; stroke-width: .045; }
 .crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; }
 .crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; }
@@ -123,12 +126,11 @@ html, body {
 .link.on { opacity: .8; }
 /* Where a guard was eaten. */
 .splatter { fill: var(--guard); opacity: .3; }
-/* The segment on a cell holding a guard being digested. */
-.snake-head.digest { fill: #d2723f; }
-.snake-body.digest { fill: #b4513b; }
-/* Stealth (Game.Hidden): see-through green with a dotted outline. A digesting segment keeps its tint. */
+/* A segment holding food swells, with a rim to show its shape. */
+.snake-body.bulge { stroke: var(--snake); stroke-width: .06; }
+/* Stealth (Game.Hidden): see-through green with a dotted outline. */
 .stealth :is(.snake-head, .snake-body) { fill-opacity: .4; stroke: var(--snake); stroke-width: .065; stroke-linecap: round; stroke-dasharray: 0 .11; }
-.stealth :is(.snake-head, .snake-body):not(.digest) { fill: #8dffb8; }
+.stealth :is(.snake-head, .snake-body) { fill: #8dffb8; }
 .stealth .snake-eye { fill: var(--snake); }
 .stealth.folded { animation: fold-away .25s forwards; }
 @keyframes fold-away { to { opacity: 0; } }
@@ -332,9 +334,9 @@ textarea {
 .shop-seg-box { fill: var(--snake-body); stroke: transparent; stroke-width: .06; }
 .shop-seg.empty .shop-seg-box { fill: #18603a; stroke: #2bb66a; stroke-dasharray: .1 .08; }
 .shop-seg.filled { cursor: grab; }
-/* The backpack's segments: as the body looks in play, with food tinted. */
+/* The backpack's segments: as the body looks in play, those with food bulging. */
 .shop-seg.bare .shop-seg-box { fill: #18603a; stroke: #2bb66a; }
-.shop-seg.food .shop-seg-box { fill: #b4513b; }
+.shop-seg.food .shop-seg-box { fill: var(--snake-body); stroke: var(--snake); }
 .shop-seg.can-drop .shop-seg-box { stroke: #fde047; stroke-dasharray: none; }
 .shop-seg.over .shop-seg-box { fill: #3a8f5e; stroke: #fff; stroke-width: .09; }
 .shop-seg.selected .shop-seg-box { stroke: #fff; stroke-width: .08; stroke-dasharray: none; }

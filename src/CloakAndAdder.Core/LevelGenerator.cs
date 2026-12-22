@@ -153,7 +153,17 @@ public static class LevelGenerator
             // Make up for any intel it took the spot of.
             TopUpIntel(level, rng, intel);
         }
+
+        // 7. Rations in the reward spots left over, once intel, keycards and the briefcase have theirs.
+        PlaceRations(level);
         return level;
+    }
+
+    private static void PlaceRations(Level level)
+    {
+        foreach (var at in level.RewardSpots.Select(r => r.At))
+            if (at != level.Spawn && at != level.Briefcase && !level.Intel.Contains(at) && !level.Keycards.ContainsKey(at) && !level.Crates.Contains(at))
+                level.Rations.Add(at);
     }
 
     /// <summary>Reward spots the briefcase can start on: reachable, with no keycard or crate on them.</summary>

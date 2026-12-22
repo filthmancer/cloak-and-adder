@@ -30,12 +30,15 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.
 - Guards walk straight over your tail.
 - Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
-  shows as a red tint that stays on that cell while your tail slides over it, until it reaches the
+  shows as a bulge that stays on that cell while your tail slides over it, until it reaches the
   end of your tail (or the full segments there) and fills that segment: your food level. Once every
   tail segment is full, they all empty and you grow one segment: a 3-segment tail takes 3 kills to
   grow, a 6-segment tail 6. Segments lost from the end take their food with them. Your food level,
   meals still on their way down included, carries over to the next level with your tail. Head-on
-  (or into a tank) the guard blocks your way.
+  (or into a tank) the guard blocks your way. **Rations** left on the floor are food too: move your
+  head onto one and it fills a segment the same way.
+- **Ghost bonus:** clear a level with no guard alerted and none eaten and your tail starts the next
+  level a segment longer.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
 - Fire grates switch on and off on a fixed rhythm. Moving your head onto a grate burns off the last
@@ -140,6 +143,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
     you stops and looks at the cell that segment is on for 3 turns (`GameConfig.RattleSteps`), then carries
     on. Alerted guards keep watching where they saw you. Once per room. Upgrades (150 each): twice per
     room; the same cell rattles again 5 turns after it wears off.
+  - **Pickpocket** (300): when you move and its segment ends up beside (not diagonal to) a guard that
+    is not chasing or searching for you, it lifts the guard's ration, a meal that starts on that segment.
+    Once per guard; tanks carry none. Upgrade (300): the guard is stunned for 3 steps too.
   Tap a passive powerup's segment in a level to switch it off or back on: switched off it does nothing. It
   takes no step, and the switch stays with the powerup from level to level.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
@@ -314,7 +320,9 @@ Rewards are filled before any door is locked, going through the level's reward s
   in its colour, so the snake can always reach a keycard while its door is still shut. A keycard that
   finds no door to lock becomes intel if the level still has room for one, or else nothing.
 
-So rooms with reward spots are what make locked doors possible, and not every spot is filled.
+- **Rations:** every reward spot left over, once intel, keycards and the briefcase have theirs, holds one.
+
+So rooms with reward spots are what make locked doors possible.
 
 ### Adding rooms
 

@@ -18,6 +18,7 @@ public enum PowerupKind
     AutoSentry,
     Gorge,
     ColdBlood,
+    Pickpocket,
 }
 
 /// <summary>One upgrade of a powerup: what it adds and what it costs.</summary>
@@ -70,6 +71,8 @@ public static class Powerups
         new(PowerupKind.Rattle, "Rattle", "Awake guards that have not spotted you stop and look at the cell this segment is on for 3 turns. Once per room.", 150, true,
             new Upgrade("A second use in each room.", 150),
             new Upgrade("The same cell rattles again 5 turns after it wears off.", 150)),
+        new(PowerupKind.Pickpocket, "Pickpocket", "When this segment passes beside a guard that is not chasing you, it lifts their ration: a meal. Once per guard.", 300, false,
+            new Upgrade("The guard is stunned for 3 steps too.", 300)),
     };
 
     public static PowerupDef Get(PowerupKind kind) => All.First(p => p.Kind == kind);

@@ -107,6 +107,8 @@ public sealed class Guard
     /// <summary>World steps left of a stun (Venom Scales): a stunned guard neither moves, turns nor sees.</summary>
     public int Stun { get; internal set; }
     public bool IsStunned => Stun > 0;
+    /// <summary>Its ration has been lifted (Pickpocket): it has no other.</summary>
+    public bool Picked { get; internal set; }
     /// <summary>World steps left of standing and looking at a Rattle.</summary>
     public int Rattled { get; internal set; }
     /// <summary>Where it was looking before a Rattle, to look again once it moves on.</summary>
@@ -291,6 +293,10 @@ public sealed class Game
     /// takes <see cref="Length"/> meals.
     /// </summary>
     public int Food { get; private set; }
+    /// <summary>The level was cleared with no guard alerted or eaten, which earns a tail segment.</summary>
+    public bool GhostBonus => Status == GameStatus.Escaped && !Alerted && GuardsEaten == 0;
+    /// <summary>The length to start the next level with: the ghost bonus's segment included.</summary>
+    public int CarriedLength => Length + (GhostBonus ? 1 : 0);
     /// <summary>The food to start the next level with: the food level plus any meals still on their way down.</summary>
     public int CarriedFood => _growPops > 0 ? 0 : Food + _digests.Count;
     private readonly List<TailEffect> _effects = new();
@@ -335,6 +341,7 @@ public sealed class Game
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
         _crates.UnionWith(level.Crates);
         _intel.UnionWith(level.Intel);
+        _rations.UnionWith(level.Rations);
         Briefcase = level.Briefcase;
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
@@ -366,6 +373,7 @@ public sealed class Game
         var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
         var timers = _timers.ToArray();
         var (briefcase, carried) = (Briefcase, BriefcaseSlot);
+        var rations = _rations.ToArray();
         var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
 
         static void Fill<T>(ICollection<T> into, IEnumerable<T> from)
@@ -387,6 +395,7 @@ public sealed class Game
             Fill(KeysHeld, keys);
             Fill(_crates, crates);
             Fill(_intel, intel);
+            Fill(_rations, rations);
             Fill(_shut, shut);
             Fill(_held, held);
             Fill(_timers, timers);
@@ -901,6 +910,10 @@ public sealed class Game
             && !Guards.Any(g => (g.Position == to || g.WalkTo == to) && (!stayersOnly || Stays(g)));
     }
 
+    private readonly HashSet<Cell> _rations = new();
+    /// <summary>Rations still lying in the level. The head eats one by moving onto it: a meal, like a guard.</summary>
+    public IReadOnlyCollection<Cell> Rations => _rations;
+
     private readonly HashSet<Cell> _shut = new(), _pressed = new(), _held = new();
     /// <summary>World steps each timed button stays pressed once nothing is on it.</summary>
     private readonly Dictionary<Cell, int> _timers = new();
@@ -1065,7 +1078,7 @@ public sealed class Game
         if (Status != GameStatus.Playing) return;
         StepCount++;
         _landed = false;
-        bool moving = false;
+        bool moving = false, slid = false;
         if (dir is { } d && CanMove(d))
         {
             moving = true;
@@ -1081,7 +1094,7 @@ public sealed class Game
                     }
             _cold = Math.Max(0, _cold - 1);
             // A bite, or a guard in the way: the snake stays where it is.
-            _landed = MoveSnake(d);
+            _landed = slid = MoveSnake(d);
         }
         // Waiting is a turn like a move: the snake's part is folding a segment in.
         else if (wait && CanWait)
@@ -1117,8 +1130,35 @@ public sealed class Game
         }
         if (Status != GameStatus.Playing) return;
         UpdateAlerts(world);
+        if (slid && Status == GameStatus.Playing) Pickpocket();
         ApplyGrates();
         CheckTrapped();
+    }
+
+    /// <summary>
+    /// Pickpocket: its segment moving beside a guard that is not after the snake (side by side, not diagonally)
+    /// lifts its ration, a meal that starts on that segment. Once per guard; tanks carry none. Upgraded, the
+    /// guard is stunned too.
+    /// </summary>
+    private void Pickpocket()
+    {
+        // A segment still folded into the last one out has not passed anyone.
+        if (ReadySlot(PowerupKind.Pickpocket) is not { } slot || slot >= _snake.Count) return;
+        var at = _snake[slot];
+        var marks = Guards.Where(g => !g.Picked && !g.IsTank && g.Mode is not (GuardMode.Chase or GuardMode.Search)
+            && Math.Abs(g.Position.X - at.X) + Math.Abs(g.Position.Y - at.Y) == 1).ToList();
+        if (marks.Count == 0) return;
+        foreach (var g in marks)
+        {
+            g.Picked = true;
+            _digests.Add(at);
+            if (LevelOf(PowerupKind.Pickpocket) < 1) continue;
+            g.Stun = Math.Max(g.Stun, Math.Max(1, Config.StunSteps));
+            StopWalk(g);
+        }
+        // Now, not on the next move: by then the tip of the tail has left its cell.
+        Digest();
+        UpdateVision();
     }
 
     /// <summary>Biting a guard from its side or back eats it. From in front, or into a tank, the way is blocked.</summary>
@@ -1163,6 +1203,8 @@ public sealed class Game
             if (!CanEat(bitten, dir)) return false;
             Eat(bitten, target);
         }
+        // Digested like a guard, from the cell the head is on. Gorge only doubles guards.
+        if (_rations.Remove(target)) _digests.Add(target);
 
         if (CanBreak(target))
         {

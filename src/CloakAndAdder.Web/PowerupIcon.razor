@@ -61,6 +61,11 @@
             @* A snowflake. *@
             <path d="M.5 .08V.92M.14 .29L.86 .71M.14 .71L.86 .29" stroke="currentColor" stroke-width=".09" stroke-linecap="round" />
             break;
+        case PowerupKind.Pickpocket:
+            @* A pouch, its neck tied. *@
+            <path d="M.36 .34C.14 .5 .1 .9 .5 .9C.9 .9 .86 .5 .64 .34Z" fill="currentColor" />
+            <path d="M.36 .34L.26 .12Q.5 .24 .74 .12L.64 .34" fill="none" stroke="currentColor" stroke-width=".08" stroke-linejoin="round" />
+            break;
     }
 </g>
 
@@ -82,6 +87,7 @@
         PowerupKind.AutoSentry => "#f87171",
         PowerupKind.Gorge => "#fca5a5",
         PowerupKind.ColdBlood => "#a5f3fc",
+        PowerupKind.Pickpocket => "#fbbf24",
         _ => "#fff",
     };
 }
