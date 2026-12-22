@@ -12,9 +12,9 @@ public class LevelChoiceTests
 
     [Theory]
     [InlineData(1, 3, 5)]
-    [InlineData(2, 3, 7)]
+    [InlineData(2, 4, 6)]
     [InlineData(3, 4, 8)]
-    [InlineData(4, 4, 10)]
+    [InlineData(4, 5, 9)]
     public void ThreeLevelsOfRandomSizesAroundTheStandard(int number, int fewest, int most)
     {
         var pool = Pool();

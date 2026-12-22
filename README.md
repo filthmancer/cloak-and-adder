@@ -82,7 +82,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   the run are left out of later ones wherever another room fits.
 - **Choosing a level:** before each level (after the shop) you pick one of three, shown with their room
   count, objective and the most they can score (keys 1 to 3 work too). Level N has 3 + N rooms as
-  standard, and each choice picks its own count, up to 1 + N/2 (rounded down) either way, so two or three
+  standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:

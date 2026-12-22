@@ -14,7 +14,7 @@ public static class LevelGenerator
     public static int StandardRooms(int levelNumber) => 3 + levelNumber;
 
     /// <summary>How far either way of the standard a choice of level may be.</summary>
-    public static int RoomSpread(int levelNumber) => 1 + levelNumber / 2;
+    public static int RoomSpread(int levelNumber) => 1 + levelNumber / 3;
 
     /// <summary>A level of exactly <paramref name="rooms"/> rooms (2 or more), a quarter of them on side branches.</summary>
     public static Level GenerateSized(RoomPool pool, int seed, int rooms, int coins = 0, IReadOnlyCollection<string>? avoid = null) =>
