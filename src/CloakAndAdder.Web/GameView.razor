@@ -329,14 +329,18 @@
         else if (RunOver)
         {
             var score = RunScore(game);
+            int shown = _revealGame == game ? _revealed : 0;
+            // The multiplier is the last line, so the total only takes it once every line shows.
+            int total = shown == score.Lines.Count ? score.Total : score.Lines.Take(shown).Sum(l => l.Value);
             <div class="overlay score" @onpointerdown:stopPropagation>
                 <div class="panel score-panel">
                     <h1>@(game.Status == GameStatus.Escaped ? "Run complete" : $"{Headline(game.Status)}: run over")</h1>
-                    <p class="score-total">@score.Total<span> points</span></p>
+                    <p class="score-total">@total<span> points</span></p>
                     <ul class="score-list">
-                        @foreach (var line in score.Lines)
+                        @for (int i = 0; i < score.Lines.Count; i++)
                         {
-                            <li><span class="what">@line.What</span><span class="count">@line.Count</span><span class="pts">@line.Points</span></li>
+                            var line = score.Lines[i];
+                            <li><span class="what">@line.What</span><span class="count">@line.Count</span><span class="pts" style="@(i < shown ? null : "visibility: hidden")">@line.Points</span></li>
                         }
                     </ul>
                     @if (game.Status == GameStatus.Escaped)
@@ -820,6 +824,24 @@
             _cameraGame = _game;
             StateHasChanged();
         }
+        if (!RunOver) _revealGame = null;
+        else if (_revealGame != _game) _ = RevealScore(_game!);
+    }
+
+    /// <summary>Shows the run-over screen's point values one at a time. Display only: leaving part way changes nothing.</summary>
+    private async Task RevealScore(Game game)
+    {
+        _revealGame = game;
+        _revealed = 0;
+        int lines = RunScore(game).Lines.Count;
+        while (_revealed < lines)
+        {
+            try { await Task.Delay(RevealMs, _cts.Token); }
+            catch (OperationCanceledException) { return; }
+            if (_revealGame != game) return;
+            _revealed++;
+            StateHasChanged();
+        }
     }
 
     protected override bool ShouldRender()
@@ -1259,7 +1281,12 @@
 
     private static string Signed(int points) => points > 0 ? $"+{points}" : points.ToString();
 
-    private sealed record ScoreLine(string What, string Count, string Points);
+    private sealed record ScoreLine(string What, string Count, string Points, int Value);
+
+    private const int RevealMs = 2000;
+    /// <summary>How many of the run-over screen's point values show, and the game they belong to.</summary>
+    private int _revealed;
+    private Game? _revealGame;
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
     /// <summary>
@@ -1282,13 +1309,13 @@
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var lines = new List<ScoreLine>
         {
-            new("Intel collected", $"{intel} × {IntelPoints}", (intel * IntelPoints).ToString()),
-            new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString()),
-            new("Level size", "", Signed(size)),
-            new("Move bonus", "", Signed(moves)),
+            new("Intel collected", $"{intel} × {IntelPoints}", (intel * IntelPoints).ToString(), intel * IntelPoints),
+            new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString(), objectives * ObjectivePoints),
+            new("Level size", "", Signed(size), size),
+            new("Move bonus", "", Signed(moves), moves),
         };
-        if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString()));
-        lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)));
+        if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString(), held - earned));
+        lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv), 0));
         return new Score((int)Math.Round(held * multiplier), lines);
     }
 
