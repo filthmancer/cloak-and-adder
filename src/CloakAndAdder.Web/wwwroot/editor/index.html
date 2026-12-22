@@ -120,11 +120,14 @@ body.room-mode main { max-width: none; height: 100%; }
 .pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 6); overflow: auto;
   padding: 6px; gap: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); overscroll-behavior: contain; }
 .pop label { font-size: 11px; gap: 2px; }
-/* A selected entity's popup: a tight header (settings, copy, delete and a guard's node buttons) that is always there, and the settings
+/* A selected entity's popup: a tight header (name and buttons) that is always there, and the settings
    under it when opened. */
 .box.pop.entity { padding: 0; gap: 0; border: 0; width: max-content; }
 .box.pop.entity.open { width: calc(var(--tile, 32px) * 5); }
-.pop-head { position: sticky; top: 0; z-index: 1; display: flex; flex: none; background: var(--panel); }
+.pop-head { position: sticky; top: 0; z-index: 1; flex: none; background: var(--panel); }
+/* The entity's name, as small as the preview's "Step" count. */
+.pop-name { display: block; padding: 0 3px; font: 11px/1.2 var(--display); color: var(--muted); white-space: nowrap; }
+.pop-btns { display: flex; }
 .pop-head .sq { width: 30px; height: 30px; }
 #pop-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .pop-body { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
@@ -1156,31 +1159,33 @@ function renderSettings() {
   placeSettings(what);
   box.scrollTop = scroll;
 }
-// The top of a selected entity's popup: the arrow that opens its settings if it has any, copy, delete, and for a
-// guard a plus that adds a path node and, on any node but the first (the guard itself), a minus that removes it.
+// The top of a selected entity's popup: its name, then the arrow that opens its settings if it has any, then copy
+// and delete. A guard also has a plus that adds a path node. Any node but the first (the guard itself) is a path
+// node, with a minus that removes it in place of copy and delete, which act on the whole guard.
 const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 function popHead(what) {
-  const name = what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[tileAt(state.room, what.cell[0], what.cell[1])];
+  const pathNode = !!what.guard && state.sel.node > 0 && !!what.guard.path[state.sel.node];
+  const name = pathNode ? `Node ${state.sel.node + 1}` : what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[tileAt(state.room, what.cell[0], what.cell[1])];
   const copyB = el("button", { type: "button", class: "sq", id: "pop-copy", "aria-label": `Copy this ${name.toLowerCase()}`, title: "Copy: paint more like this", onclick: copySelection });
   copyB.innerHTML = COPY_ICON;   // fixed markup
   const delB = el("button", { type: "button", class: "sq danger", id: "pop-delete", "aria-label": `Delete this ${name.toLowerCase()}`, title: "Delete", onclick: deleteSelection });
   delB.innerHTML = TRASH_ICON;   // fixed markup
-  const head = el("div", { class: "pop-head" }, copyB, delB);
+  const btns = el("div", { class: "pop-btns" }, ...(pathNode ? [] : [copyB, delB]));
   if (!what.tile) {
     const moreB = el("button", { type: "button", class: "sq", id: "pop-more", "aria-label": `${name} settings`, "aria-expanded": String(state.settingsOpen), title: "Settings", onclick: () => { state.settingsOpen = !state.settingsOpen; render(); } });
     moreB.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    head.prepend(moreB);
+    btns.prepend(moreB);
   }
   if (what.guard) {
     const node = (id, label, d, onclick) => {
       const b = el("button", { type: "button", class: "sq", id, "aria-label": label, title: label, onclick });
       b.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;   // fixed markup
-      head.append(b);
+      btns.append(b);
     };
     node("pop-add-node", "Add a path node", "M8 3.5v9M3.5 8h9", addNode);
-    if (what.guard.path[state.sel.node] && state.sel.node > 0) node("pop-remove-node", "Remove this path node", "M3.5 8h9", () => removeNode());
+    if (pathNode) node("pop-remove-node", "Remove this path node", "M3.5 8h9", () => removeNode());
   }
-  return head;
+  return el("div", { class: "pop-head" }, el("span", { class: "pop-name", text: name }), btns);
 }
 // Copy: the tool for the selected entity becomes the brush, with the entity's settings. A copied guard
 // brings its whole patrol, moved to wherever it is painted.
