@@ -104,6 +104,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
     your tail is not stunned again.
   - **Body Armour** (30): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
     the end of your tail goes first).
+  - **Sledgehammer** (50): move into a destructible (cracked) wall to smash it. It is not used up, and the
+    wall stays open for the rest of the level. Set **Destructible** on a wall in the room editor.
   - **Ouroboros** (75, active, **Q** or its button): swap ends, the tip of your tail becoming your head.
     Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
   - **Rattle** (60, active, **E** or its button, then a direction): every awake guard in the room turns to

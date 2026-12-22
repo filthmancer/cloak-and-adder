@@ -56,6 +56,8 @@ html, body {
 .floor { fill: var(--floor); }
 .grid-line { fill: none; stroke: var(--grid); stroke-width: .04; }
 .wall { fill: var(--wall); }
+.crack { fill: none; stroke: var(--floor); stroke-width: .07; stroke-linejoin: round; }
+.rubble { fill: none; stroke: var(--wall); stroke-width: .12; stroke-linecap: round; }
 .exit { fill: var(--exit); }
 .exit-mark { fill: none; stroke: #fff; stroke-width: .08; }
 .vision { fill: var(--vision); }

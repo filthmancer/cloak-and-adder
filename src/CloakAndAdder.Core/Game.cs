@@ -392,7 +392,12 @@ public sealed class Game
     private bool _screened;
 
     /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
-    public bool IsOpen(Cell c) => Level.IsWalkable(c) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.Contains(c);
+    public bool IsOpen(Cell c) => (Level.IsWalkable(c) || _broken.Contains(c)) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.Contains(c);
+
+    private readonly HashSet<Cell> _broken = new();
+    /// <summary>Destructible walls smashed this level: floor from then on.</summary>
+    public IReadOnlySet<Cell> Broken => _broken;
+    private bool CanBreak(Cell c) => Level.Breakables.Contains(c) && !_broken.Contains(c) && CountOf(PowerupKind.Sledgehammer) > 0;
 
     private readonly HashSet<Cell> _crates = new();
     private readonly HashSet<Cell> _coins = new();
@@ -469,7 +474,7 @@ public sealed class Game
         var body = _snake;
         if (HasMoved && dir == Heading.Opposite()) return false;
         var target = body[0].Step(dir);
-        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir))) return false;
+        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir)) && !CanBreak(target)) return false;
         if (guardsBlock && Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir))) return false;
         // The tail tip moves out of the way unless the snake is still growing.
         int solid = body.Count < Length ? body.Count : body.Count - 1;
@@ -578,6 +583,7 @@ public sealed class Game
             Eat(bitten, target);
         }
 
+        if (CanBreak(target)) _broken.Add(target);
         int before = _snake.Count;
         _snake.Insert(0, target);
         if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);

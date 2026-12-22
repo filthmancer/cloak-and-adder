@@ -297,6 +297,7 @@ public static class LevelGenerator
             if (g.Hold) level.HoldGates.Add(origin + g.At);
         }
         foreach (var c in room.Crates) level.Crates.Add(origin + c);
+        foreach (var c in room.Breakables) level.Breakables.Add(origin + c);
         level.RewardSpots.AddRange(room.Rewards.Select(r => r with { At = origin + r.At }));
         level.Rooms.Add(new PlacedRoom(room, origin));
         return marks;

@@ -47,6 +47,8 @@ public sealed class Level
     public HashSet<Cell> HoldGates { get; } = new();
     /// <summary>Where the pushable crates start.</summary>
     public HashSet<Cell> Crates { get; } = new();
+    /// <summary>Wall tiles a snake with a Sledgehammer can smash.</summary>
+    public HashSet<Cell> Breakables { get; } = new();
     /// <summary>Where the coins lie: in reward spots, topped up at random to the level's count.</summary>
     public HashSet<Cell> Coins { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>

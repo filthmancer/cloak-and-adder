@@ -18,6 +18,19 @@
         <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet" style="--world-delay: @(WorldDelayMs)ms">
             <g class="@(_game == _cameraGame ? "camera" : "camera snap")" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
+                @* Destructible walls are cracked until smashed, then floor. *@
+                @foreach (var cell in game.Level.Breakables)
+                {
+                    if (game.Broken.Contains(cell))
+                    {
+                        <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="floor" />
+                        <path d="M@(cell.X).2 @(cell.Y).7h.14M@(cell.X).62 @(cell.Y).3h.16M@(cell.X).66 @(cell.Y).76h.1" class="rubble" />
+                    }
+                    else
+                    {
+                        <path d="M@(cell.X).5 @(cell.Y)l-.14 .34 .22 .2-.18 .46M@(cell.X).36 @(cell.Y).34l-.36 .14M@(cell.X).58 @(cell.Y).54l.42 .12" class="crack" />
+                    }
+                }
 
                 @* Where guards were eaten: a faint splatter for the rest of the level. *@
                 @foreach (var c in game.Splatters)

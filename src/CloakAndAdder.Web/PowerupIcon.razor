@@ -36,6 +36,11 @@
             @* A shield. *@
             <path d="M.5 .08L.84 .22V.48C.84 .7 .68 .84 .5 .92C.32 .84 .16 .7 .16 .48V.22Z" fill="currentColor" />
             break;
+        case PowerupKind.Sledgehammer:
+            @* A hammer, head up. *@
+            <path d="M.18 .86L.6 .44" stroke="currentColor" stroke-width=".11" stroke-linecap="round" />
+            <path d="M.44 .2L.62 .08L.92 .38L.8 .56Z" fill="currentColor" stroke="currentColor" stroke-width=".06" stroke-linejoin="round" />
+            break;
     }
 </g>
 
@@ -52,6 +57,7 @@
         PowerupKind.Rattle => "#fde047",
         PowerupKind.VenomScales => "#a3e635",
         PowerupKind.BodyArmour => "#e2e8f0",
+        PowerupKind.Sledgehammer => "#f9a8d4",
         _ => "#fff",
     };
 }

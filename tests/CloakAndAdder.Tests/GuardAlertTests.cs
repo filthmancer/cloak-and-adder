@@ -505,4 +505,23 @@ public class GuardAlertTests
 
     private static string RoomsJson([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
         System.IO.Path.Combine(System.IO.Path.GetDirectoryName(here)!, "..", "..", "src", "CloakAndAdder.Web", "wwwroot", "rooms.json");
+
+    [Fact]
+    public void SledgehammerBreaksOnlyDestructibleWalls()
+    {
+        var level = new Level(7, 7) { Spawn = new Cell(3, 3) };
+        for (int y = 0; y < 7; y++)
+            for (int x = 0; x < 7; x++)
+                level[new Cell(x, y)] = x == 0 || y == 0 || x == 6 || y == 6 ? Tile.Wall : Tile.Floor;
+        level[new Cell(3, 2)] = level[new Cell(2, 3)] = Tile.Wall;
+        level.Breakables.Add(new Cell(3, 2));
+
+        Assert.False(new Game(level).CanMove(Dir.N));
+        var game = new Game(level, powerups: new Dictionary<int, PowerupKind> { [1] = PowerupKind.Sledgehammer });
+        Assert.False(game.CanMove(Dir.W));
+        game.Step(Dir.N);
+        Assert.Equal(new Cell(3, 2), game.Head);
+        Assert.Contains(new Cell(3, 2), game.Broken);
+        Assert.True(game.IsOpen(new Cell(3, 2)));
+    }
 }

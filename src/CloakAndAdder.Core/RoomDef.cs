@@ -108,6 +108,8 @@ public sealed class RoomDef
     public IReadOnlyList<GateDef> Gates { get; init; } = Array.Empty<GateDef>();
     /// <summary>Pushable crates, by the floor cell each starts on.</summary>
     public IReadOnlyList<Cell> Crates { get; init; } = Array.Empty<Cell>();
+    /// <summary>Interior wall cells a Sledgehammer can smash.</summary>
+    public IReadOnlyList<Cell> Breakables { get; init; } = Array.Empty<Cell>();
     /// <summary>Reward spots, each of which may hold a coin or a keycard in a level.</summary>
     public IReadOnlyList<RewardDef> Rewards { get; init; } = Array.Empty<RewardDef>();
 
@@ -179,6 +181,7 @@ public sealed class RoomDef
             Buttons = Buttons.Select(b => new ButtonDef(Map(b.At), b.Links.Select(Map).ToList())).ToList(),
             Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
             Crates = Crates.Select(Map).ToList(),
+            Breakables = Breakables.Select(Map).ToList(),
             Rewards = Rewards.Select(r => r with { At = Map(r.At) }).ToList(),
             StartOnly = StartOnly,
         };
@@ -336,6 +339,16 @@ public sealed class RoomDef
             foreach (var c in cratesEl.EnumerateArray())
                 crates.Add(FloorCell(c.GetProperty("at"), "crate"));
 
+        // Destructible walls: {"at":[x,y]}. One no longer on an interior wall is ignored.
+        var breakables = new List<Cell>();
+        if (e.TryGetProperty("breakable", out var breakEl) && breakEl.ValueKind == JsonValueKind.Array)
+            foreach (var b in breakEl.EnumerateArray())
+            {
+                var at = b.GetProperty("at");
+                var c = new Cell(at[0].GetInt32(), at[1].GetInt32() + shift);
+                if (IsInterior(c) && tiles[c.Y][c.X] == '#') breakables.Add(c);
+            }
+
         // Rewards: {"at":[x,y],"item":"random"|"coin"|"keycard"} on floor cells, one per cell. Rooms from
         // before rewards had coins ({"at":[x,y]}), which become coin rewards, and 'k' keycard spot tiles,
         // which become keycard rewards.
@@ -360,6 +373,7 @@ public sealed class RoomDef
             Buttons = buttons,
             Gates = gates,
             Crates = crates.Distinct().ToList(),
+            Breakables = breakables.Distinct().ToList(),
             Rewards = rewards.Select(r => new RewardDef(r.Key, r.Value)).ToList(),
             StartOnly = string.Equals(Str(e, "type"), "start", StringComparison.OrdinalIgnoreCase),
             Id = id,

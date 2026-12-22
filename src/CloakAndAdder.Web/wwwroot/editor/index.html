@@ -233,6 +233,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .m-gate { fill: #3d5c63; }
 .m-coin { fill: #f2c335; stroke: #a8811a; stroke-width: .06; pointer-events: none; }
 .m-crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; pointer-events: none; }
+.m-crack { fill: none; stroke: var(--floor); stroke-width: .07; stroke-linejoin: round; pointer-events: none; }
 .m-crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; pointer-events: none; }
 .m-gate-bar { stroke: var(--switch); stroke-width: .1; stroke-linecap: round; pointer-events: none; }
 .m-gate.open { fill: none; stroke: var(--switch); stroke-width: .05; stroke-dasharray: .12 .1; opacity: .6; }
@@ -495,7 +496,7 @@ function blankRoom() {
   const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
   let id = "new-room";
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
-  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, startOnly: false };
+  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, breakable: {}, startOnly: false };
 }
 const DEFAULT_GRATE = { on: 1, off: 4, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -562,6 +563,8 @@ function normalizeRoom(raw) {
     buttons: {},
     gates: {},
     rewards: {},
+    // Destructible walls, under "x,y". Mirrors RoomDef.Breakables.
+    breakable: {},
     // A start room only: it can begin a level but is never placed anywhere else. Mirrors RoomDef.StartOnly.
     startOnly: String(raw.type || "").toLowerCase() === "start",
     doorCells: { N: [], E: [], S: [], W: [] },
@@ -591,6 +594,10 @@ function normalizeRoom(raw) {
     room.buttons[x + "," + y] = { links: (Array.isArray(b.links) ? b.links : []).map(t => [t[0] | 0, t[1] | 0]) };
   }
   pruneLinks(room);
+  for (const b of Array.isArray(raw.breakable) ? raw.breakable : []) {
+    const x = b && b.at ? b.at[0] | 0 : -1, y = b && b.at ? b.at[1] | 0 : -1;
+    if (inside(x, y) && tileAt(room, x, y) === "#") room.breakable[x + "," + y] = true;
+  }
   for (const c of Array.isArray(raw.crates) ? raw.crates : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
     if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "c");
@@ -672,6 +679,7 @@ const tileAt = (room, x, y) => room.tiles[y][x];
 // Crates block guards and their sight like walls. Mirrors Game.IsOpen.
 const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#" && tileAt(room, x, y) !== "c";
 function setTile(room, x, y, ch) {
+  delete room.breakable[x + "," + y];
   const row = room.tiles[y];
   room.tiles[y] = row.slice(0, x) + ch + row.slice(x + 1);
 }
@@ -821,7 +829,7 @@ function exportRoom(room) {
   const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
   const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
   const rewards = findAll(room, "k").map(c => ({ at: c, item: rewardAt(room, c[0], c[1]).item }));
-  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), breakable: findAll(room, "#").filter(c => room.breakable[c.join()]).map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -832,6 +840,7 @@ function roomJson(room, indent) {
     (r.gates.length ? `${p}  "gates": [${r.gates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") +
     (r.crates.length ? `${p}  "crates": [${r.crates.map(c => q(c)).join(", ")}],\n` : "") +
+    (r.breakable.length ? `${p}  "breakable": [${r.breakable.map(c => q(c)).join(", ")}],\n` : "") +
     (r.rewards.length ? `${p}  "rewards": [${r.rewards.map(c => q(c)).join(", ")}],\n` : "") + `${p}  "guards": [${r.guards.map(g => q(g)).join(", ")}]\n${p}}`;
 }
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
@@ -941,7 +950,7 @@ function pickTool(id) {
   if (state.tool === id) {
     if (toolHasSettings(id)) state.brushOpen = !state.brushOpen;
     else state.tool = null;
-  } else { state.tool = id; state.brushOpen = true; if (brush[id] && brush[id].copy) delete brush[id].copy; }
+  } else { state.tool = id; state.brushOpen = true; if (brush[id] && brush[id].copy) delete brush[id].copy; delete brush["#"]; }
   render();
 }
 // A tool can be tapped (pick it as the brush) or dragged from the palette and dropped on a cell.
@@ -1054,6 +1063,7 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "d") return { gate: gateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "b") return { button: buttonAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "k") return { reward: rewardAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "#") return { wall: sel.x + "," + sel.y, cell: [sel.x, sel.y] };
   // Entities with no settings of their own still get the popup, for its copy and delete buttons.
   if (!tool && sel && sel.kind === "tile" && "SXc".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
@@ -1130,12 +1140,14 @@ function renderSettings() {
   else if (what.gate) box.append(...gateFields("d", what.gate));
   else if (what.button) box.append(...buttonFields(what.button));
   else if (what.tile) {}
+  else if (what.wall) box.append(pick("w-break", "Destructible", state.room.breakable[what.wall] ? 1 : 0, [[0, "No"], [1, "Yes"]], v => { if (v === "1") state.room.breakable[what.wall] = true; else delete state.room.breakable[what.wall]; }),
+    el("p", { class: "hint", text: "A snake with a Sledgehammer can smash a destructible wall." }));
   else {
     const g = what.guard;
     box.append(nodeList(g), ...guardFields(g));
   }
   const NAMES = { f: "fire grate", d: "door", k: "reward" };
-  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : "Fire grate settings");
+  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : what.wall ? "Wall settings" : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
 }
@@ -1166,6 +1178,7 @@ function copySelection() {
     if (tool === "f") brush.f = { ...room.grates[key] };
     if (tool === "d") brush.d = { ...room.gates[key] };
     if (tool === "k") brush.k = { ...room.rewards[key] };
+    if (tool === "#") brush["#"] = { breakable: !!room.breakable[key] };
   }
   state.tool = tool; state.brushOpen = true; state.sel = null;
   toast(`Painting copies of this ${(tool === "G" ? "Guard" : tool === "T" ? "Tank" : TILE_NAME[tool]).toLowerCase()}.`);
@@ -1303,6 +1316,7 @@ function renderBoard() {
       else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
+    if (ch === "#" && room.breakable[x + "," + y]) svg.append(sv("path", { d: `M${x + .5} ${y}l-.14 .34 .22 .2-.18 .46M${x + .36} ${y + .34}l-.36 .14M${x + .58} ${y + .54}l.42 .12`, class: "m-crack" }));
     if (ch === "c") {
       svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
       svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));
@@ -1500,8 +1514,10 @@ function moveSelection(x, y) {
   if (sel.kind === "tile") {
     const ch = tileAt(room, sel.x, sel.y);
     if (tileAt(room, x, y) !== "." || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
+    const breakable = room.breakable[sel.x + "," + sel.y];
     setTile(room, sel.x, sel.y, ".");
     setTile(room, x, y, ch);
+    if (breakable) room.breakable[x + "," + y] = true;
     if (ch === "f") { room.grates[x + "," + y] = grateAt(room, sel.x, sel.y); delete room.grates[sel.x + "," + sel.y]; }
     if (ch === "d") { room.gates[x + "," + y] = gateAt(room, sel.x, sel.y); delete room.gates[sel.x + "," + sel.y]; }
     if (ch === "b") { room.buttons[x + "," + y] = buttonAt(room, sel.x, sel.y); delete room.buttons[sel.x + "," + sel.y]; }
@@ -1566,6 +1582,7 @@ function applyAt(tool, x, y, first, dropped) {
   else if (tool === "#") {
     if (tileAt(room, x, y) === tool) return dropped ? render() : undefined;
     setTile(room, x, y, tool);
+    if (brush["#"]?.breakable) room.breakable[x + "," + y] = true;
     state.sel = dropped ? { kind: "tile", x, y } : null;
   }
   else if (!first) { pendingToggle = false; return tool ? undefined : moveSelection(x, y); }

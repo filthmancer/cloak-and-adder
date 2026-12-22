@@ -13,6 +13,7 @@ public enum PowerupKind
     Rattle,
     VenomScales,
     BodyArmour,
+    Sledgehammer,
 }
 
 /// <summary>One powerup in the shop: what it is called, what it does, what it costs and whether it is used by hand.</summary>
@@ -32,6 +33,7 @@ public static class Powerups
         new(PowerupKind.HeatProofScales, "Heat-Proof Scales", "The first fire grate burn in each room does no harm. Each copy shields one more burn.", 40, false),
         new(PowerupKind.VenomScales, "Venom Scales", "A guard that walks onto your tail is stunned for 5 steps: it neither moves nor sees.", 40, false),
         new(PowerupKind.BodyArmour, "Body Armour", "Takes one hit from a guard in place of a tail segment, then breaks.", 30, false),
+        new(PowerupKind.Sledgehammer, "Sledgehammer", "Move into a cracked wall to smash through it.", 50, false),
         new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 75, true),
         new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room turns to face the way you choose. Once per room per copy.", 60, true),
     };
