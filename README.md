@@ -85,8 +85,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 40 moves a room, waits counted. Clearing a level within 60% of par scores 100 points,
-  within 70% 75, within 80% 50 and within 90% 25. Slower scores nothing and never takes points away.
+- **Moves:** par is 40 moves a room, waits counted. Clearing a level at or under par scores 50 points,
+  and within 60% of par another 100, within 70% 75, within 80% 50 or within 90% 25. Over par scores nothing
+  and never takes points away.
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
