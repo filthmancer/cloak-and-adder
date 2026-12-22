@@ -175,7 +175,7 @@
                     <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
                         @* Bumping an alerted guard: the head lunges forward. Bites alternate two classes so back-to-back ones each play. *@
                         <g class="@(game.StepCount == game.LastBiteStep ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
-                            <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="@(game.Digests.Contains(game.Head) ? "snake-head digest" : "snake-head")" />
+                            <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="@(game.Growing || game.Digests.Contains(game.Head) ? "snake-head digest" : "snake-head")" />
                             <circle cx=".347" cy=".33" r=".068" class="snake-eye" />
                             <circle cx=".653" cy=".33" r=".068" class="snake-eye" />
                         </g>
@@ -1411,8 +1411,8 @@
         {
             if (_debugShop is not null && _game is { } game) return game.Length;
             int length = Math.Max(1, _startLength ?? _config.SnakeLength);
-            // Food enough to fill the tail grows it as the level starts.
-            return length > 1 && _startFood >= length - 1 ? length + 1 : length;
+            // Food enough to fill the tail and head grows it as the level starts.
+            return length > 1 && _startFood >= length ? length + 1 : length;
         }
     }
 

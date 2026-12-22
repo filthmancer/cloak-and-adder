@@ -266,13 +266,16 @@ public sealed class Game
     private readonly List<Cell> _digests = new();
     /// <summary>
     /// The food level: tail segments, counted from the end, full of a digested guard (drawn red). When every
-    /// tail segment is full they all empty and the tail grows by one, so a longer tail needs more kills to grow.
+    /// tail segment is full the head is next: filling it grows the tail by one and empties the rest, so a growth
+    /// takes <see cref="Length"/> meals.
     /// </summary>
     public int Food { get; private set; }
     /// <summary>The food to start the next level with: the food level plus any meals still on their way down.</summary>
     public int CarriedFood => _growPops > 0 ? 0 : Food + _digests.Count;
     private readonly List<TailEffect> _effects = new();
     private int _effectIds, _growPops;
+    /// <summary>The head has just filled: the new segment comes out on the next move.</summary>
+    public bool Growing => _growPops > 0;
     /// <summary>Cells where a guard was eaten, marked for the rest of the level.</summary>
     public IReadOnlySet<Cell> Splatters => _splatters;
     /// <summary>Cells holding a guard the snake is digesting. The segment on one is drawn tinted.</summary>
@@ -294,7 +297,7 @@ public sealed class Game
         Length = Math.Max(1, length ?? Config.SnakeLength);
         // Food carried from the last level; enough to fill the whole tail grows it straight away.
         Food = Math.Max(0, food);
-        if (Length > 1 && Food >= Length - 1)
+        if (Length > 1 && Food >= Length)
         {
             Length++;
             Food = 0;
@@ -1323,12 +1326,12 @@ public sealed class Game
 
     /// <summary>
     /// A meal stays on the cell it was eaten on while the snake slides over it, until the segment on it is
-    /// the last empty one: then that segment fills. Once every tail segment is full the snake grows by one,
+    /// the last empty one: then that segment fills, the head last. Once the head fills the snake grows by one,
     /// so the next move adds a segment and empties the rest. A meal on a segment knocked off is lost.
     /// </summary>
     private void Digest()
     {
-        bool full = _growPops > 0 || Food >= Length - 1;
+        bool full = _growPops > 0 || Food >= Length;
         for (int i = _digests.Count - 1; i >= 0 && !full; i--)
         {
             int at = _snake.IndexOf(_digests[i]);
@@ -1336,7 +1339,7 @@ public sealed class Game
             _digests.RemoveAt(i);
             if (at < 0) continue;
             Food++;
-            full = Food >= Length - 1;
+            full = Food >= Length;
             if (full)
             {
                 Length++;
