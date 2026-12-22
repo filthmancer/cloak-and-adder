@@ -284,6 +284,7 @@ public sealed class Game
         _coins.UnionWith(level.Coins);
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
+        UpdateGates();
         UpdateVision();
         UpdateAlerts(false);
     }
@@ -372,6 +373,8 @@ public sealed class Game
     /// <summary>After an ability: the guards look again, and the snake may have reached the exit or be stuck.</summary>
     private void AfterAbility()
     {
+        // Ouroboros can change rooms, which sends guards back to their posts, on or off buttons.
+        UpdateGates();
         UpdateVision();
         if (Level[Head] == Tile.Exit) { Status = GameStatus.Escaped; return; }
         UpdateAlerts(false);
@@ -433,7 +436,7 @@ public sealed class Game
     public bool IsActive(Cell button) => _pressed.Contains(button);
 
     /// <summary>
-    /// Presses the buttons the snake lies on, and opens or shuts the doors: a door is triggered while every
+    /// Presses the buttons the snake, a crate or a guard is on, and opens or shuts the doors: a door is triggered while every
     /// button linked to it is pressed. A door that keeps its state stays triggered once it is, holding its
     /// buttons down. A door that would shut on the snake or a guard stays open until its cell is clear.
     /// </summary>
@@ -443,7 +446,7 @@ public sealed class Game
         var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (Button: b.Key, Gate: t))).ToLookup(l => l.Gate, l => l.Button);
         _pressed.Clear();
         foreach (var b in Level.Buttons.Keys)
-            if (_snake.Contains(b) || _crates.Contains(b)) _pressed.Add(b);
+            if (_snake.Contains(b) || _crates.Contains(b) || Guards.Any(g => g.Position == b)) _pressed.Add(b);
         foreach (var gate in Level.Gates.Keys)
             if (!_held.Contains(gate) && Level.HoldGates.Contains(gate) && feeds[gate].Any() && feeds[gate].All(_pressed.Contains))
                 _held.Add(gate);
@@ -525,7 +528,12 @@ public sealed class Game
             if (world) _worldWait = 0;
         }
         UpdateGates();
-        if (world) StepWorld();
+        if (world)
+        {
+            StepWorld();
+            // Again, so a guard works a button on the step it walks on or off it, as the snake does.
+            UpdateGates();
+        }
         UpdateVision();
 
         // Judge the new state as a whole. Reaching the exit gets you out before anyone can react.

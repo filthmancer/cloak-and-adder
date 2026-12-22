@@ -525,3 +525,37 @@ public class GuardAlertTests
         Assert.True(game.IsOpen(new Cell(3, 2)));
     }
 }
+
+public class GuardButtonTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GuardPressesAButtonOnTheStepItWalksOnOrOff(bool hold)
+    {
+        var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(1, 14) };
+        for (int x = 0; x < level.Width; x++)
+            for (int y = 0; y < level.Height; y++)
+                level[new Cell(x, y)] = x == 0 || y == 0 || x == level.Width - 1 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
+        Cell button = new(6, 2), gate = new(8, 8), a = new(5, 2), c = new(7, 2);
+        level.Buttons[button] = new[] { gate };
+        level.Gates[gate] = false;
+        if (hold) level.HoldGates.Add(gate);
+        var north = new Cell(0, -1);
+        level.Guards.Add(new GuardSpawn(new[] { a, button, c, button }, new[] { 1, 1, 1, 1 }, new[] { north, north, north, north }, false));
+        var game = new Game(level, new GameConfig { TurnBased = false });
+        var guard = game.Guards.Single();
+        Assert.False(game.IsGateOpen(gate));
+
+        bool been = false;
+        for (int t = 0; t < 12; t++)
+        {
+            game.Step(null);
+            bool on = guard.Position == button;
+            been |= on;
+            Assert.Equal(on || hold && been, game.IsPressed(button));
+            Assert.Equal(on || hold && been, game.IsGateOpen(gate));
+        }
+        Assert.True(been);
+    }
+}

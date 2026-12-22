@@ -37,7 +37,7 @@ public sealed record GrateDef(Cell At, int On, int Off, int Delay)
 }
 
 /// <summary>
-/// A floor button in a room template. The snake presses it by lying on it. Each cell in <see cref="Links"/>
+/// A floor button in a room template. The snake presses it by lying on it, a guard by standing on it. Each cell in <see cref="Links"/>
 /// is a door it helps work: a door triggers only while every button linked to it is pressed.
 /// </summary>
 public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links);
