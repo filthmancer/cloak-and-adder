@@ -4,12 +4,14 @@ using Xunit;
 public class MoveScoreTests
 {
     [Theory]
-    [InlineData(40, 100)]
-    [InlineData(44, 100)]
-    [InlineData(45, 75)]
-    [InlineData(72, 0)]
-    [InlineData(104, -75)]
-    [InlineData(105, -100)]
+    [InlineData(20, 100)]
+    [InlineData(24, 100)]
+    [InlineData(25, 75)]
+    [InlineData(40, 0)]
+    [InlineData(44, 0)]
+    [InlineData(45, -25)]
+    [InlineData(56, -75)]
+    [InlineData(57, -100)]
     [InlineData(999, -100)]
     public void FallsInStepsOfTwentyFive(int moves, int points) => Assert.Equal(points, MoveScore.Points(moves, 40));
 

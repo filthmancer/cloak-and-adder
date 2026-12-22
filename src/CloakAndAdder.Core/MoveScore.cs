@@ -7,7 +7,7 @@ public static class MoveScore
     /// The most moves, as a percentage of par, that earn +100, +75 and so on down to -75, in steps of 25.
     /// Anything slower is -100. These are the numbers to tune.
     /// </summary>
-    private static readonly int[] Bands = { 110, 125, 140, 160, 180, 200, 230, 260 };
+    private static readonly int[] Bands = { 60, 70, 80, 90, 110, 120, 130, 140 };
 
     public static int Points(int moves, int par)
     {
