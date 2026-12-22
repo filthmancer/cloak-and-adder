@@ -167,7 +167,7 @@ public sealed class Guard
     }
 
     /// <summary>Back to how the guard started the level: first route cell, first look, patrolling, unhurt.</summary>
-    /// <param name="at">The route cell to start on, if not the first: a crate now stands on that one.</param>
+    /// <param name="at">The route cell to start on, if not the first, where that one cannot be had.</param>
     internal void Reset(int at = 0)
     {
         RouteIndex = at;
@@ -205,6 +205,7 @@ public sealed class Guard
 /// The tail is also the snake's health: guards, and fire grates lit as the head finishes a move onto them, take tail segments off, and losing
 /// the last one ends the run.
 /// Only the room the snake is in is awake: guards and fire grates elsewhere hold still until it enters.
+/// Guards of a room the snake leaves go home if the doors and crates let them.
 /// Picking up a keycard opens the locked doors of its colour. Reaching the exit tile wins the level.
 /// </summary>
 public sealed class Game
@@ -618,7 +619,7 @@ public sealed class Game
     /// <summary>After an ability or a room restart: the guards look again, and the snake may have reached the exit or be stuck.</summary>
     private void AfterAbility()
     {
-        // Ouroboros can change rooms, which sends guards back to their posts, on or off buttons.
+        // Ouroboros can change rooms, which sends guards home, on or off buttons.
         UpdateGates();
         UpdateVision();
         if (Level[Head] == Tile.Exit) { Status = GameStatus.Escaped; return; }
@@ -626,23 +627,116 @@ public sealed class Game
         CheckTrapped();
     }
 
-    /// <summary>Entering a room wakes it; the room left behind goes to sleep, its living guards back where they started.</summary>
+    /// <summary>Entering a room wakes it; the room left behind goes to sleep, its living guards walking home.</summary>
     private void EnterRoomOfHead()
     {
-        if (Level.IsOnRoomBorder(Head) || Level.RoomOriginOf(Head) == ActiveRoom) return;
-        foreach (var g in Guards)
-            if (g.Room == ActiveRoom) g.Reset(FreePost(g));
+        if (Level.IsOnRoomBorder(Head))
+        {
+            // In a doorway: whoever stands just inside the next room makes way before the head gets there.
+            var beyond = Head.Step(Heading);
+            if (Level.RoomOriginOf(beyond) != ActiveRoom) ClearEntrance(beyond);
+            return;
+        }
+        if (Level.RoomOriginOf(Head) == ActiveRoom) return;
+        // Doors as the snake leaves them, to judge who can get home.
+        UpdateGates();
+        // The doorway it left by: its segment nearest the head on a wall line, or just behind the head.
+        SendHome(ActiveRoom, _snake.Where(Level.IsOnRoomBorder).Append(Head.Step(Heading.Opposite())).First());
         ActiveRoom = Level.RoomOriginOf(Head);
+        ClearEntrance(Head);
         _restoreRoom = RememberRoom();
     }
 
-    /// <summary>The first cell of a guard's route with no crate on it and no other guard's post: where it can be put back.</summary>
-    private int FreePost(Guard g)
+    /// <summary>World steps a guard that was chasing watches the doorway the snake left by, once the snake is back.</summary>
+    private const int WatchSteps = 3;
+
+    /// <summary>
+    /// The guards of the room left behind are back on their posts, calm and unhurt. One cut off from its post
+    /// by a door or crate takes the first node of its patrol it can reach, or else stays where it is, and
+    /// walks back once the way opens. One that was chasing stands watching <paramref name="door"/>, sussing.
+    /// </summary>
+    private void SendHome(Cell room, Cell door)
     {
-        for (int i = 0; i < g.Route.Count; i++)
-            if (!_crates.Contains(g.Route[i]) && (i == 0 || !Guards.Any(o => o != g && o.Route[0] == g.Route[i]))) return i;
-        // shortcut: a guard whose whole route is under crates goes back under one; give it somewhere else if a room allows that.
-        return 0;
+        var guards = Guards.Where(g => g.Room == room).ToList();
+        var homes = guards.ToDictionary(g => g, g =>
+        {
+            var reach = Distances(g, g.Position, null);
+            return Enumerable.Range(0, g.Route.Count)
+                .Where(i => g.IsNode?[i] != false && reach.ContainsKey(g.Route[i]) && !_crates.Contains(g.Route[i])
+                    && (i == 0 || !guards.Any(o => o != g && o.Route[0] == g.Route[i])))
+                .ToList();
+        });
+        var stays = guards.Where(g => homes[g].Count == 0).ToHashSet();
+        var post = new Dictionary<Guard, int>();
+        // No two on one cell: a guard left with no free node stays put, and the others pick again around it.
+        for (bool again = true; again;)
+        {
+            again = false;
+            post.Clear();
+            var taken = stays.Select(g => g.Position).ToHashSet();
+            foreach (var g in guards.Where(g => !stays.Contains(g)))
+            {
+                var free = homes[g].Where(i => !taken.Contains(g.Route[i])).Take(1).ToList();
+                if (free.Count == 0)
+                {
+                    again = stays.Add(g);
+                    break;
+                }
+                post[g] = free[0];
+                taken.Add(g.Route[free[0]]);
+            }
+        }
+        foreach (var g in guards)
+        {
+            bool chased = g.Mode is GuardMode.Chase or GuardMode.Search;
+            if (post.TryGetValue(g, out int at)) g.Reset(at);
+            else
+            {
+                var (here, look) = (g.Position, g.Look);
+                g.Reset();
+                g.Position = g.WalkFrom = g.WalkTo = here;
+                g.Look = look;
+                g.StepClock = 0;
+                g.Mode = GuardMode.Return;
+                g.ReturnIndex = ClosestRouteIndex(g);
+            }
+            g.SawHead = false;
+            if (!chased) continue;
+            // Frozen with the room, so the watch runs from the snake's return.
+            g.Mode = GuardMode.Suss;
+            g.SussArrived = true;
+            g.ModeClock = WatchSteps;
+            g.LastSeen = door;
+            Face(g, door);
+        }
+    }
+
+    /// <summary>
+    /// Coming back to a room, no guard stands on or beside <paramref name="entry"/>, the cell the snake arrives
+    /// on, if further along its patrol there is somewhere else to be. A first visit plays as laid out. Guards
+    /// cut off from their patrol stay where they are, and none is moved onto or off a button.
+    /// </summary>
+    private void ClearEntrance(Cell entry)
+    {
+        var room = Level.RoomOriginOf(entry);
+        if (RoomTurn(room) == 0) return;
+        bool Beside(Cell c) => Math.Abs(c.X - entry.X) + Math.Abs(c.Y - entry.Y) <= 1;
+        foreach (var g in Guards.Where(g => g.Room == room && g.Mode != GuardMode.Return && Beside(g.Position) && !Level.Buttons.ContainsKey(g.Position)))
+        {
+            var reach = Distances(g, g.Position, null);
+            for (int k = 1; k < g.Route.Count; k++)
+            {
+                int i = g.RouteAt(k);
+                var c = g.Route[i];
+                if (Beside(c) || !reach.ContainsKey(c) || _crates.Contains(c) || Level.Buttons.ContainsKey(c) || Guards.Any(o => o.Position == c)) continue;
+                g.RouteIndex = i;
+                g.Position = g.WalkFrom = g.WalkTo = c;
+                g.StepClock = 0;
+                if (g.Mode == GuardMode.Suss) Face(g, g.LastSeen);
+                else g.Look = g.Looks[i];
+                break;
+            }
+        }
     }
 
     /// <summary>Whether a guard can see through this cell: open floor, and not a tail segment while the snake has Screening Scales.</summary>
@@ -942,7 +1036,7 @@ public sealed class Game
                 LockedDoors.Remove(door);
         }
         // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
-        // back where they started. After the pickups, so a restart keeps what the way in picked up.
+        // walking home. After the pickups, so a restart keeps what the way in picked up.
         EnterRoomOfHead();
         return true;
     }

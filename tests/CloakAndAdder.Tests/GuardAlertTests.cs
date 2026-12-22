@@ -223,8 +223,7 @@ public class GuardAlertTests
 
         Assert.Equal(new Cell(11, 7), game.Head);
         Assert.Equal(new Cell(5, 3), guard.Position);
-        Assert.Equal(GuardMode.Patrol, guard.Mode);
-        Assert.Equal(new Cell(0, 1), guard.Look);
+        Assert.Equal(GuardMode.Suss, guard.Mode);   // it was chasing, so it watches the doorway
     }
 
     [Fact]
