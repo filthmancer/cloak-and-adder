@@ -14,7 +14,8 @@
     else
     {
         var game = _game;
-        <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet">
+        bool holdWorld = _heldWorld is var (heldGame, heldStep) && heldGame == game && heldStep == game.StepCount;
+        <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet" style="--world-delay: @(WorldDelayMs)ms">
             <g class="@(_game == _cameraGame ? "camera" : "camera snap")" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
 
@@ -27,41 +28,43 @@
                     </g>
                 }
 
-                @foreach (var cell in game.Vision)
-                {
-                    <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="@(game.AlertVision.Contains(cell) ? "vision near" : "vision")" />
-                }
-                @foreach (var grate in game.Level.Grates)
-                {
-                    var c = grate.At;
-                    <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08"
-                          class="@(game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
-                    <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
-                }
-                @* Buttons, the doors they work, and a line for each link, lit while the button triggers it. *@
-                @foreach (var (button, links) in game.Level.Buttons)
-                {
-                    foreach (var t in links)
+                <WorldLayer Hold="holdWorld">
+                    @foreach (var cell in game.Vision)
                     {
-                        <polyline points="@LinkPoints(button, t)" class="@(game.IsActive(button) ? "link on" : "link")" />
+                        <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="@(game.AlertVision.Contains(cell) ? "vision near" : "vision")" />
                     }
-                }
-                @foreach (var gate in game.Level.Gates.Keys)
-                {
-                    if (game.IsGateOpen(gate))
+                    @foreach (var grate in game.Level.Grates)
                     {
-                        <rect x="@(gate.X).08" y="@(gate.Y).08" width=".84" height=".84" rx=".06" class="gate open" />
+                        var c = grate.At;
+                        <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08"
+                              class="@(game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
+                        <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
                     }
-                    else
+                    @* Buttons, the doors they work, and a line for each link, lit while the button triggers it. *@
+                    @foreach (var (button, links) in game.Level.Buttons)
                     {
-                        <rect x="@gate.X" y="@gate.Y" width="1" height="1" class="gate" />
-                        <path d="M@(gate.X).2 @(gate.Y).5h.6" class="gate-bar" />
+                        foreach (var t in links)
+                        {
+                            <polyline points="@LinkPoints(button, t)" class="@(game.IsActive(button) ? "link on" : "link")" />
+                        }
                     }
-                }
-                @foreach (var button in game.Level.Buttons.Keys)
-                {
-                    <circle cx="@(button.X).5" cy="@(button.Y).5" r=".44" class="@(game.IsPressed(button) ? "button pressed" : "button")" />
-                }
+                    @foreach (var gate in game.Level.Gates.Keys)
+                    {
+                        if (game.IsGateOpen(gate))
+                        {
+                            <rect x="@(gate.X).08" y="@(gate.Y).08" width=".84" height=".84" rx=".06" class="gate open" />
+                        }
+                        else
+                        {
+                            <rect x="@gate.X" y="@gate.Y" width="1" height="1" class="gate" />
+                            <path d="M@(gate.X).2 @(gate.Y).5h.6" class="gate-bar" />
+                        }
+                    }
+                    @foreach (var button in game.Level.Buttons.Keys)
+                    {
+                        <circle cx="@(button.X).5" cy="@(button.Y).5" r=".44" class="@(game.IsPressed(button) ? "button pressed" : "button")" />
+                    }
+                </WorldLayer>
                 @* Crates over the buttons they press (the button's ring shows round the crate). *@
                 @foreach (var crate in game.Crates)
                 {
@@ -98,35 +101,37 @@
                     </g>
                 }
 
-                @foreach (var guard in game.Guards)
-                {
-                    <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor)))">
-                        @* For the world step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
-                        <g class="@(game.Turn == guard.HitTurn ? "attack" : null)" style="@AttackDir(guard)">
-                            <g transform="rotate(@guard.FacingAngle .5 .5)">
-                                <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Hits > 0 ? "guard hurt" : "guard") + (guard.IsTank ? " tank" : "") + (guard.IsStunned ? " stunned" : ""))" />
-                                <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
+                <WorldLayer Hold="holdWorld">
+                    @foreach (var guard in game.Guards)
+                    {
+                        <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor), WorldDelayMs))">
+                            @* For the world step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
+                            <g class="@(game.Turn == guard.HitTurn ? "attack" : null)" style="@AttackDir(guard)">
+                                <g transform="rotate(@guard.FacingAngle .5 .5)">
+                                    <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : guard.Hits > 0 ? "guard hurt" : "guard") + (guard.IsTank ? " tank" : "") + (guard.IsStunned ? " stunned" : ""))" />
+                                    <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
+                                </g>
                             </g>
+                            @if (guard.IsStunned)
+                            {
+                                @* Stunned by venom: a ring of dots over its head, and it neither moves nor sees. *@
+                                <g class="stun-mark"><circle cx=".3" cy="-.08" r=".06" /><circle cx=".5" cy="-.16" r=".06" /><circle cx=".7" cy="-.08" r=".06" /></g>
+                            }
+                            else if (guard.IsAlerted)
+                            {
+                                if (guard.Mode == GuardMode.Suss)
+                                {
+                                    @* "?" while it susses the head out. *@
+                                    <path d="M.39 -.27a.11 .11 0 1 1 .16 .1q-.05 .03 -.05 .09" class="suss-mark" /><circle cx=".5" cy=".03" r=".07" class="alert-mark" />
+                                }
+                                else
+                                {
+                                    <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark chase" /><circle cx=".5" cy=".03" r=".07" class="alert-mark chase" />
+                                }
+                            }
                         </g>
-                        @if (guard.IsStunned)
-                        {
-                            @* Stunned by venom: a ring of dots over its head, and it neither moves nor sees. *@
-                            <g class="stun-mark"><circle cx=".3" cy="-.08" r=".06" /><circle cx=".5" cy="-.16" r=".06" /><circle cx=".7" cy="-.08" r=".06" /></g>
-                        }
-                        else if (guard.IsAlerted)
-                        {
-                            if (guard.Mode == GuardMode.Suss)
-                            {
-                                @* "?" while it susses the head out. *@
-                                <path d="M.39 -.27a.11 .11 0 1 1 .16 .1q-.05 .03 -.05 .09" class="suss-mark" /><circle cx=".5" cy=".03" r=".07" class="alert-mark" />
-                            }
-                            else
-                            {
-                                <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark chase" /><circle cx=".5" cy=".03" r=".07" class="alert-mark chase" />
-                            }
-                        }
-                    </g>
-                }
+                    }
+                </WorldLayer>
                 @* The head over the guards, so its bite lunges visibly into the guard it bumps. *@
                 <g @key="0" class="mover" style="@(SegmentStyle(game, 0))">
                     <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
@@ -138,11 +143,13 @@
                         </g>
                     </g>
                 </g>
-                @* The head would hide its own cell's red: tint it when a guard can see it. *@
-                @if (game.Vision.Contains(game.Head))
-                {
-                    <rect x="@game.Head.X" y="@game.Head.Y" width="1" height="1" class="vision head-seen" />
-                }
+                <WorldLayer Hold="holdWorld">
+                    @* The head would hide its own cell's red: tint it when a guard can see it. *@
+                    @if (game.Vision.Contains(game.Head))
+                    {
+                        <rect x="@game.Head.X" y="@game.Head.Y" width="1" height="1" class="vision head-seen" />
+                    }
+                </WorldLayer>
                 @* Tail segments popping off, and new ones spawning in. Each plays once, then stays invisible. *@
                 @foreach (var effect in game.Effects)
                 {
@@ -158,21 +165,23 @@
                         }
                     </g>
                 }
-                @if (_showTargets)
-                {
-                    foreach (var guard in game.Guards)
+                <WorldLayer Hold="holdWorld">
+                    @if (_showTargets)
                     {
-                        if (game.TargetOf(guard) is { } target)
+                        foreach (var guard in game.Guards)
                         {
-                            var path = game.PathOf(guard);
-                            if (path.Count > 0)
+                            if (game.TargetOf(guard) is { } target)
                             {
-                                <polyline class="guard-path" points="@PathPoints(guard.Position, path)" />
+                                var path = game.PathOf(guard);
+                                if (path.Count > 0)
+                                {
+                                    <polyline class="guard-path" points="@PathPoints(guard.Position, path)" />
+                                }
+                                <rect x="@(target.X).08" y="@(target.Y).08" width=".84" height=".84" rx=".1" class="guard-target" />
                             }
-                            <rect x="@(target.X).08" y="@(target.Y).08" width=".84" height=".84" rx=".1" class="guard-target" />
                         }
                     }
-                }
+                </WorldLayer>
                 @* Fog over everything outside the room the snake is in (its walls stay clear), so other rooms stay unseen. *@
                 <path class="fog" fill-rule="evenodd" d="@FogPath(game)" />
             </g>
@@ -422,6 +431,7 @@
         new(AlertSection, "Search, steps", c => c.SearchSteps, (c, v) => c.SearchSteps = v, 1, 40, 1),
         new(AlertSection, "Hits to kill", c => c.GuardHitPoints, (c, v) => c.GuardHitPoints = v, 1, 10, 1),
         new(AlertSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
+        new(OtherSection, "World delay, ms", c => c.WorldDelayMs, (c, v) => c.WorldDelayMs = v, 0, 100, 10),
         new(OtherSection, "Environment speed factor", c => c.EnvironmentFactor, (c, v) => c.EnvironmentFactor = v, 1, 8, 1),
         new(OtherSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
         new(OtherSection, "Coin base", c => c.CoinBase, (c, v) => c.CoinBase = v, 0, 50, 1),
@@ -496,9 +506,17 @@
     /// </summary>
     private int _motionTenths = DefaultMotionTenths;
     private const int DefaultMotionTenths = 6;
-    /// <summary>The glide into a new cell for a move of <paramref name="moveSteps"/> steps.</summary>
-    private string Glide(int moveSteps) => _motionTenths == 0 ? "; transition: none"
-        : FormattableString.Invariant($"; transition-duration: {_motionTenths * _stepMs * Math.Max(1, moveSteps) / 10}ms; transition-timing-function: ease-out");
+    /// <summary>
+    /// The glide into a new cell for a move of <paramref name="moveSteps"/> steps, drawn <paramref name="delayMs"/>
+    /// late: it is cut short where it would otherwise run past the end of the move.
+    /// </summary>
+    private string Glide(int moveSteps, int delayMs = 0)
+    {
+        if (_motionTenths == 0) return "; transition: none";
+        int moveMs = _stepMs * Math.Max(1, moveSteps);
+        int glideMs = Math.Min(_motionTenths * moveMs / 10, moveMs - delayMs);
+        return FormattableString.Invariant($"; transition-duration: {glideMs}ms; transition-timing-function: ease-out");
+    }
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there.</summary>
     private string SegmentStyle(Game game, int i) => Translate(game.Snake[i])
         + (_snapSnake is var (g, step) && g == game && step == game.StepCount ? "; transition: none" : Glide(1));
@@ -827,7 +845,31 @@
         if (_config.TurnBased && dir is null) return false;
         game.Step(dir);
         _lastStepAt = Environment.TickCount64;
+        HoldWorld(game);
         return true;
+    }
+
+    /// <summary>How late the rest of a step is drawn after the snake: the setting, kept inside the step.</summary>
+    private int WorldDelayMs => Math.Clamp(_config.WorldDelayMs, 0, _stepMs / 2);
+    /// <summary>The step whose world (guards, sight, grates, doors) is not drawn yet: only the snake's move is.</summary>
+    private (Game, int)? _heldWorld;
+
+    /// <summary>Keeps the world as it was on screen for a moment after a step, then draws it.</summary>
+    private void HoldWorld(Game game)
+    {
+        int delay = WorldDelayMs;
+        _heldWorld = delay > 0 ? (game, game.StepCount) : null;
+        if (delay > 0) _ = ReleaseWorld((game, game.StepCount), delay);
+    }
+
+    private async Task ReleaseWorld((Game, int) step, int delayMs)
+    {
+        try { await Task.Delay(delayMs, _cts.Token); }
+        catch (OperationCanceledException) { return; }
+        // A later step holds the world afresh and releases it itself.
+        if (_heldWorld != step) return;
+        _heldWorld = null;
+        StateHasChanged();
     }
 
     /// <summary>
