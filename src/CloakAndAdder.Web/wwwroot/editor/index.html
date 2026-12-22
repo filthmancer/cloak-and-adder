@@ -1050,7 +1050,7 @@ function number(id, label, value, min, max, apply, commit = touch, stacked = fal
 // What the settings popup is showing, if anything: the held tool's values for new things (above the tools),
 // or the selected guard or grate (beside it).
 // A selected entity always gets the popup's header. Whether its settings show under it is one setting for
-// every entity (state.settingsOpen), flipped by the header's arrow or by tapping the selected entity again.
+// every entity (state.settingsOpen), flipped by the header's arrow.
 function settingsFor() {
   if (state.view !== "room") return null;
   const room = state.room, sel = state.sel, tool = state.tool;
@@ -1522,12 +1522,13 @@ function paint(e, first) {
     const t = tileAt(room, x, y), [fx, fy] = linkDrag.from;
     linkDrag.cell = [x, y];
     linkDrag.ok = (x !== fx || y !== fy) && (t === "d" || t === ".");
-    pendingToggle = false;
+    pendingCycle = null;
     return renderBoard();
   }
-  // Pressing a button with no tool in hand selects it, and dragging from it draws a link.
-  if (first && !state.tool && tileAt(room, x, y) === "b") linkDrag = { from: [x, y], cell: [x, y], ok: false };
   applyAt(state.tool, x, y, first, false);
+  // Pressing a button with no tool in hand selects it, and dragging from it draws a link. Not while something
+  // else on its cell is the selection: that is what drags then.
+  if (first && !state.tool && state.sel?.kind === "tile" && tileAt(room, x, y) === "b") linkDrag = { from: [x, y], cell: [x, y], ok: false };
 }
 // Dragging a selected element moves it. A guard is its first path node, so moving one moves the other.
 function moveSelection(x, y) {
@@ -1583,6 +1584,13 @@ function removeAt(tool, x, y) {
   }
   return false;
 }
+// Everything that can be selected on a cell: each guard path node there, then the tile's own entity.
+function stackAt(x, y) {
+  const list = state.room.guards.flatMap((g, i) => g.path.flatMap((p, node) => p[0] === x && p[1] === y ? [{ kind: "guard", i, node }] : []));
+  if (tileAt(state.room, x, y) !== ".") list.push({ kind: "tile", x, y });
+  return list;
+}
+const stackIndex = (list, sel) => list.findIndex(s => JSON.stringify(s) === JSON.stringify(sel));
 // Uses a tool on one cell. `dropped` is true when the tool was dragged here from the palette.
 function applyAt(tool, x, y, first, dropped) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
@@ -1607,19 +1615,18 @@ function applyAt(tool, x, y, first, dropped) {
     if (brush["#"]?.breakable) room.breakable[x + "," + y] = true;
     state.sel = dropped ? { kind: "tile", x, y } : null;
   }
-  else if (!first) { pendingToggle = false; return tool ? undefined : moveSelection(x, y); }
+  else if (!first) { pendingCycle = null; return tool ? undefined : moveSelection(x, y); }
   else if (!tool) {
-    const before = JSON.stringify(state.sel);
-    // The selected guard's own nodes win, then any guard standing or passing here, then the tile.
-    // The selected node first: a node picked in the node list can be dragged even where others share its cell.
-    const cur = selGuard(), own = !cur ? -1 : cur.path[state.sel.node] && at(cur.path[state.sel.node]) ? state.sel.node : cur.path.findIndex(at);
+    // Pressing on the cell of the selection keeps it, so it can be dragged; letting go without dragging moves
+    // the selection on to the next thing on the cell.
+    if (stackIndex(stackAt(x, y), state.sel) >= 0) { pendingCycle = [x, y]; return render(); }
+    // Otherwise: the selected guard's own nodes win, then any guard standing here, then passing, then the tile.
+    const cur = selGuard(), own = !cur ? -1 : cur.path.findIndex(at);
     let i = room.guards.findIndex(g => at(g.path[0])), node = 0;
     if (i < 0) { i = room.guards.findIndex(g => g.path.some(at)); node = i < 0 ? 0 : room.guards[i].path.findIndex(at); }
     if (own >= 0) state.sel = { kind: "guard", i: state.sel.i, node: own };
     else if (i >= 0) state.sel = { kind: "guard", i, node };
     else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
-    // Tapping the selection again toggles its settings, but only once the finger lifts without dragging it.
-    if (state.sel && JSON.stringify(state.sel) === before) pendingToggle = true;
     return render();
   } else if (tool === "G" || tool === "T") {
     if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
@@ -1645,7 +1652,7 @@ function applyAt(tool, x, y, first, dropped) {
 }
 $("board").addEventListener("pointerdown", e => { painting = true; lastCell = ""; $("board").setPointerCapture(e.pointerId); paint(e, true); });
 $("board").addEventListener("pointermove", e => { if (painting) paint(e, false); });
-let pendingToggle = false;
+let pendingCycle = null;
 for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(type, e => {
   painting = false;
   const ld = linkDrag;
@@ -1661,13 +1668,17 @@ for (const type of ["pointerup", "pointercancel"]) $("board").addEventListener(t
         state.sel = { kind: "tile", x: fx, y: fy };
         touch();
       }
-      pendingToggle = false;
+      pendingCycle = null;
       return;
     }
-    if (x !== fx || y !== fy) { pendingToggle = false; renderBoard(); }
+    if (x !== fx || y !== fy) { pendingCycle = null; renderBoard(); }
   }
-  if (pendingToggle && e.type === "pointerup") { state.settingsOpen = !state.settingsOpen; render(); }
-  pendingToggle = false;
+  if (pendingCycle && e.type === "pointerup") {
+    const list = stackAt(...pendingCycle);
+    state.sel = list[(stackIndex(list, state.sel) + 1) % list.length];
+    render();
+  }
+  pendingCycle = null;
 });
 
 $("room-id").addEventListener("input", e => { state.room.id = state.room.name = slug(e.target.value); state.dirty = true; renderChecks(); renderHead(); });
