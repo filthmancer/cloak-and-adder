@@ -29,7 +29,7 @@ public class LevelChoiceTests
             Assert.All(choices, l =>
             {
                 Assert.InRange(l.Rooms.Count, fewest, most);
-                Assert.Equal(10 * (l.Rooms.Count - 3 - number), MoveScore.SizePoints(l, number));
+                Assert.Equal(20 * (l.Rooms.Count - 3 - number), MoveScore.SizePoints(l, number));
             });
         }
         Assert.True(repeated);

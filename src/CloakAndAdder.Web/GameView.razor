@@ -1138,7 +1138,7 @@
     /// <summary>Points a coin is worth.</summary>
     private const int CoinPoints = 10;
     /// <summary>Points for clearing a level with its objective done.</summary>
-    private const int ObjectivePoints = 50;
+    private const int ObjectivePoints = 100;
 
     /// <summary>The snake died, or cleared the last level: the run's score shows. There is no retrying a level.</summary>
     private bool RunOver => _testRoom is null && !_shopOpen && _choices is null && _game is { Status: not GameStatus.Playing } game

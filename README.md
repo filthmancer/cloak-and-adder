@@ -80,12 +80,12 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - **Choosing a level:** before each level (after the shop) you pick one of three, shown with their room
   count, objective and the most they can score (keys 1 to 3 work too). Level N has 3 + N rooms as
   standard, and each choice picks its own count, up to 1 + N/2 (rounded down) either way, so two or three
-  can be the same size. Clearing a level scores 10 points for each
-  room over the standard, and takes 10 for each room under it (never below zero points).
+  can be the same size. Clearing a level scores 20 points for each
+  room over the standard, and takes 20 for each room under it (never below zero points).
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:
   **eat every guard** (only in levels with guards and no tanks), **collect every coin** (levels with
   coins), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
-  level with it done scores 50 points; each coin collected is 10 points. The header shows the objective
+  level with it done scores 100 points; each coin collected is 10 points. The header shows the objective
   and how far along it is, and the level-clear panel what it earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your
   tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
