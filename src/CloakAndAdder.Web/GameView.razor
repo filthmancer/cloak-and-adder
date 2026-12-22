@@ -369,15 +369,11 @@
                 <div class="help-panel" id="how-to-play" @onpointerdown:stopPropagation>
                     <h2>How to play</h2>
                     <ul>
-                        <li>Swipe or use the arrow keys to set off. You keep moving until you hit a wall.</li>
-                        <li>Guards only see your head. In the light red of their sight a guard shows <b>?</b>: it waits a step, walks over to look where it saw you, then goes back. In the dark red near it, it shows <b>!</b> and chases you; if it runs into your head you lose a tail segment. Stay out of its sight and it gives up.</li>
-                        <li>Bite a guard from the side or behind to eat it. A chasing guard can be bitten from any side: two bites kill it. Guards walk straight over your tail.</li>
-                        <li>Coloured doors need the keycard of the same colour.</li>
-                        <li>A lit fire grate burns off a tail segment. Lose your whole tail and the run is over.</li>
-                        <li>A run is @RunLevels levels. Reach the exit to clear a level; your tail comes with you to the next one.</li>
-                        <li>Each level has an objective, shown in the header. Clear the level with it done for @ObjectivePoints points. Coins are @CoinPoints points each.</li>
-                        <li>Between levels, buy powerups from the shop. Tap powerups on your tail during a run to use them.</li>
-                        <li>Score at the end of a run: the points you have left (powerups on your tail add nothing), then ×1.1 for each level cleared with no guard alerted.</li>
+                        <li>Swipe or use the arrow keys to move, and hold to keep going. Tap your head to wait a turn instead: each wait pulls in one tail segment.</li>
+                        <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
+                        <li>Bite a guard from the side or behind to eat it. One showing <b>?</b> or <b>!</b> can be bitten from any side, twice to kill it. Tanks can't be bitten.</li>
+                        <li>Your tail is your health. Guards, fire, getting trapped and restarting a room all cost segments, so don't run out.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points. Buy powerups between levels, and tap them on your tail to use or switch off.</li>
                     </ul>
                 </div>
             }
