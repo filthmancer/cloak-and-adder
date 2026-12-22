@@ -108,14 +108,16 @@
                 }
 
                 @* The body under the guards, so a guard walking over the tail stays in sight. *@
-                @for (int i = game.Snake.Count - 1; i >= 1; i--)
+                @* Segments folded in are drawn under the last one out, so folding and unfolding glide. *@
+                @for (int i = game.Length - 1; i >= 1; i--)
                 {
+                    int slot = SlotShown(game, i);
                     <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
-                        <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Snake.Count - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
-                        @if (game.Powerups.TryGetValue(i, out var power))
+                        <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Length - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
+                        @if (game.Powerups.TryGetValue(slot, out var power))
                         {
-                            bool off = game.Off.Contains(i), spent = game.IsSpent(i);
+                            bool off = game.Off.Contains(slot), spent = game.IsSpent(slot);
                             @* A ring marks an active one that is ready to tap. *@
                             <g class="@(off ? "pu off" : spent ? "pu spent" : "pu")">
                                 <circle cx=".5" cy=".5" r=".24" class="pu-back" style="@(!spent && Powerups.Get(power).IsActive ? $"stroke: {PowerupIcon.Color(power)}" : null)" />
@@ -605,10 +607,13 @@
         _seenNear = new(game.AlertVision);
     }
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
-    private string SegmentStyle(Game game, int i) => Translate(game.Snake[i])
+    private string SegmentStyle(Game game, int i) => Translate(game.Snake[Math.Min(i, game.Snake.Count - 1)])
         + (game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount) ? "; transition: none" : Glide(1));
     /// <summary>Set when Ouroboros swaps the snake's ends: until its next step the body jumps instead of gliding through itself.</summary>
     private (Game, int)? _snapSnake;
+    /// <summary>The powerup shown, and tapped, on segment <paramref name="i"/>: the last one out also offers the first of those folded into it.</summary>
+    private static int SlotShown(Game game, int i) => i != game.Snake.Count - 1 || game.Powerups.ContainsKey(i) ? i
+        : game.Powerups.Keys.Where(k => k > i).DefaultIfEmpty(i).Min();
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
     private PeriodicTimer? _clock;
     private TimeSpan StepTime => TimeSpan.FromMilliseconds(_stepMs);
@@ -912,6 +917,23 @@
     private Dir? _heldDir;
     /// <summary>Whether the snake is moving on its own. It stops when it runs head-first into something.</summary>
     private bool _running;
+    /// <summary>A wait asked for, taken as the next step.</summary>
+    private bool _waiting;
+
+    /// <summary>Tapping the head, or Space: stop, and wait a turn.</summary>
+    private void WaitTurn()
+    {
+        if (Paused || _shopOpen || _game is not { Status: GameStatus.Playing } game) return;
+        CancelHold();
+        _skipRender = false;
+        if (!game.CanWait)
+        {
+            _ = Note("Can't wait: your whole tail is already folded in. Move to let it out.");
+            return;
+        }
+        _waiting = true;
+        StepOnInput();
+    }
 
     /// <summary>
     /// Movement: Real-time (the snake runs on after one input and the world keeps going) or Step (one
@@ -968,10 +990,12 @@
     private bool StepOnce()
     {
         if (Paused || _game is not { Status: GameStatus.Playing } game) return false;
-        var dir = PickStep(game);
+        bool wait = _waiting;
+        _waiting = false;
+        var dir = wait ? null : PickStep(game);
         // Turn-based guards: nothing happens while the snake stands still.
-        if (_config.TurnBased && dir is null) return false;
-        game.Step(dir);
+        if (_config.TurnBased && dir is null && !wait) return false;
+        game.Step(dir, wait);
         _lastStepAt = Environment.TickCount64;
         HoldWorld(game);
         return true;
@@ -1164,7 +1188,7 @@
     private void StartHold(Dir dir)
     {
         // The snake cannot reverse, so that input could never apply.
-        if (_game is { } g && g.HasMoved && dir == g.Heading.Opposite()) return;
+        if (_game is { } g && g.Backwards(dir)) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
         _heldDir = dir;
         StepOnInput();
@@ -1180,6 +1204,7 @@
         _turns.Clear();
         _heldDir = null;
         _running = false;
+        _waiting = false;
     }
 
     private void OnKeyUp(KeyboardEventArgs e)
@@ -1234,6 +1259,7 @@
             _heldKey = e.Key;
             StartHold(d);
         }
+        else if (e.Key is " " && _game is { Status: GameStatus.Playing }) WaitTurn();
         else if (e.Key is "Enter" or " ") Continue();
         else if (e.Key is "r" or "R") RestartRoom();
         else _skipRender = true;
@@ -1300,7 +1326,10 @@
     private string? _note;
     private int _noteId;
 
-    /// <summary>A tap on the board: the powerup on the nearest tail segment within reach, if any.</summary>
+    /// <summary>How near a tap must be to the head's middle to mean it: tighter, as a wait by accident costs a turn.</summary>
+    private const double HeadReach = .75;
+
+    /// <summary>A tap on the board: waits if on the head, else uses the powerup on the nearest tail segment within reach, if any.</summary>
     private void TapBoard(double x, double y)
     {
         if (Paused || _shopOpen || _game is not { Status: GameStatus.Playing } game) return;
@@ -1309,8 +1338,10 @@
         if (box is not [var left, var top, var width] || width <= 0) return;
         double tile = width / 12, atX = CameraCell.X - 5.5 + (x - left) / tile, atY = CameraCell.Y - 8.5 + (y - top) / tile;
         double From(int slot) => Math.Sqrt(Math.Pow(game.Snake[slot].X + .5 - atX, 2) + Math.Pow(game.Snake[slot].Y + .5 - atY, 2));
-        var near = game.Powerups.Keys.Where(k => k < game.Snake.Count && From(k) <= TapReach).OrderBy(From).ThenBy(k => k).ToList();
-        if (near.Count > 0) UsePowerup(near[0]);
+        var near = Enumerable.Range(1, game.Snake.Count - 1).Where(i => game.Powerups.ContainsKey(SlotShown(game, i)) && From(i) <= TapReach)
+            .OrderBy(From).ToList();
+        if (From(0) <= HeadReach && (near.Count == 0 || From(0) <= From(near[0]))) WaitTurn();
+        else if (near.Count > 0) UsePowerup(SlotShown(game, near[0]));
     }
 
     /// <summary>Uses the active powerup on a segment, or switches its passive one off or on.</summary>
@@ -1333,7 +1364,7 @@
                 _snapSnake = (game, game.StepCount);
                 state = "used";
             }
-            else state = "not while a guard is on your tail tip";
+            else state = game.Snake.Count < 2 ? "not while your tail is folded in" : "not while a guard is on your tail tip";
         }
         else state = game.UseRattle(slot) ? "used" : "not now";
         _skipRender = false;

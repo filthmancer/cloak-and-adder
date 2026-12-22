@@ -565,17 +565,6 @@ public sealed class Game
         HasMoved = true;
     }
 
-    private bool OuroborosFrees()
-    {
-        if (!CanUseOuroboros) return false;
-        var (heading, moved) = (Heading, HasMoved);
-        SwapEnds();
-        bool frees = DirExtensions.All.Any(d => CanMove(d, stayersOnly: true));
-        _snake.Reverse();
-        (Heading, HasMoved) = (heading, moved);
-        return frees;
-    }
-
     private bool IsReady(PowerupKind kind, int slot) => SlotsOf(kind).Contains(slot) && !IsSpent(slot);
 
     /// <summary>Rattle: every awake guard in the room looks at the cell its segment is on. Takes no step. False if it cannot.</summary>
@@ -613,7 +602,7 @@ public sealed class Game
         {
             TurnGuardsTo(slot);
             // Its back is turned, or it now sees the head, which alerts it: an alerted guard can be bitten from any side.
-            frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (!(HasMoved && d == Heading.Opposite())
+            frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (!Backwards(d)
                 && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position) && VisibleCells(g).Contains(Head))));
             for (int i = 0; i < Guards.Count; i++) (Guards[i].Look, Guards[i].LookBeforeRattle) = looks[i];
         }
@@ -724,6 +713,25 @@ public sealed class Game
     /// <summary>Whether the snake can move this way on its next step.</summary>
     public bool CanMove(Dir dir) => CanMove(dir, stayersOnly: false);
 
+    /// <summary>The way back into the neck. A snake folded up into its head has none, and may turn right round.</summary>
+    public bool Backwards(Dir dir) => HasMoved && _snake.Count > 1 && dir == Heading.Opposite();
+
+    /// <summary>Whether the snake can wait: there is a tail segment out to fold back in.</summary>
+    public bool CanWait => Status == GameStatus.Playing && _snake.Count > 1;
+
+    /// <summary>
+    /// Folds the last segment out into the one ahead of it, as all are on entering a level. It is not lost:
+    /// it comes out again as the snake moves on. A meal on the cell left behind folds in with it.
+    /// </summary>
+    private void Fold()
+    {
+        var tip = _snake[^1];
+        _snake.RemoveAt(_snake.Count - 1);
+        if (_snake.Contains(tip)) return;
+        for (int i = 0; i < _digests.Count; i++)
+            if (_digests[i] == tip) _digests[i] = _snake[^1];
+    }
+
     /// <summary>Whether moving this way would bite an alerted guard rather than move into a new cell.</summary>
     public bool WouldBite(Dir dir)
     {
@@ -736,7 +744,7 @@ public sealed class Game
     {
         if (Status != GameStatus.Playing) return false;
         var body = _snake;
-        if (HasMoved && dir == Heading.Opposite()) return false;
+        if (Backwards(dir)) return false;
         var target = body[0].Step(dir);
         if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)
             // A Sledgehammer that is switched off can be switched on, so it does not count as trapped.
@@ -763,8 +771,10 @@ public sealed class Game
     private void CheckTrapped()
     {
         if (Status != GameStatus.Playing || DirExtensions.All.Any(d => CanMove(d, stayersOnly: true))) return;
-        // Ouroboros moves the head to the other end; Rattle can turn a guard's back to the snake, to be eaten.
-        if (OuroborosFrees() || RattleFrees()) return;
+        // Waiting lets guards move on and folds the tail out of the way; it runs out, and this is asked again.
+        if (CanWait) return;
+        // Rattle can turn a guard's back to the snake, to be eaten. (Ouroboros needs a tail out, so CanWait covers it.)
+        if (RattleFrees()) return;
         Status = GameStatus.Trapped;
     }
 
@@ -781,7 +791,7 @@ public sealed class Game
     /// step if it is due, and then the result is judged on the new state. In turn-based play the world only
     /// counts steps on which the snake tries to move; in real time it counts every step.
     /// </summary>
-    public void Step(Dir? dir)
+    public void Step(Dir? dir, bool wait = false)
     {
         if (Status != GameStatus.Playing) return;
         StepCount++;
@@ -802,6 +812,12 @@ public sealed class Game
                     }
             // A bite, or a guard in the way: the snake stays where it is.
             _landed = MoveSnake(d);
+        }
+        // Waiting is a turn like a move: the snake's part is folding a segment in.
+        else if (wait && CanWait)
+        {
+            moving = true;
+            Fold();
         }
         bool world = false;
         if (!Config.TurnBased || moving)
@@ -1279,16 +1295,17 @@ public sealed class Game
     /// <summary>Tail segments lost: always from the end of the tail, each one popping, with any powerups on them.</summary>
     private void LoseTail(int segments)
     {
-        Length = Math.Max(1, Length - segments);
-        foreach (var slot in _powerups.Keys.Where(k => k >= Length).ToList()) _powerups.Remove(slot);
-        _off.RemoveWhere(k => k >= Length);
-        while (_snake.Count > Length)
+        for (; segments > 0 && Length > 1; segments--)
         {
+            Length--;
+            // One folded in pops where it is folded.
             AddEffect(_snake[^1], grow: false);
-            _snake.RemoveAt(_snake.Count - 1);
+            if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
             // Full segments are at the end of the tail, so they go first.
             if (Food > 0) Food--;
         }
+        foreach (var slot in _powerups.Keys.Where(k => k >= Length).ToList()) _powerups.Remove(slot);
+        _off.RemoveWhere(k => k >= Length);
     }
 
     /// <summary>
@@ -1315,7 +1332,7 @@ public sealed class Game
         for (int i = _digests.Count - 1; i >= 0 && !full; i--)
         {
             int at = _snake.IndexOf(_digests[i]);
-            if (at >= 0 && at < _snake.Count - 1 - Food) continue;
+            if (at >= 0 && at < Length - 1 - Food) continue;
             _digests.RemoveAt(i);
             if (at < 0) continue;
             Food++;
