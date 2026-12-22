@@ -1133,7 +1133,7 @@ function grateFields(prefix, g, commit) {
   return [el("div", { class: "row" },
       number(prefix + "-on", "Lit (steps)", g.on, 1, MAX_STEPS, v => g.on = v, commit, true),
       number(prefix + "-off", "Off (steps)", g.off, 1, MAX_STEPS, v => g.off = v, commit, true)),
-    number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_STEPS, v => g.delay = v, commit)];
+    number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_STEPS, v => g.delay = v, commit, true)];
 }
 // Quick paths, below the path list.
 function guardFields(g) {
