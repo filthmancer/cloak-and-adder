@@ -120,7 +120,7 @@ body.room-mode main { max-width: none; height: 100%; }
 .pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 6); overflow: auto;
   padding: 6px; gap: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); overscroll-behavior: contain; }
 .pop label { font-size: 11px; gap: 2px; }
-/* A selected entity's popup: a tight header (copy, delete, settings) that is always there, and the settings
+/* A selected entity's popup: a tight header (settings, copy, delete and a guard's node buttons) that is always there, and the settings
    under it when opened. */
 .box.pop.entity { padding: 0; gap: 0; border: 0; width: max-content; }
 .box.pop.entity.open { width: calc(var(--tile, 32px) * 5); }
@@ -1156,7 +1156,8 @@ function renderSettings() {
   placeSettings(what);
   box.scrollTop = scroll;
 }
-// The top of a selected entity's popup: copy, delete and, if it has any, the arrow that opens its settings.
+// The top of a selected entity's popup: the arrow that opens its settings if it has any, copy, delete, and for a
+// guard a plus that adds a path node and, on any node but the first (the guard itself), a minus that removes it.
 const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 function popHead(what) {
   const name = what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[tileAt(state.room, what.cell[0], what.cell[1])];
@@ -1168,7 +1169,16 @@ function popHead(what) {
   if (!what.tile) {
     const moreB = el("button", { type: "button", class: "sq", id: "pop-more", "aria-label": `${name} settings`, "aria-expanded": String(state.settingsOpen), title: "Settings", onclick: () => { state.settingsOpen = !state.settingsOpen; render(); } });
     moreB.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    head.append(moreB);
+    head.prepend(moreB);
+  }
+  if (what.guard) {
+    const node = (id, label, d, onclick) => {
+      const b = el("button", { type: "button", class: "sq", id, "aria-label": label, title: label, onclick });
+      b.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;   // fixed markup
+      head.append(b);
+    };
+    node("pop-add-node", "Add a path node", "M8 3.5v9M3.5 8h9", addNode);
+    if (what.guard.path[state.sel.node] && state.sel.node > 0) node("pop-remove-node", "Remove this path node", "M3.5 8h9", () => removeNode());
   }
   return head;
 }
