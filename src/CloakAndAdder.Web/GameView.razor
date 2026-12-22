@@ -323,7 +323,7 @@
                         <li>A run is @RunLevels levels. Reach the exit to clear a level; your tail comes with you to the next one.</li>
                         <li>Each level has an objective, shown in the header: eat every guard, collect every coin, or reach the exit with no guard alerted. Clear the level with it done for @ObjectivePoints points. Coins are @CoinPoints points each.</li>
                         <li>Between levels, spend points in the shop: drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</li>
-                        <li>Score at the end of a run: the points you have plus what the powerups on your tail cost, then ×1.1 for each level cleared with no guard alerted.</li>
+                        <li>Score at the end of a run: the points you have left (powerups on your tail add nothing), then ×1.1 for each level cleared with no guard alerted.</li>
                     </ul>
                 </div>
             }
@@ -881,9 +881,9 @@
     /// <summary>Levels already cleared this run with no guard alerted.</summary>
     private int _runClean;
     /// <summary>Points a coin is worth.</summary>
-    private const int CoinPoints = 5;
+    private const int CoinPoints = 10;
     /// <summary>Points for clearing a level with its objective done.</summary>
-    private const int ObjectivePoints = 100;
+    private const int ObjectivePoints = 50;
 
     /// <summary>The last level of the run is cleared: the score shows instead of the shop.</summary>
     private bool RunOver => _testRoom is null && !_shopOpen && _levelNumber >= RunLevels && _game is { Status: GameStatus.Escaped };
@@ -942,7 +942,7 @@
 
     /// <summary>
     /// The run's score, with the last level just cleared: the points held (coins and objectives, less what the
-    /// shop took) plus what the powerups on the tail cost, then ×1.1 for each level cleared with no guard alerted.
+    /// shop took; powerups add nothing), then ×1.1 for each level cleared with no guard alerted.
     /// </summary>
     private Score RunScore(Game game)
     {
@@ -950,7 +950,6 @@
         int objectives = _runObjectives + (game.ObjectiveDone ? 1 : 0);
         int held = _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
         int earned = coins * CoinPoints + objectives * ObjectivePoints;
-        int powerups = game.Powerups.Values.Sum(k => Powerups.Get(k).Cost);
         int clean = _runClean + (game.Alerted ? 0 : 1);
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -960,9 +959,8 @@
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString()),
         };
         if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString()));
-        lines.Add(new("Powerups equipped", "", powerups.ToString()));
         lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)));
-        return new Score((int)Math.Round((held + powerups) * multiplier), lines);
+        return new Score((int)Math.Round(held * multiplier), lines);
     }
 
     /// <summary>The header's top line: the level of the run and the moves made, as "2/4 - 37" (just the moves while trying a room).</summary>
