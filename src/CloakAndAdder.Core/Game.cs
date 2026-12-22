@@ -1101,7 +1101,9 @@ public sealed class Game
         {
             moving = true;
             Fold();
-            _cold = 1 + LevelOf(PowerupKind.ColdBlood);
+            // A wait that folds Cold Blood's segment in shows the snake, and the moves after it stay seen.
+            bool foldedIn = SlotsOf(PowerupKind.ColdBlood).Any(s => s >= _snake.Count);
+            _cold = foldedIn ? 0 : 1 + LevelOf(PowerupKind.ColdBlood);
             Moves++;
             if (IsStuck) _stuckTurns++;
             // Waiting on a lit grate burns, as moving onto one does.

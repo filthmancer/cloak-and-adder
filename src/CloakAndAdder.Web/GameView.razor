@@ -414,12 +414,29 @@
         @if (!Paused && game.Status == GameStatus.Playing)
         {
             <div class="action-btns" @onpointerdown:stopPropagation>
-                <button class="icon" @onclick="BackpackButton" aria-label="Backpack: look at your tail" title="Backpack">
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v-.6a2 2 0 0 1 4 0V4M3.5 14V8a4.5 4 0 0 1 9 0v6zM6 14v-3.5h4V14M6 7.5h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                </button>
                 <button class="icon" @onclick="WaitButton" aria-label="Wait a turn" title="Wait a turn (Space)">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.8h9M3.5 14.2h9M4.8 1.8v2.4L8 8l-3.2 3.8v2.4M11.2 1.8v2.4L8 8l3.2 3.8v2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /><path d="M5.8 13.4L8 11l2.2 2.4z" fill="currentColor" /></svg>
                 </button>
+                <button class="icon" @onclick="BackpackButton" aria-label="Backpack: look at your tail" title="Backpack">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v-.6a2 2 0 0 1 4 0V4M3.5 14V8a4.5 4 0 0 1 9 0v6zM6 14v-3.5h4V14M6 7.5h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+                @foreach (var (slot, kind) in game.Powerups.OrderBy(p => p.Key))
+                {
+                    var def = Powerups.Get(kind);
+                    bool off = game.Off.Contains(slot), spent = game.IsSpent(slot);
+                    int at = slot;
+                    string label = def.Name + (off ? ", off" : spent ? ", used" : "");
+                    <button @key="kind" class="icon pu-btn @(off ? "off" : spent ? "spent" : def.IsActive ? "ready" : null)" @onclick="() => PowerupButton(at)"
+                            aria-label="@label" title="@def.Name">
+                        <svg viewBox="0 0 1 1" aria-hidden="true">
+                            <PowerupIcon Kind="kind" />
+                            @if (off)
+                            {
+                                <path d="M.15 .85L.85 .15" class="pu-slash" />
+                            }
+                        </svg>
+                    </button>
+                }
             </div>
         }
 
@@ -438,7 +455,7 @@
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it (from any side, twice, if it shows <b>?</b> or <b>!</b>; never tanks). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
-                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on a tail segment with no powerup; tap it to drop it). Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on a tail segment with no powerup; tap it to drop it). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -1564,6 +1581,13 @@
             _skipRender = false;
             _ = Note("Briefcase dropped. Move your head over it to pick it up again.");
         }
+    }
+
+    private async Task PowerupButton(int slot)
+    {
+        UsePowerup(slot);
+        // Keep the keys working, and Space off this button.
+        await _root.FocusAsync();
     }
 
     /// <summary>Uses the active powerup on a segment, or switches its passive one off or on.</summary>

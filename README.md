@@ -104,7 +104,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   room pool also starts a new run.
 - The header shows the level of the run and the moves made against par (for example 2/4 - 37 / 160), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
   button at the bottom left shows and hides how to play. At the bottom right, the hourglass button waits a
-  turn (Space too), and the backpack button shows your tail and what it carries until you press **Close**.
+  turn (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
+  left is a button for each powerup you carry: it does what tapping that powerup's segment does.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
@@ -135,7 +136,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   - **Gorge** (300): a guard you eat is worth 2 food. Upgrade (300): guards that see you eat another are
     stunned for 3 steps.
   - **Cold Blood** (200): after you wait, guards cannot see you while its segment is still out. Upgrade
-    (200): for 1 move after waiting too.
+    (200): for 1 move after waiting too, unless the wait folded its segment in.
   - **Ouroboros** (200, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your
     head, once per level. Powerups stay on their segment numbers, counted from the new head. Upgrades
     (200 each): a second and third use.

@@ -52,6 +52,21 @@ public class UpgradeTests
     }
 
     [Fact]
+    public void FoldingColdBloodInEndsItsStealthForTheNextMoveToo()
+    {
+        var game = new Game(OpenRoom(), length: 3, powerups: On(PowerupKind.ColdBlood), upgrades: At(PowerupKind.ColdBlood, 1));
+        game.Step(Dir.E);
+        game.Step(Dir.E);
+        // The first wait folds in the segment behind Cold Blood's, the second its own.
+        game.Step(null, wait: true);
+        Assert.True(game.Hidden);
+        game.Step(null, wait: true);
+        Assert.False(game.Hidden);
+        game.Step(Dir.N);
+        Assert.False(game.Hidden);
+    }
+
+    [Fact]
     public void AnUpgradedSledgehammerSmashesOnePlainWallInsideTheRoom()
     {
         var level = OpenRoom();
