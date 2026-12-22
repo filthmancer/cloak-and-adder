@@ -53,6 +53,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   from halfway through. Every step the snake moves, then the guards and grates take their step, and only
   then is anything judged, so moving into a cell a guard is looking at on the step it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that step.
+  On screen the snake moves first and the rest of the step follows a moment later ("World delay, ms"
+  under Other in the menu, `GameConfig.WorldDelayMs`, default 40, never more than half a step).
 - **Environment speed factor** (under Other in the menu, default 1): the world (guards, tanks, grates and
   every guard timer) takes one step every this many snake moves. At 1 it keeps pace with the snake; at 2
   the snake moves twice for every step of everything else, so raising it makes the snake faster than the

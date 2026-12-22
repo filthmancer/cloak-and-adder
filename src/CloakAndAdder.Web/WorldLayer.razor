@@ -1,0 +1,10 @@
+@* Everything on the board that is not the snake's own move: guards, sight, grates, doors. While held it keeps
+   what it last drew, so the snake's move shows first. *@
+@ChildContent
+
+@code {
+    [Parameter] public bool Hold { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override bool ShouldRender() => !Hold;
+}
