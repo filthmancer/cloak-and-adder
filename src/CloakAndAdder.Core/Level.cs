@@ -16,7 +16,7 @@ public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 
 /// <summary>A generated level: rooms stamped onto one tile grid.</summary>
 /// <summary>What the player is asked to do in a level, besides reaching the exit: the main way to score.</summary>
-public enum Objective { EatAllGuards, CollectAllIntel, NoAlerts }
+public enum Objective { EatAllGuards, CollectAllIntel, NoAlerts, RetrieveBriefcase }
 
 public sealed class Level
 {
@@ -56,6 +56,8 @@ public sealed class Level
     public HashSet<Cell> Breakables { get; } = new();
     /// <summary>Where the intel lie: in reward spots, topped up at random to the level's count.</summary>
     public HashSet<Cell> Intel { get; } = new();
+    /// <summary>Where the briefcase starts, in a level whose objective is to retrieve it.</summary>
+    public Cell? Briefcase { get; set; }
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 

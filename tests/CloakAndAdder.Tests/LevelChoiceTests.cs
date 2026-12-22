@@ -52,12 +52,14 @@ public class LevelChoiceTests
             var reach = level.Reachable(level.Spawn, _ => false);
             if (level.Objective == Objective.CollectAllIntel)
                 Assert.True(level.Intel.Count > 0 && level.Intel.All(reach.Contains), $"intel, seed {seed}");
+            else if (level.Objective == Objective.RetrieveBriefcase)
+                Assert.True(level.Briefcase is { } at && reach.Contains(at) && !level.Intel.Contains(at) && !level.Keycards.ContainsKey(at), $"briefcase, seed {seed}");
             else
                 Assert.True(level.Guards.Count > 0, $"no guards, seed {seed}");
             if (level.Objective == Objective.EatAllGuards)
                 Assert.True(level.Guards.All(g => !g.IsTank && g.Route.Any(reach.Contains)), $"guards, seed {seed}");
         }
-        Assert.Equal(3, offered.Count);
+        Assert.Equal(4, offered.Count);
     }
 
     [Fact]

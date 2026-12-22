@@ -147,13 +147,38 @@ public static class LevelGenerator
 
         // 6. The objective: one of those the level allows, each equally likely.
         level.Objective = ChooseObjective(level, rng);
+        if (level.Objective == Objective.RetrieveBriefcase)
+        {
+            PlaceBriefcase(level, rng);
+            // Make up for any intel it took the spot of.
+            TopUpIntel(level, rng, intel);
+        }
         return level;
+    }
+
+    /// <summary>Reward spots the briefcase can start on: reachable, with no keycard or crate on them.</summary>
+    private static List<Cell> BriefcaseSpots(Level level)
+    {
+        var reach = level.Reachable(level.Spawn, _ => false);
+        return level.RewardSpots.Select(r => r.At)
+            .Where(c => c != level.Spawn && reach.Contains(c) && !level.Keycards.ContainsKey(c) && !level.Crates.Contains(c)).ToList();
+    }
+
+    /// <summary>Puts the briefcase on a reward spot, an empty one if there is one, else in place of its intel.</summary>
+    private static void PlaceBriefcase(Level level, Random rng)
+    {
+        var spots = BriefcaseSpots(level);
+        var empty = spots.Where(c => !level.Intel.Contains(c)).ToList();
+        if (empty.Count > 0) spots = empty;
+        var at = spots[rng.Next(spots.Count)];
+        level.Intel.Remove(at);
+        level.Briefcase = at;
     }
 
     /// <summary>
     /// An objective the level can be cleared with: eating every guard needs guards and no tanks (which
-    /// cannot be eaten), collecting every intel needs intel, and no alerts needs guards to avoid. No alerts
-    /// if none of them fits.
+    /// cannot be eaten), collecting every intel needs intel, no alerts needs guards to avoid, and the
+    /// briefcase needs a reward spot to lie on. No alerts if none of them fits.
     /// </summary>
     internal static Objective ChooseObjective(Level level, Random rng)
     {
@@ -161,6 +186,7 @@ public static class LevelGenerator
         if (level.Guards.Count > 0 && level.Guards.All(g => !g.IsTank)) options.Add(Objective.EatAllGuards);
         if (level.Intel.Count > 0) options.Add(Objective.CollectAllIntel);
         if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
+        if (BriefcaseSpots(level).Count > 0) options.Add(Objective.RetrieveBriefcase);
         return options.Count == 0 ? Objective.NoAlerts : options[rng.Next(options.Count)];
     }
 
@@ -216,6 +242,7 @@ public static class LevelGenerator
         foreach (var def in room.Guards)
             if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
         level.Objective = ChooseObjective(level, rng);
+        if (level.Objective == Objective.RetrieveBriefcase) PlaceBriefcase(level, rng);
         return level;
     }
 

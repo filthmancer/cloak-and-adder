@@ -112,6 +112,8 @@ html, body {
 .button.pressed { fill: #2dd4bf; }
 .gate { fill: #3d5c63; }
 .intel { fill: #eef2f6; stroke: #7d8894; stroke-width: .04; }
+.briefcase { fill: #8a5a33; stroke: #e8cfa8; stroke-width: .04; }
+.briefcase-handle, .briefcase-band { fill: none; stroke: #e8cfa8; stroke-width: .05; }
 .intel-lines { fill: none; stroke: #7d8894; stroke-width: .045; }
 .crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; }
 .crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; }

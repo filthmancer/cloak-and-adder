@@ -102,6 +102,10 @@
                     <path d="M@(intel.X).29 @(intel.Y).22h.28l.14 .14v.42h-.42z" class="intel" />
                     <path d="M@(intel.X).37 @(intel.Y).44h.26M@(intel.X).37 @(intel.Y).55h.26M@(intel.X).37 @(intel.Y).66h.16" class="intel-lines" />
                 }
+                @if (game.Briefcase is { } lying)
+                {
+                    <g transform="translate(@lying.X @lying.Y)">@BriefcaseIcon</g>
+                }
                 @foreach (var (cell, color) in game.Keycards)
                 {
                     <rect x="@(cell.X).3" y="@(cell.Y).3" width=".4" height=".4" class="keycard" fill="@KeyColors[color]"
@@ -113,10 +117,15 @@
                 @for (int i = game.Length - 1; i >= 1; i--)
                 {
                     int slot = SlotShown(game, i);
+                    bool briefcase = CarriesBriefcase(game, i);
                     <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
                         <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Length - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
-                        @if (game.Powerups.TryGetValue(slot, out var power))
+                        @if (briefcase)
+                        {
+                            @BriefcaseIcon
+                        }
+                        else if (game.Powerups.TryGetValue(slot, out var power))
                         {
                             bool off = game.Off.Contains(slot), spent = game.IsSpent(slot);
                             @* A ring marks an active one that is ready to tap. *@
@@ -265,7 +274,7 @@
                 <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
                 <span class="hud-items">
                     <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
-                    <span class="objective @(game.ObjectiveDone ? "done" : game.Level.Objective == Objective.NoAlerts ? "failed" : null)" title="Objective: @ObjectiveName(game.Level.Objective) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game)</span>
+                    <span class="objective @(game.ObjectiveDone ? "done" : game.Level.Objective == Objective.NoAlerts || game.BriefcaseLost ? "failed" : null)" title="Objective: @ObjectiveName(game.Level.Objective) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game)</span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -380,7 +389,7 @@
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it. One showing <b>?</b> or <b>!</b> can be bitten from any side, twice to kill it. Tanks can't be bitten.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
-                        <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points. Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points (a briefcase rides on an empty tail segment; tap it to drop it). Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -620,6 +629,10 @@
     /// <summary>The powerup shown, and tapped, on segment <paramref name="i"/>: the last one out also offers the first of those folded into it.</summary>
     private static int SlotShown(Game game, int i) => i != game.Snake.Count - 1 || game.Powerups.ContainsKey(i) ? i
         : game.Powerups.Keys.Where(k => k > i).DefaultIfEmpty(i).Min();
+    /// <summary>Whether the briefcase is drawn (and tapped) on this segment: folded in, it shows on the last one out.</summary>
+    private static bool CarriesBriefcase(Game game, int i) => game.BriefcaseSlot is { } s && Math.Min(s, game.Snake.Count - 1) == i;
+    private static readonly RenderFragment BriefcaseIcon =
+        @<g><path class="briefcase-handle" d="M.4 .36v-.1h.2v.1" /><rect class="briefcase" x=".22" y=".36" width=".56" height=".38" rx=".05" /><path class="briefcase-band" d="M.22 .52h.56" /></g>;
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
     private PeriodicTimer? _clock;
     private TimeSpan StepTime => TimeSpan.FromMilliseconds(CurrentStepMs);
@@ -1068,6 +1081,7 @@
         if (_heldDir is not null) _heldSteps++;
         RetimeClock();
         if (game.IsStuck) _ = Note("Stuck: tap your head to let a turn pass.");
+        else if (game.BriefcaseRefusedStep == game.StepCount) _ = Note("No empty tail segment to carry the briefcase.");
         _lastStepAt = Environment.TickCount64;
         HoldWorld(game);
         return true;
@@ -1203,6 +1217,7 @@
     {
         Objective.EatAllGuards => "eat every guard",
         Objective.CollectAllIntel => "collect all the intel",
+        Objective.RetrieveBriefcase => "retrieve the briefcase",
         _ => "no alerts",
     };
 
@@ -1211,6 +1226,7 @@
     {
         Objective.EatAllGuards => $"Eat {game.Level.Guards.Count - game.Guards.Count}/{game.Level.Guards.Count}",
         Objective.CollectAllIntel => $"Intel {game.IntelCollected}/{game.Level.Intel.Count}",
+        Objective.RetrieveBriefcase => game.BriefcaseLost ? "Briefcase lost ✗" : game.BriefcaseSlot is null ? "Get the briefcase" : "Briefcase ✓",
         _ => game.Alerted ? "No alerts ✗" : "No alerts",
     };
 
@@ -1445,10 +1461,16 @@
         if (box is not [var left, var top, var width] || width <= 0) return;
         double tile = width / 12, atX = CameraCell.X - 5.5 + (x - left) / tile, atY = CameraCell.Y - 8.5 + (y - top) / tile;
         double From(int slot) => Math.Sqrt(Math.Pow(game.Snake[slot].X + .5 - atX, 2) + Math.Pow(game.Snake[slot].Y + .5 - atY, 2));
-        var near = Enumerable.Range(1, game.Snake.Count - 1).Where(i => game.Powerups.ContainsKey(SlotShown(game, i)) && From(i) <= TapReach)
+        var near = Enumerable.Range(1, game.Snake.Count - 1).Where(i => (game.Powerups.ContainsKey(SlotShown(game, i)) || CarriesBriefcase(game, i)) && From(i) <= TapReach)
             .OrderBy(From).ToList();
         if (From(0) <= HeadReach && (near.Count == 0 || From(0) <= From(near[0]))) WaitTurn();
-        else if (near.Count > 0) UsePowerup(SlotShown(game, near[0]));
+        else if (near.Count == 0) return;
+        else if (!CarriesBriefcase(game, near[0])) UsePowerup(SlotShown(game, near[0]));
+        else if (game.DropBriefcase())
+        {
+            _skipRender = false;
+            _ = Note("Briefcase dropped. Move your head over it to pick it up again.");
+        }
     }
 
     /// <summary>Uses the active powerup on a segment, or switches its passive one off or on.</summary>

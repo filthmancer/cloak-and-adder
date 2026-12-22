@@ -87,7 +87,10 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   room over the standard, and takes 20 for each room under it (never below zero points).
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
-  intel), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
+  intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
+  the briefcase** (levels with a reward spot to put it on: walk your head over it and reach the exit
+  with it on a tail segment that has no powerup or food; with none free you cannot pick it up, tapping
+  it drops it where that segment is, and losing the segment destroys it). Clearing the
   level with it done scores 100 points; each piece of intel collected is 10 points. The header shows the objective
   and how far along it is, and the level-clear panel what it earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your

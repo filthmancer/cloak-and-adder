@@ -267,6 +267,7 @@ public sealed class Game
     {
         Objective.EatAllGuards => Level.Guards.Count > 0 && Guards.Count == 0,
         Objective.CollectAllIntel => Level.Intel.Count > 0 && _intel.Count == 0,
+        Objective.RetrieveBriefcase => BriefcaseSlot is not null,
         _ => !Alerted,
     };
     /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
@@ -326,6 +327,7 @@ public sealed class Game
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
         _crates.UnionWith(level.Crates);
         _intel.UnionWith(level.Intel);
+        Briefcase = level.Briefcase;
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
         _restoreRoom = RememberRoom();
@@ -355,6 +357,7 @@ public sealed class Game
         var (crates, intel, shut, held) = (_crates.ToArray(), _intel.ToArray(), _shut.ToArray(), _held.ToArray());
         var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
         var timers = _timers.ToArray();
+        var (briefcase, carried) = (Briefcase, BriefcaseSlot);
         var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
 
         static void Fill<T>(ICollection<T> into, IEnumerable<T> from)
@@ -379,6 +382,8 @@ public sealed class Game
             Fill(_shut, shut);
             Fill(_held, held);
             Fill(_timers, timers);
+            // A destroyed briefcase stays destroyed.
+            (Briefcase, BriefcaseSlot) = BriefcaseLost ? (null, null) : (briefcase, carried);
             Fill(_broken, broken);
             Fill(_splatters, splatters);
             Fill(_digests, digests);
@@ -833,6 +838,36 @@ public sealed class Game
     private bool IsSmashable(Cell c) => _wallsSmashed < LevelOf(PowerupKind.Sledgehammer) && Level[c] == Tile.Wall
         && !Level.IsOnRoomBorder(c) && !Level.Breakables.Contains(c) && !_broken.Contains(c);
 
+    /// <summary>Where the briefcase lies, or null while it is carried, destroyed or not in this level.</summary>
+    public Cell? Briefcase { get; private set; }
+    /// <summary>The tail segment carrying the briefcase (1 is the one behind the head).</summary>
+    public int? BriefcaseSlot { get; private set; }
+    /// <summary>The segment carrying the briefcase was destroyed, and it with it.</summary>
+    public bool BriefcaseLost { get; private set; }
+    /// <summary>The <see cref="StepCount"/> the head last walked over the briefcase with no empty segment to take it.</summary>
+    public int BriefcaseRefusedStep { get; private set; } = int.MinValue / 2;
+
+    /// <summary>Takes the briefcase onto the empty segment nearest the head: one with no powerup and no food.</summary>
+    private void PickUpBriefcase()
+    {
+        if (Head != Briefcase) return;
+        for (int slot = 1; slot < Length - Food; slot++)
+            if (!_powerups.ContainsKey(slot))
+            {
+                (Briefcase, BriefcaseSlot) = (null, slot);
+                return;
+            }
+        BriefcaseRefusedStep = StepCount;
+    }
+
+    /// <summary>Puts the briefcase down under the segment carrying it. Takes no step. False if it cannot.</summary>
+    public bool DropBriefcase()
+    {
+        if (Status != GameStatus.Playing || BriefcaseSlot is not { } slot) return false;
+        (Briefcase, BriefcaseSlot) = (_snake[Math.Min(slot, _snake.Count - 1)], null);
+        return true;
+    }
+
     private readonly HashSet<Cell> _crates = new();
     private readonly HashSet<Cell> _intel = new();
     /// <summary>Intel still lying in the level. The head picks one up by moving onto it.</summary>
@@ -854,7 +889,7 @@ public sealed class Game
     {
         var to = crate.Step(dir);
         return IsOpen(to) && !Level.IsOnRoomBorder(to) && Level.RoomOriginOf(to) == Level.RoomOriginOf(crate)
-            && Level[to] != Tile.Exit && !Keycards.ContainsKey(to) && !_snake.Contains(to)
+            && Level[to] != Tile.Exit && !Keycards.ContainsKey(to) && to != Briefcase && !_snake.Contains(to)
             && !Guards.Any(g => (g.Position == to || g.WalkTo == to) && (!stayersOnly || Stays(g)));
     }
 
@@ -1148,6 +1183,7 @@ public sealed class Game
             foreach (var door in LockedDoors.Where(d => d.Value == color).Select(d => d.Key).ToList())
                 LockedDoors.Remove(door);
         }
+        PickUpBriefcase();
         // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
         // walking home. After the pickups, so a restart keeps what the way in picked up.
         EnterRoomOfHead();
@@ -1554,6 +1590,7 @@ public sealed class Game
             _powerups.Remove(slot);
         }
         _off.RemoveWhere(k => k >= Length);
+        if (BriefcaseSlot >= Length) (BriefcaseSlot, BriefcaseLost) = (null, true);
     }
 
     /// <summary>
