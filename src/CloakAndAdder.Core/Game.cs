@@ -11,6 +11,9 @@ public sealed record PuzzleState(Cell[] Snake, Dir Heading, bool HasMoved, Cell[
 /// <summary>A tail segment lost (popping) or grown (spawning in) on <see cref="Game.StepCount"/> <paramref name="Step"/>.</summary>
 public sealed record TailEffect(int Id, Cell At, int Step, bool Grow);
 
+/// <summary>Auto Sentry fired on <see cref="Game.StepCount"/> <paramref name="Step"/>, from the segment on <paramref name="From"/>.</summary>
+public sealed record SentryShot(int Id, Cell From, Cell At, int Step);
+
 public sealed class GameConfig
 {
     /// <summary>Segments in the snake at full length, head included.</summary>
@@ -138,6 +141,9 @@ public sealed class Guard
 
     /// <summary>Sets this guard's picks between equally short ways apart from other guards'.</summary>
     internal int Seed { get; init; }
+
+    /// <summary>A copy to try a step on, leaving this guard as it is.</summary>
+    internal Guard Copy() => (Guard)MemberwiseClone();
 
     internal Guard(GuardSpawn spawn, GameConfig config)
     {
@@ -331,6 +337,50 @@ public sealed class Game
         PowerupKind.Rattle => Math.Max(0, CountOf(kind) - _rattlesUsed.GetValueOrDefault(ActiveRoom)),
         _ => 0,
     };
+
+    private int _sentryUsed;
+    private readonly List<SentryShot> _shots = new();
+    /// <summary>Auto Sentry's shots this level.</summary>
+    public IReadOnlyList<SentryShot> Shots => _shots;
+
+    /// <summary>Auto Sentry: a guard (not a tank) that has just started chasing is shot, if a copy has a shot left.</summary>
+    private void Sentry(Guard g)
+    {
+        if (g.IsTank || _sentryUsed >= CountOf(PowerupKind.AutoSentry)) return;
+        // The copies fire in turn, from the head end down.
+        int slot = _powerups.Where(p => p.Value == PowerupKind.AutoSentry).Select(p => p.Key).Order().ElementAt(_sentryUsed);
+        _sentryUsed++;
+        _shots.Add(new SentryShot(_shots.Count, _snake[Math.Min(slot, _snake.Count - 1)], g.Position, StepCount));
+        _splatters.Add(g.Position);
+        Guards.Remove(g);
+    }
+
+    /// <summary>Set while <see cref="NextGuardCells"/> tries a world step: a guard reaching the head does nothing to it.</summary>
+    private bool _peeking;
+
+    /// <summary>
+    /// Trajectory Analysis: each guard that will be in another cell after the next world step, with that cell,
+    /// taking the snake to stay where it is. Runs the guards' own step on copies of them.
+    /// </summary>
+    public IReadOnlyList<(Guard Guard, Cell To)> NextGuardCells()
+    {
+        var real = Guards.ToList();
+        var copies = real.Select(g => g.Copy()).ToList();
+        int turn = Turn, roomTurn = RoomTurn(ActiveRoom);
+        Guards.Clear();
+        Guards.AddRange(copies);
+        _peeking = true;
+        try { StepWorld(); }
+        finally
+        {
+            _peeking = false;
+            Guards.Clear();
+            Guards.AddRange(real);
+            Turn = turn;
+            _roomTurns[ActiveRoom] = roomTurn;
+        }
+        return real.Zip(copies).Where(p => p.First.Position != p.Second.Position).Select(p => (p.First, p.Second.Position)).ToList();
+    }
 
     /// <summary>
     /// How far guards see, inner and outer sight together: a cell less for each Low Profile, never under one
@@ -643,7 +693,8 @@ public sealed class Game
     {
         Turn++;
         _roomTurns[ActiveRoom] = RoomTurn(ActiveRoom) + 1;
-        foreach (var g in Guards)
+        // A copy of the list: Auto Sentry removes guards as they are alerted.
+        foreach (var g in Guards.ToList())
         {
             if (!IsAwake(g)) continue;
             if (g.IsStunned) { g.Stun--; continue; }
@@ -865,6 +916,7 @@ public sealed class Game
     {
         if (step != Head) return false;
         StopWalk(g);
+        if (_peeking) return true;
         // Only a chasing guard attacks. One that walks into the head any other time is alerted.
         if (g.Mode == GuardMode.Chase) HitSnake(g);
         else Alert(g);
@@ -903,6 +955,7 @@ public sealed class Game
         g.Unseen = 0;
         g.LastSeen = Head;
         g.LastHeading = Heading;
+        Sentry(g);
     }
 
     /// <summary>The guard hits the snake's head: tail lost, and the guard stands facing it, chasing, for the hit wait.</summary>
@@ -1275,7 +1328,7 @@ public sealed class Game
     private void UpdateAlerts(bool worldStepped)
     {
         bool headSeen = _vision.Contains(Head), turned = false;
-        foreach (var g in Guards)
+        foreach (var g in Guards.ToList())
         {
             if (!IsAwake(g) || g.IsStunned) continue;
             bool sees = headSeen && VisibleCells(g).Contains(Head);
@@ -1338,6 +1391,6 @@ public sealed class Game
             g.SawHead = sees;
         }
         // A guard that spotted the head turned to face it: draw its cone the way it now looks.
-        if (turned) UpdateVision();
+        if (turned) UpdateVision(); // also clears the cone of a guard Auto Sentry shot
     }
 }

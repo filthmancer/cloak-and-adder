@@ -194,6 +194,20 @@
                     </g>
                 }
                 <WorldLayer Hold="holdWorld">
+                    @* Trajectory Analysis: a dashed guard where each one will be after the next move. *@
+                    @if (game.CountOf(PowerupKind.TrajectoryAnalysis) > 0 && game.Status == GameStatus.Playing)
+                    {
+                        foreach (var (guard, to) in game.NextGuardCells())
+                        {
+                            <path d="M@(guard.Position.X).5 @(guard.Position.Y).5L@(to.X).5 @(to.Y).5" class="trajectory" />
+                            <circle cx="@(to.X).5" cy="@(to.Y).5" r=".3" class="trajectory" />
+                        }
+                    }
+                    @foreach (var shot in game.Shots)
+                    {
+                        if (game.StepCount - shot.Step > 4) continue;
+                        <path @key="shot" d="M@(shot.From.X).5 @(shot.From.Y).5L@(shot.At.X).5 @(shot.At.Y).5" class="sentry-shot" />
+                    }
                     @if (_showTargets)
                     {
                         foreach (var guard in game.Guards)
@@ -1064,7 +1078,7 @@
     /// <summary>The objective in the header, with how far along it is.</summary>
     private static string ObjectiveProgress(Game game) => game.Level.Objective switch
     {
-        Objective.EatAllGuards => $"Eat {game.GuardsEaten}/{game.Level.Guards.Count}",
+        Objective.EatAllGuards => $"Eat {game.Level.Guards.Count - game.Guards.Count}/{game.Level.Guards.Count}",
         Objective.CollectAllCoins => $"Coins {game.CoinsCollected}/{game.Level.Coins.Count}",
         _ => game.Alerted ? "No alerts ✗" : "No alerts",
     };

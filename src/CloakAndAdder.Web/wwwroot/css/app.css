@@ -292,6 +292,9 @@ textarea {
 .pu-back { fill: rgba(13, 16, 20, .55); }
 .guard.stunned { fill: #7d6a8f; }
 .stun-mark circle { fill: #c4b5fd; }
+.trajectory { fill: none; stroke: #38bdf8; stroke-width: .06; stroke-dasharray: .12 .09; pointer-events: none; }
+.sentry-shot { stroke: #fca5a5; stroke-width: .12; stroke-linecap: round; opacity: 0; animation: sentry-shot .5s ease-out var(--world-delay, 0s); }
+@keyframes sentry-shot { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 .ability-bar { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; }
 .ability { position: relative; width: 48px; height: 48px; padding: 6px; border-radius: 12px; background: #232a31; border-color: #47525e; }
 .ability svg { width: 100%; height: 100%; display: block; }

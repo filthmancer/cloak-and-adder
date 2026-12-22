@@ -41,6 +41,16 @@
             <path d="M.18 .86L.6 .44" stroke="currentColor" stroke-width=".11" stroke-linecap="round" />
             <path d="M.44 .2L.62 .08L.92 .38L.8 .56Z" fill="currentColor" stroke="currentColor" stroke-width=".06" stroke-linejoin="round" />
             break;
+        case PowerupKind.TrajectoryAnalysis:
+            @* A dotted way to where something will be. *@
+            <path d="M.14 .86Q.2 .34 .66 .3" fill="none" stroke="currentColor" stroke-width=".09" stroke-linecap="round" stroke-dasharray=".06 .14" />
+            <circle cx=".74" cy=".3" r=".16" fill="none" stroke="currentColor" stroke-width=".08" />
+            break;
+        case PowerupKind.AutoSentry:
+            @* A crosshair. *@
+            <circle cx=".5" cy=".5" r=".27" fill="none" stroke="currentColor" stroke-width=".09" />
+            <path d="M.5 .06V.34M.5 .66V.94M.06 .5H.34M.66 .5H.94" stroke="currentColor" stroke-width=".09" stroke-linecap="round" />
+            break;
     }
 </g>
 
@@ -58,6 +68,8 @@
         PowerupKind.VenomScales => "#a3e635",
         PowerupKind.BodyArmour => "#e2e8f0",
         PowerupKind.Sledgehammer => "#f9a8d4",
+        PowerupKind.TrajectoryAnalysis => "#38bdf8",
+        PowerupKind.AutoSentry => "#f87171",
         _ => "#fff",
     };
 }

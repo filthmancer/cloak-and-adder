@@ -25,6 +25,41 @@ public class GuardAlertTests
     }
 
     [Fact]
+    public void TrajectoryAnalysisMatchesTheNextStepAndChangesNothing()
+    {
+        var game = NewGame(new GameConfig());
+        var guard = game.Guards.Single();
+        int predicted = 0;
+        for (int t = 0; t < 40 && game.Status == GameStatus.Playing; t++)
+        {
+            var (at, turn, length) = (guard.Position, game.Turn, game.Length);
+            var next = game.NextGuardCells();
+            Assert.Equal((at, turn, length), (guard.Position, game.Turn, game.Length));
+            game.Step(null);
+            Assert.Equal(next.Count > 0 ? next[0].To : at, guard.Position);
+            predicted += next.Count;
+        }
+        Assert.True(predicted > 0);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public void AutoSentryShootsAGuardAsItStartsChasing(int sentries)
+    {
+        var level = NewGame(new GameConfig()).Level;
+        var powerups = Enumerable.Range(1, sentries).ToDictionary(i => i, _ => PowerupKind.AutoSentry);
+        // The head three cells ahead of the guard, in its inner sight: alerted from the start.
+        level.Spawn = new Cell(5, 6);
+        var game = new Game(level, new GameConfig { TurnBased = false }, length: 5, powerups: powerups);
+
+        Assert.Equal(1 - sentries, game.Guards.Count);
+        Assert.Equal(sentries, game.Shots.Count);
+        Assert.True(game.Alerted);
+        Assert.Equal(sentries == 0, game.Vision.Count > 0);
+    }
+
+    [Fact]
     public void SpottedSnakeIsChasedAndHitInsteadOfCaught()
     {
         var game = NewGame(new GameConfig());
@@ -685,6 +720,19 @@ public class GuardCrowdTests
         }
         Assert.True(moved[0] > 10);
         if (c != d) Assert.True(moved[1] > 10);
+    }
+
+    [Fact]
+    public void TrajectoryAnalysisFollowsGuardsThatBlockEachOther()
+    {
+        var game = Corridor((1, 9), (5, 1), (9, 3));
+        for (int t = 0; t < 300; t++)
+        {
+            var next = game.NextGuardCells().ToDictionary(n => n.Guard, n => n.To);
+            var expected = game.Guards.Select(g => next.GetValueOrDefault(g, g.Position)).ToList();
+            game.Step(null);
+            Assert.Equal(expected, game.Guards.Select(g => g.Position));
+        }
     }
 
     [Fact]
