@@ -16,6 +16,13 @@ public sealed record SentryShot(int Id, Cell From, Cell At, int Step);
 
 public sealed class GameConfig
 {
+    /// <summary>While a movement input is held: ms taken off the step time each time, the shortest it gets to,
+    /// and how many steps go by between one decrease and the next.</summary>
+    public int HeldDecreaseMs { get; set; } = 5;
+    public int HeldMinStepMs { get; set; } = 20;
+    public int HeldDecreaseEvery { get; set; } = 1;
+    /// <summary>The step time after <paramref name="heldSteps"/> steps of one hold, from a normal one of <paramref name="stepMs"/>.</summary>
+    public int HeldStepMs(int stepMs, int heldSteps) => Math.Min(stepMs, Math.Max(HeldMinStepMs, stepMs - HeldDecreaseMs * (heldSteps / Math.Max(1, HeldDecreaseEvery))));
     /// <summary>Segments in the snake at full length, head included.</summary>
     public int SnakeLength { get; set; } = 3;
     /// <summary>

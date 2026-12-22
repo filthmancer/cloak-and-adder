@@ -69,6 +69,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - Dying ends the run: the score shows and there is no retrying the level. A snake folded right up with
   no move passes turns (tap its head) until something lets it out; if nothing ever could, the run ends.
   While trying a room from the editor, the restart button (or R) puts it back for one tail segment.
+- **Held step time change** (menu section): while a movement input is held, each step shortens the step
+  time by "Decrease amount" (default 5 ms; 0 turns this off), once every "Decrease step interval" steps
+  (default 1), no shorter than "Step time threshold" (default 20 ms). Letting go puts it back to normal.
 - **Update** (under Other in the menu): Step (default; one cell per input, or one after another while held, and
   the guards and grates only move while the snake does) or Real-time (one input sets the snake going
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
