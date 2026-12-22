@@ -261,6 +261,7 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .wp.dim, .wp-n.dim { opacity: .55; }
 .look-line { stroke: var(--keycard); stroke-width: .05; stroke-dasharray: .12 .1; opacity: .8; pointer-events: none; }
 .look-node { fill: var(--keycard); stroke: var(--void); stroke-width: .06; pointer-events: none; }
+.look-node.tracking { fill: none; stroke: var(--keycard); stroke-width: .08; stroke-linecap: round; stroke-dasharray: 0 .165; }
 .look-node.back { fill: none; stroke: var(--keycard); stroke-width: .09; }
 .look-line.back { stroke-dasharray: .04 .1; }
 .sel-box { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
@@ -1540,7 +1541,8 @@ function renderBoard() {
   if (picked) {
     const j = picked.path[sel.node] ? sel.node : 0, n = picked.path[j];
     svg.append(sv("line", { x1: n[0] + .5, y1: n[1] + .5, x2: n[3] + .5, y2: n[4] + .5, class: "look-line" }));
-    svg.append(sv("circle", { cx: n[3] + .5, cy: n[4] + .5, r: .22, class: "look-node" }));
+    // One that tracks another node rings it (and the guard standing on it) instead of covering it.
+    svg.append(sv("circle", { cx: n[3] + .5, cy: n[4] + .5, r: n[7] != null ? .42 : .22, class: n[7] != null ? "look-node tracking" : "look-node" }));
   }
   if (sel && sel.kind !== "guard") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
