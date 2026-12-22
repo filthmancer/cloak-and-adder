@@ -80,7 +80,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - **Runs:** the page opens on a title screen (the **i** button works there too). Choosing a level there
   begins a run of 4 levels with the starting snake and no points. Rooms used in earlier levels of
   the run are left out of later ones wherever another room fits.
-- **Choosing a level:** before each level (after the shop) you pick one of three, shown with their room
+- **Choosing a level:** before each level (after the shop) you pick one of three, shown with a facility name, their room
   count, objective and the most they can score (keys 1 to 3 work too). Level N has 3 + N rooms as
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each

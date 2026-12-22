@@ -24,9 +24,26 @@ public static class LevelGenerator
     public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int coins = 0, IReadOnlyCollection<string>? avoid = null)
     {
         int standard = StandardRooms(levelNumber), spread = RoomSpread(levelNumber);
-        return Enumerable.Range(0, 3).Select(_ => rng.Next(standard - spread, standard + spread + 1)).Order()
+        var levels = Enumerable.Range(0, 3).Select(_ => rng.Next(standard - spread, standard + spread + 1)).Order()
             .Select(rooms => GenerateSized(pool, rng.Next(), rooms, coins, avoid)).ToList();
+        // No two of the three share either word of their facility names.
+        var first = NameFirsts.OrderBy(_ => rng.Next()).ToList();
+        var second = NameSeconds.OrderBy(_ => rng.Next()).ToList();
+        for (int i = 0; i < levels.Count; i++) levels[i].Name = $"{first[i]} {second[i]}";
+        return levels;
     }
+
+    private static readonly string[] NameFirsts =
+    {
+        "Hollow", "Silent", "Iron", "Pale", "Crimson", "Frozen", "Black", "Amber", "Broken", "Obsidian",
+        "Sleeping", "Burning", "Glass", "Sunken", "Ashen", "Cobalt", "Feral", "Winter", "Blind", "Scarlet",
+    };
+
+    private static readonly string[] NameSeconds =
+    {
+        "Gideon", "Jericho", "Babel", "Lazarus", "Orchard", "Cradle", "Anvil", "Meridian", "Sanctum", "Citadel",
+        "Harbour", "Reliquary", "Nimrod", "Solomon", "Vigil", "Lantern", "Bastion", "Tabernacle", "Cain", "Spire",
+    };
 
     /// <param name="coins">How many coins the level holds: reward spots first, then topped up at random.</param>
     /// <param name="avoid">Room ids to leave out where another room fits, such as those earlier levels of a run used.</param>

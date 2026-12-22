@@ -846,6 +846,7 @@
                     int size = MoveScore.SizePoints(level, _levelNumber), coins = level.Coins.Count * CoinPoints;
                     int moves = MoveScore.Points(0, MoveScore.Par(level));
                     <button class="level-card" @onclick="() => Choose(level)">
+                        <span class="level-name">@level.Name</span>
                         <span class="level-rooms">@level.Rooms.Count rooms</span>
                         <span class="level-max">up to @(ObjectivePoints + size + coins + moves)<span class="pts-unit">pts</span></span>
                         <span class="level-objective">Objective: @ObjectiveName(level.Objective)</span>

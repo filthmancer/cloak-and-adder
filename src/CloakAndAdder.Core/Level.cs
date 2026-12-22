@@ -25,6 +25,8 @@ public sealed class Level
     public int Width { get; }
     public int Height { get; }
     public int Seed { get; init; }
+    /// <summary>The facility name on its choice card; empty for a level not offered as a choice.</summary>
+    public string Name { get; set; } = "";
     public Cell Spawn { get; set; }
     /// <summary>Distance between room origins. Rooms overlap by one cell, so neighbours share a wall.</summary>
     public const int RoomStrideX = RoomDef.Width - 1;

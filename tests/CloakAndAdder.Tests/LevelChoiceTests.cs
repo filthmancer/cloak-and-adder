@@ -24,6 +24,9 @@ public class LevelChoiceTests
         {
             var choices = LevelGenerator.Choices(pool, new Random(seed), number, coins: 3 + number);
             Assert.Equal(3, choices.Count);
+            var words = choices.Select(l => l.Name.Split(' ')).ToList();
+            Assert.Equal(3, words.Select(w => w[0]).Distinct().Count());
+            Assert.Equal(3, words.Select(w => w[1]).Distinct().Count());
             repeated |= choices.Select(l => l.Rooms.Count).Distinct().Count() < 3;
             seen.UnionWith(choices.Select(l => l.Rooms.Count));
             Assert.All(choices, l =>
