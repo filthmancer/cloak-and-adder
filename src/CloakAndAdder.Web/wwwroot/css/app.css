@@ -131,6 +131,8 @@ html, body {
 .guard-target { fill: none; stroke: var(--keycard); stroke-width: .06; stroke-dasharray: .14 .1; }
 /* The way it means to walk there. */
 .guard-path { fill: none; stroke: var(--keycard); stroke-width: .05; stroke-linejoin: round; stroke-linecap: round; opacity: .55; }
+/* The head's outline where a sussing guard last saw it. */
+.last-seen { fill: none; stroke: var(--keycard); stroke-width: .07; stroke-linecap: round; stroke-dasharray: 0 .14; }
 .guard-nose { fill: #fff; }
 
 .hud {

@@ -109,6 +109,14 @@
                 }
 
                 <WorldLayer Hold="holdWorld">
+                    @* Where a sussing guard last saw the head, under the guards and the head. *@
+                    @foreach (var guard in game.Guards)
+                    {
+                        if (guard.Mode == GuardMode.Suss && game.TargetOf(guard) is { } seen)
+                        {
+                            <rect x="@(seen.X).126" y="@(seen.Y).126" width=".748" height=".748" rx=".238" class="last-seen" />
+                        }
+                    }
                     @foreach (var guard in game.Guards)
                     {
                         <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor), WorldDelayMs))">
