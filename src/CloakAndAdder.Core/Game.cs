@@ -107,6 +107,10 @@ public sealed class Guard
     /// <summary>The route index a returning guard is walking back to: the route cell closest to where it gave up.</summary>
     internal int ReturnIndex;
     public int RouteIndex { get; internal set; }
+    /// <summary>Walking its route the other way round, having turned back from a guard that could not get out of its way.</summary>
+    internal bool Reversed;
+    /// <summary>The route index <paramref name="steps"/> on from where it is, the way it is walking the route.</summary>
+    internal int RouteAt(int steps) => ((RouteIndex + (Reversed ? -steps : steps)) % Route.Count + Route.Count) % Route.Count;
     public IReadOnlyList<int> Waits { get; }
     /// <summary>Per route cell, where the guard looks from leaving that cell (after its wait) until it leaves the next.</summary>
     public IReadOnlyList<Cell> Looks { get; }
@@ -147,13 +151,15 @@ public sealed class Guard
     }
 
     /// <summary>Back to how the guard started the level: first route cell, first look, patrolling, unhurt.</summary>
-    internal void Reset()
+    /// <param name="at">The route cell to start on, if not the first: a crate now stands on that one.</param>
+    internal void Reset(int at = 0)
     {
-        RouteIndex = 0;
-        Position = WalkFrom = WalkTo = Route[0];
+        RouteIndex = at;
+        Reversed = false;
+        Position = WalkFrom = WalkTo = Route[at];
         WalkProgress = 0;
         // On its first waypoint, facing that waypoint's way.
-        Look = Looks[0];
+        Look = Looks[at];
         Mode = GuardMode.Patrol;
         ModeClock = Unseen = StepClock = Stun = 0;
         Crossed = TurnDue = HoldFacing = SussArrived = false;
@@ -171,8 +177,9 @@ public sealed class Guard
 /// Rules: the snake moves one cell at a time, never backwards and never onto its own body.
 /// Guards only detect the head. A guard that sees it goes on alert, then chases it at no more than the
 /// snake's pace; one that runs into the head burns a tail segment and stands for a while, and one that
-/// loses sight of the head for long enough waits, then walks back to the closest point of its route. Guards walk
-/// over the tail. Moving the head into a guard from its side or back eats it and grows the snake;
+/// loses sight of the head for long enough waits, then walks back to the closest point of its route. No two guards
+/// share a cell: a patrolling one waits for the way to clear, and turns back along its route if it never would. Guards walk
+/// over the tail, which takes up no room. Moving the head into a guard from its side or back eats it and grows the snake;
 /// from the front (or into a tank) the way is blocked.
 /// The tail is also the snake's health: guards, and fire grates lit as the head finishes a move onto them, take tail segments off, and losing
 /// the last one ends the run.
@@ -348,7 +355,8 @@ public sealed class Game
     /// </summary>
     public bool UseOuroboros()
     {
-        if (Status != GameStatus.Playing || UsesLeft(PowerupKind.Ouroboros) == 0 || _snake.Count < 2) return false;
+        // Not while a guard is on the tail tip: the head cannot stand where a guard does.
+        if (Status != GameStatus.Playing || UsesLeft(PowerupKind.Ouroboros) == 0 || _snake.Count < 2 || Guards.Any(g => g.Position == _snake[^1])) return false;
         _ouroborosUsed++;
         _snake.Reverse();
         var d = Head - _snake[1];
@@ -386,8 +394,17 @@ public sealed class Game
     {
         if (Level.IsOnRoomBorder(Head) || Level.RoomOriginOf(Head) == ActiveRoom) return;
         foreach (var g in Guards)
-            if (g.Room == ActiveRoom) g.Reset();
+            if (g.Room == ActiveRoom) g.Reset(FreePost(g));
         ActiveRoom = Level.RoomOriginOf(Head);
+    }
+
+    /// <summary>The first cell of a guard's route with no crate on it and no other guard's post: where it can be put back.</summary>
+    private int FreePost(Guard g)
+    {
+        for (int i = 0; i < g.Route.Count; i++)
+            if (!_crates.Contains(g.Route[i]) && (i == 0 || !Guards.Any(o => o != g && o.Route[0] == g.Route[i]))) return i;
+        // shortcut: a guard whose whole route is under crates goes back under one; give it somewhere else if a room allows that.
+        return 0;
     }
 
     /// <summary>Whether a guard can see through this cell: open floor, and not a tail segment while the snake has Screening Scales.</summary>
@@ -675,9 +692,13 @@ public sealed class Game
     /// <summary>One step of a guard's walk back to its route; once on it, it patrols on from there.</summary>
     private void ReturnStep(Guard g)
     {
+        // Other guards in the way: make for the closest route cell it can get to without passing them.
+        if (g.StepClock == 0 && g.Position != g.Route[g.ReturnIndex] && NextStep(g, g.Route[g.ReturnIndex]) is null)
+            g.ReturnIndex = ClosestRouteIndex(g, OtherGuardCells(g));
         if (!WalkToward(g, g.Route[g.ReturnIndex])) return;
         // Back on the route: patrol on from that cell, starting with its wait.
         g.RouteIndex = g.ReturnIndex;
+        g.Reversed = false;
         g.Look = g.Looks[g.RouteIndex];
         g.TurnDue = false;
         g.Mode = GuardMode.Patrol;
@@ -704,7 +725,7 @@ public sealed class Game
         if (g.TurnDue) { g.Look = g.Looks[g.RouteIndex]; g.TurnDue = false; }
         // Stand for this cell's wait, then spend Speed steps walking to the next one, crossing into
         // it halfway. The next waypoint can be on the same cell: then the guard turns without walking.
-        int wait = g.Crossed ? g.Waits[(g.RouteIndex - 1 + g.Route.Count) % g.Route.Count] : g.Waits[g.RouteIndex];
+        int wait = g.Crossed ? g.Waits[g.RouteAt(-1)] : g.Waits[g.RouteIndex];
         int walked = ++g.StepClock - wait;
         if (walked > 0 && (g.Crossed || NextCell(g) != g.Position))
         {
@@ -717,20 +738,25 @@ public sealed class Game
                 if (walked * 2 >= g.Speed)
                 {
                     if (Bump(g, step)) return;
-                    if (!IsOpen(step) || Guards.Any(o => o != g && o.Mode != GuardMode.Patrol && o.Position == step))
+                    var other = Guards.FirstOrDefault(o => o != g && o.Position == step);
+                    if (!IsOpen(step) || other != null)
                     {
-                        // A shut door or an off-route guard in the way: hold here and try again next step.
+                        // A shut door or a guard in the way: hold here and try again next step, turning back
+                        // first if that guard will never get out of the way.
                         g.StepClock--;
                         g.WalkTo = g.Position;
                         g.WalkProgress = 0;
+                        if (IsOpen(step) && Deadlocked(g, other!)) g.Reversed = !g.Reversed;
                         return;
                     }
-                    g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
+                    g.RouteIndex = g.RouteAt(1);
                     g.Position = g.Route[g.RouteIndex];
                     g.Crossed = true;
                     Envenom(g);
                     // Arriving: keep the look it walked in with until the next beat.
-                    g.TurnDue = true;
+                    g.TurnDue = !g.Reversed;
+                    // Turned back, it looks where it walks: the route's looks are for walking it forwards.
+                    if (g.Reversed) g.Look = g.Position - g.WalkFrom;
                 }
             }
             g.WalkProgress = Math.Min(1, (double)walked / g.Speed);
@@ -739,7 +765,40 @@ public sealed class Game
         TurnInPlace(g);
     }
 
-    private static Cell NextCell(Guard g) => g.Route[(g.RouteIndex + 1) % g.Route.Count];
+    private static Cell NextCell(Guard g) => g.Route[g.RouteAt(1)];
+
+    /// <summary>
+    /// Whether <paramref name="g"/>, held up by <paramref name="other"/>, would wait for ever: the guards ahead
+    /// lead back to it (head on, or round in a ring), or end in one that cannot move on.
+    /// </summary>
+    private bool Deadlocked(Guard g, Guard other)
+    {
+        var seen = new HashSet<Guard>();
+        while (seen.Add(other))
+        {
+            Cell next;
+            if (other.Mode == GuardMode.Patrol)
+            {
+                if (other.Route.All(c => c == other.Position)) return true;
+                next = NextCell(other);
+                if (next == other.Position) return false;
+                if (!IsOpen(next)) return true;
+            }
+            else if (other.Mode is GuardMode.Return or GuardMode.Chase)
+            {
+                if (NextStep(other, TargetOf(other)!.Value) is not { } step) return true;
+                next = step;
+            }
+            // Sussing and searching guards move on in time.
+            else return false;
+            var ahead = Guards.FirstOrDefault(o => o != other && o.Position == next);
+            if (ahead == null) return false;
+            if (ahead == g) return true;
+            other = ahead;
+        }
+        // A ring further on that it is not part of: that one sorts itself out.
+        return false;
+    }
 
     /// <summary>
     /// Moves a standing guard on to its next waypoints for as long as they are on its own cell and
@@ -751,7 +810,7 @@ public sealed class Game
         for (int n = 0; n < g.Route.Count; n++)
         {
             if (g.Crossed || g.StepClock < g.Waits[g.RouteIndex] || NextCell(g) != g.Position) return;
-            g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
+            g.RouteIndex = g.RouteAt(1);
             g.Look = g.Looks[g.RouteIndex];
             g.StepClock = 0;
         }
@@ -1073,9 +1132,9 @@ public sealed class Game
     /// The index of the route cell the guard can walk to in the fewest steps, the nearest in a straight line
     /// among those as close. Where its whole route is cut off, the route cell nearest in a straight line.
     /// </summary>
-    private int ClosestRouteIndex(Guard g)
+    private int ClosestRouteIndex(Guard g, HashSet<Cell>? blocked = null)
     {
-        var dist = Distances(g, g.Position, null);
+        var dist = Distances(g, g.Position, blocked);
         return Enumerable.Range(0, g.Route.Count)
             .OrderBy(i => dist.TryGetValue(g.Route[i], out int d) ? d : int.MaxValue)
             .ThenBy(i => (g.Route[i] - g.Position).Length)

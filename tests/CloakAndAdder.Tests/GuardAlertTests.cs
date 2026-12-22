@@ -647,3 +647,58 @@ public class DoorTests
         Assert.False(game.IsGateOpen(new Cell(6, 2)));
     }
 }
+
+public class GuardCrowdTests
+{
+    // Guards pacing a one-cell-wide corridor along y = 2.
+    private static Game Corridor(params (int From, int To)[] beats)
+    {
+        var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(1, 14) };
+        for (int x = 0; x < level.Width; x++)
+            for (int y = 0; y < level.Height; y++)
+                level[new Cell(x, y)] = y == 2 && x is > 0 and < 10 || y == 14 && x is > 0 and < 10 ? Tile.Floor : Tile.Wall;
+        foreach (var (from, to) in beats)
+        {
+            int step = Math.Sign(to - from);
+            var there = Enumerable.Range(0, Math.Abs(to - from) + 1).Select(i => new Cell(from + i * step, 2)).ToList();
+            var route = there.Concat(there.Skip(1).SkipLast(1).Reverse()).ToArray();
+            level.Guards.Add(new GuardSpawn(route, new int[route.Length], route.Select(_ => new Cell(0, 1)).ToArray(), false));
+        }
+        return new Game(level, new GameConfig { TurnBased = false });
+    }
+
+    [Theory]
+    [InlineData(1, 9, 9, 1)]   // head on, a gap of odd length
+    [InlineData(1, 8, 8, 1)]   // and of even
+    [InlineData(1, 9, 5, 5)]   // one that never moves, in the way
+    public void PatrolsNeverShareACellOrLockUp(int a, int b, int c, int d)
+    {
+        var game = Corridor((a, b), (c, d));
+        var moved = new[] { 0, 0 };
+        for (int t = 0; t < 200; t++)
+        {
+            var before = game.Guards.Select(g => g.Position).ToList();
+            game.Step(null);
+            Assert.NotEqual(game.Guards[0].Position, game.Guards[1].Position);
+            Assert.False(game.Guards[0].Position == before[1] && game.Guards[1].Position == before[0], "passed through");
+            if (t >= 150) for (int i = 0; i < 2; i++) if (game.Guards[i].Position != before[i]) moved[i]++;
+        }
+        Assert.True(moved[0] > 10);
+        if (c != d) Assert.True(moved[1] > 10);
+    }
+
+    [Fact]
+    public void ThreeInACorridorKeepMoving()
+    {
+        var game = Corridor((1, 9), (5, 1), (9, 3));
+        int moved = 0;
+        for (int t = 0; t < 300; t++)
+        {
+            var before = game.Guards.Select(g => g.Position).ToList();
+            game.Step(null);
+            Assert.Equal(3, game.Guards.Select(g => g.Position).Distinct().Count());
+            if (t >= 250) moved += game.Guards.Where((g, i) => g.Position != before[i]).Count();
+        }
+        Assert.True(moved > 30);
+    }
+}
