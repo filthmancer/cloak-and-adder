@@ -8,9 +8,15 @@ namespace CloakAndAdder.PoolTool;
 /// grates are left out (they move or go out), so this says nothing about getting past them unseen. The snake
 /// has its starting length.
 ///
+/// No floor cell may have only one way in: that is a dead end, and the snake cannot back out of one.
+///
 /// From every way in (each door slot and spawn tile) it must be possible to:
-/// reach every door slot on another side, and every exit tile; and reach every floor cell (any of them can
-/// hold a coin or keycard, and guards to be eaten stand on them) and then still leave, by any door slot.
+/// reach every door slot on another side; and reach every floor cell (any of them can hold a coin or
+/// keycard, and guards to be eaten stand on them) and then still leave, by any door slot.
+///
+/// As in a level, an exit tile that is not the level's exit is a wall. Each exit tile of a room that can
+/// end a level is also tried as the exit: from every door slot it must be reachable, and so must every
+/// floor cell with the exit still reachable afterwards.
 /// </summary>
 public static class RoomSolver
 {
@@ -30,31 +36,47 @@ public static class RoomSolver
             .ToList();
         var spawns = new List<Way>();
         var exits = new List<Cell>();
+        var deadEnds = new List<Cell>();
         var floor = new List<Cell>();
         var furniture = room.Crates.Concat(room.Buttons.Select(b => b.At)).Concat(room.Gates.Select(g => g.At)).ToHashSet();
         for (int y = 1; y < RoomDef.Height - 1; y++)
             for (int x = 1; x < RoomDef.Width - 1; x++)
             {
                 char tile = room[x, y];
-                if (tile == '#') continue;
                 var at = Origin + new Cell(x, y);
+                if (tile == 'X') { exits.Add(at); continue; }
+                if (tile == '#') continue;
+                // Door slots do not count as a way in: a level can leave any of them walled up.
+                if (DirExtensions.All.Count(d => IsFloor(room, new Cell(x, y).Step(d))) <= 1) deadEnds.Add(at);
                 if (tile == 'S') spawns.Add(new Way($"the start at [{x}, {y}]", at, null));
-                if (tile == 'X') exits.Add(at);
                 if (!furniture.Contains(new Cell(x, y))) floor.Add(at);
             }
 
+        if (deadEnds.Count > 0)
+            return $"Room \"{room.Id}\": only one way into {string.Join(", ", deadEnds.Select(Local))} (a dead end).";
+
         foreach (var way in spawns.Concat(doors))
-            if (Search(room, way, doors, exits, floor) is { } problem)
+            if (Search(room, way, doors, null, floor) is { } problem)
                 return $"Room \"{room.Id}\": from {way.Name}, {problem}.";
+        // As the last room of a level, entered by a door.
+        if (!room.StartOnly)
+            foreach (var exit in exits)
+                foreach (var way in doors)
+                    if (Search(room, way, doors, exit, floor) is { } problem)
+                        return $"Room \"{room.Id}\": with the exit at {Local(exit)}, from {way.Name}, {problem}.";
         return null;
     }
 
-    private static Level Build(RoomDef room, Way way, List<Way> doors)
+    /// <summary>Whether a cell of the room is floor in a level where it does not hold the exit.</summary>
+    private static bool IsFloor(RoomDef room, Cell c) => RoomDef.IsInterior(c) && room[c.X, c.Y] is not ('#' or 'X');
+
+    private static Level Build(RoomDef room, Way way, List<Way> doors, Cell? exit)
     {
         var level = new Level(3 * Level.RoomStrideX + 1, 3 * Level.RoomStrideY + 1);
         for (int y = 0; y < RoomDef.Height; y++)
             for (int x = 0; x < RoomDef.Width; x++)
-                level[Origin + new Cell(x, y)] = RoomDef.IsInterior(new Cell(x, y)) && room[x, y] != '#' ? Tile.Floor : Tile.Wall;
+                level[Origin + new Cell(x, y)] = IsFloor(room, new Cell(x, y)) ? Tile.Floor : Tile.Wall;
+        if (exit is { } goal) level[goal] = Tile.Exit;
         foreach (var door in doors) level[door.At] = Tile.Floor;
         foreach (var b in room.Buttons) level.Buttons[Origin + b.At] = b.Links.Select(t => Origin + t).ToList();
         foreach (var g in room.Gates)
@@ -74,9 +96,9 @@ public static class RoomSolver
         return level;
     }
 
-    private static string? Search(RoomDef room, Way way, List<Way> doors, List<Cell> exits, List<Cell> floor)
+    private static string? Search(RoomDef room, Way way, List<Way> doors, Cell? exit, List<Cell> floor)
     {
-        var game = new Game(Build(room, way, doors), new GameConfig());
+        var game = new Game(Build(room, way, doors, exit), new GameConfig());
         if (way.Side is { } side)
         {
             game.Step(side.Opposite());
@@ -128,15 +150,15 @@ public static class RoomSolver
             bool more = Next(turn, out int i);
             if (!more || states.Count >= checkAt)
             {
-                var missing = Missing(way, doors, exits, floor, states, from);
+                var missing = Missing(way, doors, exit, floor, states, from);
                 if (missing == null) return null;
                 if (!more) return missing;
                 if (states.Count >= MaxStates) return $"{missing} (not shown in {MaxStates:N0} positions)";
                 checkAt = Math.Min(checkAt * 4, MaxStates);
             }
             var state = states[i];
-            // A doorway the snake has got to is where it leaves the room, so nothing carries on from there.
-            if (i > 0 && doorCells.Contains(state.Snake[0])) continue;
+            // The snake leaves by a doorway or the exit, so nothing carries on from there.
+            if (i > 0 && (doorCells.Contains(state.Snake[0]) || state.Snake[0] == exit)) continue;
             foreach (var dir in DirExtensions.All)
             {
                 game.Load(state);
@@ -163,25 +185,27 @@ public static class RoomSolver
         level.Buttons.Keys.Sum(b => s.Crates.Min(c => Math.Abs(c.X - b.X) + Math.Abs(c.Y - b.Y)));
 
     /// <summary>The first thing the positions found so far do not show can be done, or null if they show it all.</summary>
-    private static string? Missing(Way way, List<Way> doors, List<Cell> exits, List<Cell> floor, List<PuzzleState> states, List<List<int>> from)
+    private static string? Missing(Way way, List<Way> doors, Cell? exit, List<Cell> floor, List<PuzzleState> states, List<List<int>> from)
     {
         var heads = states.Skip(1).Select(s => s.Snake[0]).Prepend(states[0].Snake[0]).ToHashSet();
         // The way in counts as left by again only once the snake has moved off it and come back.
         var left = states.Skip(1).Select(s => s.Snake[0]).ToHashSet();
-        foreach (var door in doors)
-            if (door.Side != way.Side && !heads.Contains(door.At)) return $"{door.Name} cannot be reached";
-        foreach (var exit in exits)
-            if (!heads.Contains(exit)) return $"the exit at {Local(exit)} cannot be reached";
+        if (exit is { } goal && !heads.Contains(goal)) return "the exit cannot be reached";
+        if (exit is null)
+            foreach (var door in doors)
+                if (door.Side != way.Side && !heads.Contains(door.At)) return $"{door.Name} cannot be reached";
         foreach (var cell in floor)
             if (!heads.Contains(cell)) return $"{Local(cell)} cannot be reached";
 
-        foreach (var door in doors)
+        // Where the snake can leave by: the exit in the last room of a level, otherwise any door.
+        var ways = exit is { } end ? new[] { (At: end, Name: "the exit") } : doors.Select(d => (d.At, d.Name)).ToArray();
+        foreach (var (at, name) in ways)
         {
-            // Every position the snake can still get to this door from, found backwards from the door.
+            // Every position the snake can still get out this way from, found backwards from it.
             var canLeave = new bool[states.Count];
             var queue = new Queue<int>();
             for (int i = 1; i < states.Count; i++)
-                if (states[i].Snake[0] == door.At) { canLeave[i] = true; queue.Enqueue(i); }
+                if (states[i].Snake[0] == at) { canLeave[i] = true; queue.Enqueue(i); }
             while (queue.Count > 0)
                 foreach (int p in from[queue.Dequeue()])
                     if (!canLeave[p]) { canLeave[p] = true; queue.Enqueue(p); }
@@ -189,7 +213,7 @@ public static class RoomSolver
             for (int i = 0; i < states.Count; i++)
                 if (canLeave[i]) covered.Add(states[i].Snake[0]);
             foreach (var cell in floor)
-                if (cell != door.At && !covered.Contains(cell)) return $"after reaching {Local(cell)} the snake cannot get to {door.Name}";
+                if (cell != at && !covered.Contains(cell)) return $"after reaching {Local(cell)} the snake cannot get to {name}";
         }
         return null;
     }

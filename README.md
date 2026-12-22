@@ -155,12 +155,13 @@ all be won), then commits to `main`. If
 a check fails nothing is committed, and the editor says which step failed with a link to the run.
 Rooms deleted or renamed in the editor are not removed from the live pool: edit `rooms.json` for that.
 
-The room check (`RoomSolver.cs` in the pool tool) plays each room on its own with the game's rules
-for buttons, button doors and crates. From every door slot and start tile, a snake of the starting
-length must be able to reach every door on the other sides, every exit tile and every floor cell
-(any of them can get a coin), and after each floor cell still leave by any door. Guards and fire
-grates are left out, so it does not show that they can be passed, or that the "no alerts" objective
-can be done.
+The room check (`RoomSolver.cs` in the pool tool) refuses a room with a dead end: a floor cell with
+only one way in, not counting doorways. It also plays each room on its own with the game's rules for
+buttons, button doors and crates. From every door slot and start tile, a snake of the starting length
+must be able to reach every door on the other sides and every floor cell (any of them can get a coin),
+and after each floor cell still leave by any door. Each exit tile is also tried as the level's exit,
+which must stay reachable. Guards and fire grates are left out, so it does not show that they can be
+passed, or that the "no alerts" objective can be done.
 
 It needs a GitHub token, entered once with the **GitHub token** button and kept in that browser:
 a fine-grained personal access token (GitHub > Settings > Developer settings > Fine-grained
@@ -188,7 +189,7 @@ can be a door slot.
 | `#` | Wall |
 | `.` | Floor |
 | `S` | Possible snake spawn |
-| `X` | Possible level exit |
+| `X` | Possible level exit; a wall in a level where it is not the exit |
 
 ```json
 {
@@ -212,7 +213,7 @@ can be a door slot.
   inside the room; format 2 counted ticks four to a move
   (times are divided by 4), and rooms without `v` are 11 rows tall with times in moves (three
   floor rows added at the top and bottom).
-- Any room can have any number of `S` and `X` tiles. A level's main path starts in a room with an `S` and ends in a room with an `X`; one `S` in the first room becomes the spawn and one `X` in the last room the exit. Every other `S` and `X` in the level is plain floor. The start and exit rooms are chosen first, each room that can be one equally likely however many sides it has doors on, and the level's path is laid out so it reaches them through a side they have a door on; then they are placed before their neighbours, which are fitted to their doors. Every other slot also picks each fitting room equally often, whichever of its placements fit. (Older files may still have a `type` field; it is ignored.)
+- Any room can have any number of `S` and `X` tiles. A level's main path starts in a room with an `S` and ends in a room with an `X`; one `S` in the first room becomes the spawn and one `X` in the last room the exit. Every other `S` in the level is plain floor and every other `X` a wall. The start and exit rooms are chosen first, each room that can be one equally likely however many sides it has doors on, and the level's path is laid out so it reaches them through a side they have a door on; then they are placed before their neighbours, which are fitted to their doors. Every other slot also picks each fitting room equally often, whichever of its placements fit. (Older files may still have a `type` field; it is ignored.)
 - `doors`: the sides (`N`, `E`, `S`, `W`) the room may connect on, each with one door slot in the
   middle of the side.
 - `doorCells`: optional, replaces `doors`. Door slots per side as positions along the edge (1 to 9,

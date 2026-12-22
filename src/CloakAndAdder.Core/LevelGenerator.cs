@@ -3,7 +3,7 @@ namespace CloakAndAdder.Core;
 /// <summary>
 /// Builds a level from the room pool: a winding main path from a room with a spawn tile to a room
 /// with an exit tile, plus a few dead-end side rooms. One spawn tile in the first room and one exit
-/// tile in the last become the real ones; every other spawn and exit tile is plain floor. Start-only
+/// tile in the last become the real ones; every other spawn tile is plain floor and every other exit tile a wall. Start-only
 /// rooms are only ever the first room. Rooms may be rotated to fit the doors a slot needs. Reward spots
 /// are filled with coins and keycards, within the level's limits, and each keycard gets a door along the
 /// main path, locked in its colour, that lies beyond it.
@@ -90,6 +90,7 @@ public static class LevelGenerator
         var exits = marks[path[^1]].Where(m => m.Mark == 'X').Select(m => m.At).ToList();
         level.Spawn = spawns[rng.Next(spawns.Count)];
         level[exits[rng.Next(exits.Count)]] = Tile.Exit;
+        WallUnusedExits(level, marks.Values.SelectMany(m => m));
 
         // 3. Turn guard waypoints into walkable patrol cycles.
         foreach (var (def, origin) in pendingGuards)
@@ -176,10 +177,18 @@ public static class LevelGenerator
         level.Spawn = spawns.Count > 0 ? spawns[rng.Next(spawns.Count)] : new Cell(1, 1);
         var exits = marks.Where(m => m.Mark == 'X').Select(m => m.At).ToList();
         if (exits.Count > 0) level[exits[rng.Next(exits.Count)]] = Tile.Exit;
+        WallUnusedExits(level, marks);
         foreach (var def in room.Guards)
             if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
         level.Objective = ChooseObjective(level, rng);
         return level;
+    }
+
+    /// <summary>Exit tiles other than the level's exit become walls, so none is left as a dead end.</summary>
+    private static void WallUnusedExits(Level level, IEnumerable<(char Mark, Cell At)> marks)
+    {
+        foreach (var (mark, at) in marks)
+            if (mark == 'X' && level[at] != Tile.Exit) level[at] = Tile.Wall;
     }
 
     /// <summary>A room that can start (<paramref name="need"/> 'S') or end ('X') a level, each equally likely; null if none.</summary>
