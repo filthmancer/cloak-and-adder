@@ -125,37 +125,53 @@
                 {
                     int slot = SlotShown(game, i);
                     bool briefcase = CarriesBriefcase(game, i);
-                    <g @key="i" class="@(SnakeClass(game, i))" style="@(SegmentStyle(game, i))">
-                        @* See-through, as guards cannot see it. Full of food (or a meal passing through), it is bigger, with a
-                           border. A powerup gives it its colour, greyed while switched off or used up. *@
+                    var at = game.Snake[Math.Min(i, game.Snake.Count - 1)];
+                    var sight = _tailSight != TailSight.None && game.Vision.Contains(at) ? _tailSight : TailSight.None;
+                    <g @key="i" class="@(SnakeClass(game, i) + (sight == TailSight.Tint ? " seg-tint" : sight == TailSight.Fade ? " seg-faded" : ""))" style="@(SegmentStyle(game, i))">
+                        @* See-through, as guards cannot see it. Full of food (or a meal passing through), it is bigger, with a border. *@
                         @{
                             bool full = i >= game.Length - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]);
-                            bool powered = game.Powerups.TryGetValue(slot, out var power);
-                            bool off = game.Off.Contains(slot), idle = powered && (off || game.IsSpent(slot));
-                            string body = "snake-body" + (full ? " full" : "") + (powered ? " powered" : "") + (idle ? " idle" : "");
-                            string? tint = powered ? $"--powerup: {PowerupIcon.Color(power)}" : null;
                         }
                         @if (full)
                         {
-                            <rect x=".1" y=".1" width=".8" height=".8" rx=".2" class="@body" style="@tint" />
+                            <rect x=".08" y=".08" width=".84" height=".84" rx=".21" class="snake-body full" />
                         }
                         else
                         {
-                            <rect x=".255" y=".255" width=".49" height=".49" rx=".136" class="@body" style="@tint" />
+                            <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="snake-body" />
                         }
                         @if (briefcase)
                         {
                             @BriefcaseIcon
                         }
-                        else if (powered)
+                        else if (game.Powerups.TryGetValue(slot, out var power))
                         {
-                            @for (int u = 0; u < game.LevelOf(power); u++)
-                            {
-                                <circle cx="@FormattableString.Invariant($"{.5 + (u - (game.LevelOf(power) - 1) / 2.0) * .13}")" cy=".5" r=".045" class="seg-pip" />
-                            }
+                            bool off = game.Off.Contains(slot), spent = game.IsSpent(slot);
+                            @* A ring marks an active one that is ready to tap. *@
+                            <g class="@(off ? "pu off" : spent ? "pu spent" : "pu")">
+                                <circle cx=".5" cy=".5" r=".24" class="pu-back" style="@(!spent && Powerups.Get(power).IsActive ? $"stroke: {PowerupIcon.Color(power)}" : null)" />
+                                <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
+                                @for (int u = 0; u < game.LevelOf(power); u++)
+                                {
+                                    <circle cx="@FormattableString.Invariant($"{.36 + u * .14}")" cy=".79" r=".045" class="pu-pip" />
+                                }
+                            </g>
                             @if (off)
                             {
                                 <path d="M.3 .7L.7 .3" class="pu-slash" />
+                            }
+                        }
+                        @* Overlay: the guards' tint again, over the segment and its icon, so it looks to lie under it. *@
+                        @if (sight == TailSight.Overlay)
+                        {
+                            string veil = game.AlertVision.Contains(at) ? "vision near seg-veil" : "vision seg-veil";
+                            @if (full)
+                            {
+                                <rect x=".045" y=".045" width=".91" height=".91" rx=".245" class="@veil" />
+                            }
+                            else
+                            {
+                                <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@veil" />
                             }
                         }
                     </g>
@@ -246,7 +262,7 @@
                         }
                         else
                         {
-                            <rect x=".255" y=".255" width=".49" height=".49" rx=".136" class="pop-out" />
+                            <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="pop-out" />
                         }
                     </g>
                 }
@@ -543,6 +559,10 @@
     private const string LiveSettingsStorageKey = "cloak-and-adder.live-settings";
     /// <summary>Outline the cell each alerted (or returning) guard is walking to. Saved on the device.</summary>
     private bool _showTargets;
+    /// <summary>How tail segments are drawn in cells the guards see: as anywhere else, tinted red, under the sight tint, or very faint.</summary>
+    private enum TailSight { None, Tint, Overlay, Fade }
+    private TailSight _tailSight;
+    private const string TailSightStorageKey = "cloak-and-adder.tail-sight";
 
     /// <summary>One <see cref="GameConfig"/> value in the menu, with its section and the range and step of its stepper.</summary>
     private sealed record Setting(string Section, string Label, Func<GameConfig, int> Get, Action<GameConfig, int> Set, int Min, int Max, int Step);
@@ -619,6 +639,7 @@
                         }
                         @if (group == OtherSection)
                         {
+                            <button role="menuitem" @onclick="CycleTailSight">Tail in guard sight: @_tailSight</button>
                             <button role="menuitem" @onclick="ToggleMovement">Update: @(_autoRun ? "Real-time" : "Step")</button>
                             @Num("Step, ms", _stepMs, MinStepMs, MaxStepMs, by => ChangeStepMs(by * StepMsStride))
                             @Num("Motion time", _motionTenths, 0, 10, ChangeMotion, FormattableString.Invariant($"{_motionTenths / 10.0:0.0}"))
@@ -871,6 +892,9 @@
         try { _showTargets = await JS.InvokeAsync<string?>("localStorage.getItem", TargetsStorageKey) == "1"; }
         catch { /* storage unavailable: keep the default */ }
 
+        try { if (Enum.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", TailSightStorageKey), out TailSight sight) && Enum.IsDefined(sight)) _tailSight = sight; }
+        catch { /* storage unavailable: keep the default */ }
+
         // Step is the default; Real-time only if this device chose it.
         try { SetMovement(await JS.InvokeAsync<string?>("localStorage.getItem", MovementStorageKey) == "realtime"); }
         catch { /* storage unavailable: keep the default */ }
@@ -1042,6 +1066,14 @@
     {
         _motionTenths = Math.Clamp(_motionTenths + by, 0, 10);
         try { await JS.InvokeVoidAsync("localStorage.setItem", MotionStorageKey, _motionTenths.ToString()); } catch { }
+    }
+
+    private Task CycleTailSight() => SetTailSight((TailSight)(((int)_tailSight + 1) % Enum.GetValues<TailSight>().Length));
+
+    private async Task SetTailSight(TailSight sight)
+    {
+        _tailSight = sight;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", TailSightStorageKey, sight.ToString()); } catch { }
     }
 
     private async Task ToggleTargets()
