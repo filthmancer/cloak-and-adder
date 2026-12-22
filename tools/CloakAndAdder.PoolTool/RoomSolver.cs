@@ -31,6 +31,12 @@ public static class RoomSolver
     /// <summary>What is wrong with the room, or null if nothing is.</summary>
     public static string? Problem(RoomDef room)
     {
+        // A tile holds one ground entity (button or grate) and one standing one (crate, guard, shut door) at most.
+        if (Twice(room.Buttons.Select(b => b.At).Concat(room.Grates.Select(g => g.At))) is { } ground)
+            return $"Room \"{room.Id}\": two ground entities (buttons or grates) at [{ground.X}, {ground.Y}].";
+        if (Twice(room.Crates.Concat(room.Guards.Select(g => g.Path[0])).Concat(room.Gates.Where(g => !g.Open).Select(g => g.At))) is { } standing)
+            return $"Room \"{room.Id}\": two standing entities (crates, guards or shut doors) at [{standing.X}, {standing.Y}].";
+
         var doors = DirExtensions.All
             .SelectMany(side => room.SlotsOn(side).Select(i => new Way($"the {side} door at {i}", Origin + RoomDef.EdgeCell(side, i), side)))
             .ToList();
@@ -64,6 +70,9 @@ public static class RoomSolver
                         return $"Room \"{room.Id}\": with the exit at {Local(exit)}, from {way.Name}, {problem}.";
         return null;
     }
+
+    private static Cell? Twice(IEnumerable<Cell> cells) =>
+        cells.GroupBy(c => c).Where(g => g.Count() > 1).Select(g => (Cell?)g.Key).FirstOrDefault();
 
     /// <summary>Whether a cell of the room is floor in a level where it does not hold the exit.</summary>
     private static bool IsFloor(RoomDef room, Cell c) => RoomDef.IsInterior(c) && room[c.X, c.Y] is not ('#' or 'X');

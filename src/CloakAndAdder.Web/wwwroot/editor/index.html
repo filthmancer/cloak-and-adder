@@ -508,7 +508,7 @@ function blankRoom() {
   const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
   let id = "new-room";
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
-  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, breakable: {}, startOnly: false };
+  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, breakable: {}, crates: {}, startOnly: false };
 }
 const DEFAULT_GRATE = { on: 1, off: 4, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
@@ -578,6 +578,8 @@ function normalizeRoom(raw) {
     rewards: {},
     // Destructible walls, under "x,y". Mirrors RoomDef.Breakables.
     breakable: {},
+    // Crates, under "x,y": they stand on floor, a button or a grate.
+    crates: {},
     // A start room only: it can begin a level but is never placed anywhere else. Mirrors RoomDef.StartOnly.
     startOnly: String(raw.type || "").toLowerCase() === "start",
     doorCells: { N: [], E: [], S: [], W: [] },
@@ -613,13 +615,13 @@ function normalizeRoom(raw) {
   }
   for (const c of Array.isArray(raw.crates) ? raw.crates : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
-    if (inside(x, y) && tileAt(room, x, y) === ".") setTile(room, x, y, "c");
+    if (inside(x, y) && ".fb".includes(tileAt(room, x, y))) room.crates[x + "," + y] = true;
   }
   // Rewards. Rooms from before rewards had coins, which become coin rewards, and "k" keycard spot tiles,
   // which become keycard rewards. Mirrors RoomDef.FromJson.
   const addReward = (list, item) => { for (const c of Array.isArray(list) ? list : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
-    if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
+    if (!inside(x, y) || tileAt(room, x, y) !== "." || room.crates[x + "," + y]) continue;
     setTile(room, x, y, "k");
     room.rewards[x + "," + y] = { item: item || (["coin", "keycard"].includes(c.item) ? c.item : "random") };
   } };
@@ -727,9 +729,11 @@ const slug = s => s.toLowerCase().trim().replace(/[^a-z0-9_-]+/g, "-").replace(/
 const inside = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
 const tileAt = (room, x, y) => room.tiles[y][x];
 // Crates block guards and their sight like walls. Mirrors Game.IsOpen.
-const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#" && tileAt(room, x, y) !== "c";
+const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#" && !room.crates[x + "," + y];
 function setTile(room, x, y, ch) {
   delete room.breakable[x + "," + y];
+  // A crate stays over floor, a button or a grate; anything else takes its place.
+  if (!".fb".includes(ch)) delete room.crates[x + "," + y];
   const row = room.tiles[y];
   room.tiles[y] = row.slice(0, x) + ch + row.slice(x + 1);
 }
@@ -804,7 +808,7 @@ function simulate(room, step) {
     for (const key of held) for (const b of feeds(key)) pressed.add(b.key);
     for (const g of gates) {
       const triggered = held.has(g.key) || all(g.key);
-      const close = g.open === triggered && !crates.has(g.key) && !live.some(s => s && (s.pos.join() === g.key || s.walkTo.join() === g.key));
+      const close = g.open === triggered && !crates.has(g.key) && !live.some(s => s && s.pos.join() === g.key);
       if (close) shut.add(g.key); else shut.delete(g.key);
     }
   };
@@ -818,7 +822,7 @@ function simulate(room, step) {
       if (!s.crossed) {
         s.walkTo = next();
         if (walked * 2 >= speed) {
-          if (shut.has(s.walkTo.join())) { s.clock--; return; }
+          if (shut.has(s.walkTo.join())) { s.clock--; s.walkTo = s.pos; return; }
           s.i = (s.i + 1) % n; s.pos = cells[s.i]; s.crossed = true; s.turnDue = true;
         }
       }
@@ -869,7 +873,7 @@ function lineOfSight(open, a, b) {
 }
 function findAll(room, ch) {
   const out = [];
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (tileAt(room, x, y) === ch) out.push([x, y]);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (ch === "c" ? room.crates[x + "," + y] : tileAt(room, x, y) === ch) out.push([x, y]);
   return out;
 }
 function validate(room, pool) {
@@ -904,6 +908,13 @@ function validate(room, pool) {
         errs.push(`${label} sees the start tile at ${sp[0]},${sp[1]} on the first turn.`);
     }
   });
+  // One standing entity to a tile. Crates under guards are caught above, as nodes inside a wall.
+  const starts = room.guards.map(g => g.path[0].slice(0, 2).join());
+  starts.forEach((k, i) => {
+    if (starts.indexOf(k) !== i) errs.push(`Two guards start at ${k}.`);
+    const [x, y] = k.split(",").map(Number);
+    if (tileAt(room, x, y) === "d" && !gateAt(room, x, y).open) errs.push(`Guard ${i + 1} starts in a shut door at ${k}.`);
+  });
   // Buttons and doors: a door nothing opens, or a button that does nothing.
   const linked = new Set(allLinks(room).map(([, t]) => t.join()));
   for (const c of findAll(room, "d")) if (!linked.has(c.join()) && !gateAt(room, c[0], c[1]).open) warns.push(`The door at ${c[0]},${c[1]} starts shut and no button opens it.`);
@@ -934,7 +945,7 @@ function roomJson(room, indent) {
 const poolJson = rooms => `{\n  "version": 1,\n  "rooms": [\n${rooms.map(r => roomJson(r, "    ")).join(",\n")}\n  ]\n}\n`;
 
 // ---------- State ----------
-// sel is null, { kind: "tile", x, y } or { kind: "guard", i, node }.
+// sel is null, { kind: "tile" or "crate", x, y } or { kind: "guard", i, node }.
 let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
 // What new guards and grates start with: the values in the settings shown while their tool is held.
@@ -1153,7 +1164,8 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "k") return { reward: rewardAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "#") return { wall: sel.x + "," + sel.y, cell: [sel.x, sel.y] };
   // Entities with no settings of their own get just the header.
-  if (!tool && sel && sel.kind === "tile" && "SXc".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "crate") return { tile: "c", cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "tile" && "SX".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
 const toolHasSettings = id => id === "f" || id === "d" || id === "k";
@@ -1255,7 +1267,7 @@ function renderSettings() {
 const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 function popHead(what) {
   const pathNode = !!what.guard && state.sel.node > 0 && !!what.guard.path[state.sel.node];
-  const name = pathNode ? `Node ${state.sel.node + 1}` : what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[tileAt(state.room, what.cell[0], what.cell[1])];
+  const name = pathNode ? `Node ${state.sel.node + 1}` : what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[what.tile || tileAt(state.room, what.cell[0], what.cell[1])];
   const copyB = el("button", { type: "button", class: "sq", id: "pop-copy", "aria-label": `Copy this ${name.toLowerCase()}`, title: "Copy: paint more like this", onclick: copySelection });
   copyB.innerHTML = COPY_ICON;   // fixed markup
   const delB = el("button", { type: "button", class: "sq danger", id: "pop-delete", "aria-label": `Delete this ${name.toLowerCase()}`, title: "Delete", onclick: deleteSelection });
@@ -1289,7 +1301,7 @@ function copySelection() {
     const { path, ...rest } = g;
     brush[tool] = { look: lookOf(n0), copy: { ...JSON.parse(JSON.stringify(rest)), path: path.map(n => n.map((v, k) => k === 2 || k === 7 ? v : v - ([0, 3, 5].includes(k) ? n0[0] : n0[1]))) } };
   } else {
-    tool = tileAt(room, sel.x, sel.y);
+    tool = sel.kind === "crate" ? "c" : tileAt(room, sel.x, sel.y);
     const key = sel.x + "," + sel.y;
     if (tool === "f") brush.f = { ...room.grates[key] };
     if (tool === "d") brush.d = { ...room.gates[key] };
@@ -1387,6 +1399,7 @@ function deleteSelection() {
   // A path node goes alone; the first node is the guard itself.
   if (sel.kind === "guard" && sel.node > 0 && selGuard()?.path[sel.node]) return removeNode();
   if (sel.kind === "tile") setTile(room, sel.x, sel.y, ".");
+  else if (sel.kind === "crate") delete room.crates[sel.x + "," + sel.y];
   else room.guards.splice(sel.i, 1);
   state.sel = null;
   touch();
@@ -1437,7 +1450,7 @@ function renderBoard() {
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
     if (ch === "#" && room.breakable[x + "," + y]) svg.append(sv("path", { d: `M${x + .5} ${y}l-.14 .34 .22 .2-.18 .46M${x + .36} ${y + .34}l-.36 .14M${x + .58} ${y + .54}l.42 .12`, class: "m-crack" }));
-    if (ch === "c") {
+    if (room.crates[x + "," + y]) {
       svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
       svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));
     }
@@ -1489,7 +1502,7 @@ function renderBoard() {
     svg.append(sv("line", { x1: n[0] + .5, y1: n[1] + .5, x2: n[3] + .5, y2: n[4] + .5, class: "look-line" }));
     svg.append(sv("circle", { cx: n[3] + .5, cy: n[4] + .5, r: .22, class: "look-node" }));
   }
-  if (sel && sel.kind === "tile") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
+  if (sel && sel.kind !== "guard") svg.append(sv("rect", { x: sel.x + .04, y: sel.y + .04, width: .92, height: .92, class: "sel-box" }));
   if (drag && drag.cell) svg.append(sv("rect", { x: drag.cell[0] + .04, y: drag.cell[1] + .04, width: .92, height: .92, class: "drop" + (drag.ok ? "" : " bad") }));
   const moves = preview.step;
   $("pv-step").setAttribute("aria-label", `Step the guards one snake move${moves ? ` (now at move ${moves})` : ""}`);
@@ -1640,9 +1653,14 @@ function paint(e, first) {
 function moveSelection(x, y) {
   const sel = state.sel, room = state.room, at = p => p[0] === x && p[1] === y;
   if (!sel) return;
-  if (sel.kind === "tile") {
+  if (sel.kind === "crate") {
+    if (!".fb".includes(tileAt(room, x, y)) || room.crates[x + "," + y]) return;
+    delete room.crates[sel.x + "," + sel.y];
+    room.crates[x + "," + y] = true;
+    sel.x = x; sel.y = y;
+  } else if (sel.kind === "tile") {
     const ch = tileAt(room, sel.x, sel.y);
-    if (tileAt(room, x, y) !== "." || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
+    if (tileAt(room, x, y) !== "." || (!"fb".includes(ch) && room.crates[x + "," + y]) || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
     const breakable = room.breakable[sel.x + "," + sel.y];
     setTile(room, sel.x, sel.y, ".");
     setTile(room, x, y, ch);
@@ -1657,7 +1675,7 @@ function moveSelection(x, y) {
   } else {
     const g = selGuard();
     // Nodes may share a cell, with each other or with the guard's other nodes.
-    if (!g || tileAt(room, x, y) === "#") return;
+    if (!g || !walkable(room, x, y)) return;
     // The look node moves with its node.
     const n = g.path[sel.node], t = lookTarget(x, y, lookOf(n)), b = lookTarget(x, y, backOf(n));
     n[0] = x; n[1] = y; n[3] = t[0]; n[4] = t[1]; n[5] = b[0]; n[6] = b[1];
@@ -1675,7 +1693,13 @@ function guardOn(x, y, tank) {
 // Removes what the tool places, if it is on this cell. Returns whether anything went.
 function removeAt(tool, x, y) {
   const room = state.room, at = p => p[0] === x && p[1] === y;
-  if ("#SXkfbdc".includes(tool)) {
+  if (tool === "c") {
+    if (!room.crates[x + "," + y]) return false;
+    delete room.crates[x + "," + y];
+    if (state.sel && state.sel.kind === "crate" && at([state.sel.x, state.sel.y])) state.sel = null;
+    return true;
+  }
+  if ("#SXkfbd".includes(tool)) {
     if (tileAt(room, x, y) !== tool) return false;
     setTile(room, x, y, ".");
     if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
@@ -1690,9 +1714,10 @@ function removeAt(tool, x, y) {
   }
   return false;
 }
-// Everything that can be selected on a cell: each guard path node there, then the tile's own entity.
+// Everything that can be selected on a cell: each guard path node there, a crate, then the tile's own entity.
 function stackAt(x, y) {
   const list = state.room.guards.flatMap((g, i) => g.path.flatMap((p, node) => p[0] === x && p[1] === y ? [{ kind: "guard", i, node }] : []));
+  if (state.room.crates[x + "," + y]) list.push({ kind: "crate", x, y });
   if (tileAt(state.room, x, y) !== ".") list.push({ kind: "tile", x, y });
   return list;
 }
@@ -1704,8 +1729,8 @@ function applyAt(tool, x, y, first, dropped) {
   if (first && !dropped && tool && tool !== "del" && removeAt(tool, x, y)) { eraseBrush = tool; return touch(); }
   if (tool === "del") {
     // Clear the cell: its tile goes back to floor, a guard standing on it is removed, and so is any path node.
-    let changed = tileAt(room, x, y) !== ".";
-    if (changed) setTile(room, x, y, ".");
+    let changed = tileAt(room, x, y) !== "." || !!room.crates[x + "," + y];
+    if (changed) { setTile(room, x, y, "."); delete room.crates[x + "," + y]; }
     for (let i = room.guards.length - 1; i >= 0; i--) {
       const g = room.guards[i], before = g.path.length;
       if (at(g.path[0])) g.path = [];
@@ -1733,10 +1758,10 @@ function applyAt(tool, x, y, first, dropped) {
     if (i < 0) { i = room.guards.findIndex(g => g.path.some(at)); node = i < 0 ? 0 : room.guards[i].path.findIndex(at); }
     if (own >= 0) state.sel = { kind: "guard", i: state.sel.i, node: own };
     else if (i >= 0) state.sel = { kind: "guard", i, node };
-    else state.sel = tileAt(room, x, y) === "." ? null : { kind: "tile", x, y };
+    else state.sel = stackAt(x, y)[0] || null;
     return render();
   } else if (tool === "G" || tool === "T") {
-    if (tileAt(room, x, y) === "#") return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
+    if (!walkable(room, x, y)) return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
     // A copied patrol is moved here, if every node lands on floor; otherwise only its first node is placed.
     const moved = b.copy && b.copy.path.map(n => n.map((v, k) => k === 7 ? v : k < 2 ? v + (k ? y : x) : k > 2 ? clamp(v + (k % 2 ? x : y), 0, (k % 2 ? W : H) - 1) : v));
@@ -1747,6 +1772,10 @@ function applyAt(tool, x, y, first, dropped) {
     }
     // Placed by pressing on the grid: keep dragging and its first node's look node follows the cursor.
     if (first && !dropped) { state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 }; lookDrag = 3; }
+  } else if (tool === "c") {
+    if (!".fb".includes(tileAt(room, x, y))) setTile(room, x, y, ".");
+    room.crates[x + "," + y] = true;
+    if (dropped) state.sel = { kind: "crate", x, y };
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     if (tool === "d") room.gates[x + "," + y] = { ...brush.d };

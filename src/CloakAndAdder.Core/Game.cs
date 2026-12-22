@@ -438,7 +438,7 @@ public sealed class Game
     /// <summary>
     /// Presses the buttons the snake, a crate or a guard is on, and opens or shuts the doors: a door is triggered while every
     /// button linked to it is pressed. A door that keeps its state stays triggered once it is, holding its
-    /// buttons down. A door that would shut on the snake or a guard stays open until its cell is clear.
+    /// buttons down. A door that would shut on anything standing there (the snake, a crate or a guard) stays open until its cell is clear.
     /// </summary>
     private void UpdateGates()
     {
@@ -455,7 +455,7 @@ public sealed class Game
         {
             bool triggered = _held.Contains(gate) || (feeds[gate].Any() && feeds[gate].All(_pressed.Contains));
             bool shut = startsOpen == triggered;
-            if (shut && (_snake.Contains(gate) || _crates.Contains(gate) || Guards.Any(g => g.Position == gate || g.WalkTo == gate))) shut = false;
+            if (shut && (_snake.Contains(gate) || _crates.Contains(gate) || Guards.Any(g => g.Position == gate))) shut = false;
             if (shut) _shut.Add(gate); else _shut.Remove(gate);
         }
     }
@@ -721,6 +721,8 @@ public sealed class Game
                     {
                         // A shut door or an off-route guard in the way: hold here and try again next step.
                         g.StepClock--;
+                        g.WalkTo = g.Position;
+                        g.WalkProgress = 0;
                         return;
                     }
                     g.RouteIndex = (g.RouteIndex + 1) % g.Route.Count;
@@ -778,9 +780,9 @@ public sealed class Game
         if (!g.Crossed && walked * 2 >= speed)
         {
             if (Bump(g, g.WalkTo)) return false;
-            if (Guards.Any(o => o != g && o.Position == g.WalkTo))
+            if (!IsOpen(g.WalkTo) || Guards.Any(o => o != g && o.Position == g.WalkTo))
             {
-                // Another guard got there first: stay and pick a way again next step.
+                // A door shut or another guard got there first: stay and pick a way again next step.
                 StopWalk(g);
                 return false;
             }

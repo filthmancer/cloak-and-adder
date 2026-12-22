@@ -595,3 +595,55 @@ public class EditorSettingsTests
         Assert.All(editor, s => Assert.Equal((int)typeof(GameConfig).GetProperty(s.Key)!.GetValue(config)!, s.Value));
     }
 }
+
+public class DoorTests
+{
+    // A guard walking east from (5,2) through the door at (6,2) and back; the door is worked by the button at the spawn or nowhere near.
+    private static Level Room(bool open, Cell button)
+    {
+        var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(1, 14) };
+        for (int x = 0; x < level.Width; x++)
+            for (int y = 0; y < level.Height; y++)
+                level[new Cell(x, y)] = x == 0 || y == 0 || x == level.Width - 1 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
+        var gate = new Cell(6, 2);
+        level.Buttons[button] = new[] { gate };
+        level.Gates[gate] = open;
+        return level;
+    }
+
+    private static Game WithGuard(Level level, int speed)
+    {
+        var east = new Cell(1, 0);
+        level.Guards.Add(new GuardSpawn(new Cell[] { new(5, 2), new(6, 2), new(7, 2), new(6, 2) }, new[] { 0, 0, 0, 0 }, new[] { east, east, east, east }, false));
+        return new Game(level, new GameConfig { TurnBased = false, GuardSpeed = speed });
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void AShutDoorHoldsAPatrollingGuard(int speed)
+    {
+        var game = WithGuard(Room(open: false, new Cell(9, 9)), speed);
+        for (int t = 0; t < 12; t++)
+        {
+            game.Step(null);
+            Assert.Equal(new Cell(5, 2), game.Guards[0].Position);
+            Assert.False(game.IsGateOpen(new Cell(6, 2)));
+        }
+    }
+
+    [Fact]
+    public void AnOpenDoorWaitsForAGuardToLeaveBeforeShutting()
+    {
+        // The button shuts the open door; a crate keeps it pressed from the start.
+        var level = Room(open: true, new Cell(9, 9));
+        var game = WithGuard(level, 1);
+        game.Step(null);
+        Assert.Equal(new Cell(6, 2), game.Guards[0].Position);
+        game.Load(game.Save() with { Crates = new Cell[] { new(9, 9) } });
+        game.Step(null);   // the guard walks on: the door shuts behind it
+        Assert.Equal(new Cell(7, 2), game.Guards[0].Position);
+        Assert.False(game.IsGateOpen(new Cell(6, 2)));
+    }
+}

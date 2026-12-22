@@ -46,7 +46,7 @@ public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links);
 /// A door worked by buttons (a "gate" in room data, to keep it apart from the doorways between rooms). It
 /// starts open or shut, and is the other way while triggered (every button linked to it pressed). With
 /// <see cref="Hold"/>, once triggered it stays that way, and its buttons stay pressed. Shut, it blocks the
-/// snake, guards and sight like a wall.
+/// snake, guards and sight like a wall. It does not shut while anything stands in it.
 /// </summary>
 public sealed record GateDef(Cell At, bool Open, bool Hold = false);
 
