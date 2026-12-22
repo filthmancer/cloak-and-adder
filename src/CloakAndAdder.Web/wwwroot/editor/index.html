@@ -120,11 +120,14 @@ body.room-mode main { max-width: none; height: 100%; }
 .pop { position: absolute; z-index: 6; width: calc(var(--tile, 32px) * 5); max-height: calc(var(--tile, 32px) * 6); overflow: auto;
   padding: 6px; gap: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.55); overscroll-behavior: contain; }
 .pop label { font-size: 11px; gap: 2px; }
-/* A selected entity's name, copy and delete, held at the top while the rest scrolls. */
-.pop-head { position: sticky; top: -6px; z-index: 1; display: flex; align-items: center; gap: 4px; margin: -6px -6px 0; padding: 6px;
-  background: var(--panel); border-bottom: 1px solid var(--line); }
-.pop-head span { flex: 1; font-size: 12px; font-weight: 600; }
+/* A selected entity's popup: a tight header (copy, delete, settings) that is always there, and the settings
+   under it when opened. */
+.box.pop.entity { padding: 0; gap: 0; border: 0; width: max-content; }
+.box.pop.entity.open { width: calc(var(--tile, 32px) * 5); }
+.pop-head { position: sticky; top: 0; z-index: 1; display: flex; flex: none; background: var(--panel); }
 .pop-head .sq { width: 30px; height: 30px; }
+#pop-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pop-body { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
 .pop .row { flex-wrap: nowrap; gap: 6px; align-items: flex-end; }
 .pop .grow { flex: 1 1 0; }
 .pop select { height: 30px; padding: 0 6px; font-size: 12px; }
@@ -863,7 +866,7 @@ function lookTarget(x, y, [dx, dy]) {
 // Which pool is selected (the game plays the same one), kept on this device.
 const SOURCE_KEY = "cloak-and-adder.pool-source";
 const savedSource = (() => { try { return localStorage.getItem(SOURCE_KEY) === "remote" ? "remote" : "local"; } catch { return "local"; } })();
-const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: true, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", toolsHidden: false };
+const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: false, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", toolsHidden: false };
 const preview = { step: 0 };
 const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Reward", f: "Fire grate", b: "Button", d: "Door", c: "Crate" };
 
@@ -1046,13 +1049,12 @@ function number(id, label, value, min, max, apply, commit = touch, stacked = fal
 }
 // What the settings popup is showing, if anything: the held tool's values for new things (above the tools),
 // or the selected guard or grate (beside it).
-// Whether an entity's settings show is one setting for every entity: hide them on one and they stay hidden
-// on the next one selected, until a selected entity is tapped again.
+// A selected entity always gets the popup's header. Whether its settings show under it is one setting for
+// every entity (state.settingsOpen), flipped by the header's arrow or by tapping the selected entity again.
 function settingsFor() {
   if (state.view !== "room") return null;
   const room = state.room, sel = state.sel, tool = state.tool;
   if (toolHasSettings(tool)) return state.brushOpen ? { brush: tool } : null;
-  if (!state.settingsOpen) return null;
   const g = selGuard();
   if (g && !tool) {
     // Beside the selected path node.
@@ -1064,7 +1066,7 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "b") return { button: buttonAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "k") return { reward: rewardAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "#") return { wall: sel.x + "," + sel.y, cell: [sel.x, sel.y] };
-  // Entities with no settings of their own still get the popup, for its copy and delete buttons.
+  // Entities with no settings of their own get just the header.
   if (!tool && sel && sel.kind === "tile" && "SXc".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
@@ -1131,27 +1133,30 @@ function renderSettings() {
   box.replaceChildren();
   box.hidden = !what;
   if (!what) return;
-  if (!what.brush) box.append(popHead(what));
-  if (what.brush === "f") box.append(...grateFields("bf", brush.f, render));
-  else if (what.brush === "d") box.append(...gateFields("bd", brush.d, render));
-  else if (what.brush === "k") box.append(...rewardFields("bk", brush.k, render));
-  else if (what.reward) box.append(...rewardFields("k", what.reward));
-  else if (what.grate) box.append(...grateFields("f", what.grate));
-  else if (what.gate) box.append(...gateFields("d", what.gate));
-  else if (what.button) box.append(...buttonFields(what.button));
-  else if (what.tile) {}
-  else if (what.wall) box.append(pick("w-break", "Destructible", state.room.breakable[what.wall] ? 1 : 0, [[0, "No"], [1, "Yes"]], v => { if (v === "1") state.room.breakable[what.wall] = true; else delete state.room.breakable[what.wall]; }),
-    el("p", { class: "hint", text: "A snake with a Sledgehammer can smash a destructible wall." }));
+  const entity = !what.brush, open = entity && !what.tile && state.settingsOpen;
+  box.classList.toggle("entity", entity);
+  box.classList.toggle("open", open);
+  if (entity) box.append(popHead(what));
+  if (entity && !open) { /* header only */ }
   else {
-    const g = what.guard;
-    box.append(nodeList(g), ...guardFields(g));
+    const body = entity ? box.appendChild(el("div", { class: "pop-body" })) : box;
+    if (what.brush === "f") body.append(...grateFields("bf", brush.f, render));
+    else if (what.brush === "d") body.append(...gateFields("bd", brush.d, render));
+    else if (what.brush === "k") body.append(...rewardFields("bk", brush.k, render));
+    else if (what.reward) body.append(...rewardFields("k", what.reward));
+    else if (what.grate) body.append(...grateFields("f", what.grate));
+    else if (what.gate) body.append(...gateFields("d", what.gate));
+    else if (what.button) body.append(...buttonFields(what.button));
+    else if (what.wall) body.append(pick("w-break", "Destructible", state.room.breakable[what.wall] ? 1 : 0, [[0, "No"], [1, "Yes"]], v => { if (v === "1") state.room.breakable[what.wall] = true; else delete state.room.breakable[what.wall]; }),
+      el("p", { class: "hint", text: "A snake with a Sledgehammer can smash a destructible wall." }));
+    else body.append(nodeList(what.guard), ...guardFields(what.guard));
   }
   const NAMES = { f: "fire grate", d: "door", k: "reward" };
   box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : what.wall ? "Wall settings" : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
 }
-// The top of a selected entity's popup: its name, then copy and delete.
+// The top of a selected entity's popup: copy, delete and, if it has any, the arrow that opens its settings.
 const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 function popHead(what) {
   const name = what.guard ? (what.guard.tank ? "Tank" : "Guard") : TILE_NAME[tileAt(state.room, what.cell[0], what.cell[1])];
@@ -1159,7 +1164,13 @@ function popHead(what) {
   copyB.innerHTML = COPY_ICON;   // fixed markup
   const delB = el("button", { type: "button", class: "sq danger", id: "pop-delete", "aria-label": `Delete this ${name.toLowerCase()}`, title: "Delete", onclick: deleteSelection });
   delB.innerHTML = TRASH_ICON;   // fixed markup
-  return el("div", { class: "pop-head" }, el("span", { text: name }), copyB, delB);
+  const head = el("div", { class: "pop-head" }, copyB, delB);
+  if (!what.tile) {
+    const moreB = el("button", { type: "button", class: "sq", id: "pop-more", "aria-label": `${name} settings`, "aria-expanded": String(state.settingsOpen), title: "Settings", onclick: () => { state.settingsOpen = !state.settingsOpen; render(); } });
+    moreB.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    head.append(moreB);
+  }
+  return head;
 }
 // Copy: the tool for the selected entity becomes the brush, with the entity's settings. A copied guard
 // brings its whole patrol, moved to wherever it is painted.
@@ -1190,7 +1201,7 @@ function placeSettings(what = settingsFor()) {
   if (!what || box.hidden) return;
   const stage = box.parentElement.getBoundingClientRect(), m = $("board").getScreenCTM();
   if (!m) return;
-  const tile = m.a, gap = 4;
+  const tile = m.a, gap = 6;
   box.style.setProperty("--tile", tile + "px");
   const w = box.offsetWidth, h = box.offsetHeight, SW = stage.width, SH = stage.height;
   const fit = (v, size, room) => Math.max(0, Math.min(v, room - size));
@@ -1200,11 +1211,12 @@ function placeSettings(what = settingsFor()) {
     left = panel.left - stage.left; top = panel.top - stage.top - gap - h;
   } else {
     const x0 = m.e - stage.left + what.cell[0] * tile, y0 = m.f - stage.top + what.cell[1] * tile;
+    // Lined up with a corner of the cell: right or left of it from its top, else below or above from its left.
     const sides = [
-      [x0 + tile + gap, fit(y0 + tile / 2 - h / 2, h, SH)],
-      [x0 - gap - w, fit(y0 + tile / 2 - h / 2, h, SH)],
-      [fit(x0 + tile / 2 - w / 2, w, SW), y0 + tile + gap],
-      [fit(x0 + tile / 2 - w / 2, w, SW), y0 - gap - h]];
+      [x0 + tile + gap, fit(y0, h, SH)],
+      [x0 - gap - w, fit(y0, h, SH)],
+      [fit(x0, w, SW), y0 + tile + gap],
+      [fit(x0, w, SW), y0 - gap - h]];
     [left, top] = sides.find(([l, t]) => l >= 0 && t >= 0 && l + w <= SW && t + h <= SH) || sides[0];
   }
   box.style.left = fit(left, w, SW) + "px";
@@ -1655,7 +1667,7 @@ $("room-start-only").addEventListener("change", e => { state.room.startOnly = e.
 document.addEventListener("keydown", e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
-  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (settingsFor()) { if (settingsFor().brush) state.brushOpen = false; else state.settingsOpen = false; } else { state.tool = null; state.sel = null; } render(); }
+  if (e.key === "Escape") { if (state.poolOpen) state.poolOpen = false; else if (settingsFor()?.brush) state.brushOpen = false; else if (state.settingsOpen && settingsFor() && !settingsFor().tile) state.settingsOpen = false; else { state.tool = null; state.sel = null; } render(); }
 });
 // Leaving a room with unsaved changes takes a second press, so a slip does not lose work.
 let leaveArmed = "";
