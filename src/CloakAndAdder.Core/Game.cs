@@ -268,8 +268,10 @@ public sealed class Game
     /// <summary>The cells of <see cref="Vision"/> in some guard's inner sight, where seeing the head alerts it.</summary>
     public IReadOnlySet<Cell> AlertVision => _alertVision;
     private readonly HashSet<Cell> _alertVision = new();
-    /// <summary>Whether the level's objective is met so far (no alerts: none yet; at the exit, met for good).</summary>
-    public bool ObjectiveDone => Level.Objective switch
+    /// <summary>How many of the level's objectives are met so far.</summary>
+    public int ObjectivesDone => Level.Objectives.Count(IsDone);
+    /// <summary>Whether an objective is met so far (no alerts: none yet; at the exit, met for good).</summary>
+    public bool IsDone(Objective objective) => objective switch
     {
         Objective.EatAllGuards => Level.Guards.Count > 0 && Guards.Count == 0,
         Objective.CollectAllIntel => Level.Intel.Count > 0 && _intel.Count == 0,

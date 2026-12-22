@@ -274,7 +274,10 @@
                 <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
                 <span class="hud-items">
                     <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
-                    <span class="objective @(game.ObjectiveDone ? "done" : game.Level.Objective == Objective.NoAlerts || game.BriefcaseLost ? "failed" : null)" title="Objective: @ObjectiveName(game.Level.Objective) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game)</span>
+                    @foreach (var o in game.Level.Objectives)
+                    {
+                        <span class="objective @(game.IsDone(o) ? "done" : o == Objective.NoAlerts || (o == Objective.RetrieveBriefcase && game.BriefcaseLost) ? "failed" : null)" title="Objective: @ObjectiveName(o) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game, o)</span>
+                    }
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -362,8 +365,11 @@
                     @if (game.Status == GameStatus.Escaped && _testRoom is null)
                     {
                         <p class="level-result">
-                            @(game.ObjectiveDone ? $"Objective done: {ObjectiveName(game.Level.Objective)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(game.Level.Objective)}")
-                            <br />Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
+                            @foreach (var o in game.Level.Objectives)
+                            {
+                                @(game.IsDone(o) ? $"Objective done: {ObjectiveName(o)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(o)}")<br />
+                            }
+                            Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
                             <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
                             <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
                         </p>
@@ -393,7 +399,7 @@
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it. One showing <b>?</b> or <b>!</b> can be bitten from any side, twice to kill it. Tanks can't be bitten.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
-                        <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points (a briefcase rides on an empty tail segment; tap it to drop it). Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on an empty tail segment; tap it to drop it). Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -898,13 +904,13 @@
                 @foreach (var level in _choices!)
                 {
                     int size = MoveScore.SizePoints(level, _levelNumber), intel = level.Intel.Count * IntelPoints;
-                    int moves = MoveScore.Points(0, MoveScore.Par(level));
+                    int moves = MoveScore.Points(0, MoveScore.Par(level)), objectives = level.Objectives.Count * ObjectivePoints;
                     <button class="level-card" @onclick="() => Choose(level)">
                         <span class="level-name">@level.Name</span>
                         <span class="level-rooms">@level.Rooms.Count rooms</span>
-                        <span class="level-max">up to @(ObjectivePoints + size + intel + moves)<span class="pts-unit">pts</span></span>
-                        <span class="level-objective">Objective: @ObjectiveName(level.Objective)</span>
-                        <span class="level-parts">Objective +@ObjectivePoints · size @Signed(size) · intel +@intel · moves +@moves</span>
+                        <span class="level-max">up to @(objectives + size + intel + moves)<span class="pts-unit">pts</span></span>
+                        <span class="level-objective">Objectives: @string.Join(" and ", level.Objectives.Select(ObjectiveName))</span>
+                        <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · moves +@moves</span>
                     </button>
                 }
             </div>
@@ -1005,11 +1011,8 @@
             foreach (var placed in _game.Level.Rooms) _runRooms.Add(placed.Room.Id);
             _runIntel += _game.IntelCollected;
             _points += _game.IntelCollected * IntelPoints;
-            if (_game.ObjectiveDone)
-            {
-                _runObjectives++;
-                _points += ObjectivePoints;
-            }
+            _runObjectives += _game.ObjectivesDone;
+            _points += _game.ObjectivesDone * ObjectivePoints;
             int sizePoints = Math.Max(-_points, MoveScore.SizePoints(_game.Level, _levelNumber));
             _runSizePoints += sizePoints;
             _points += sizePoints;
@@ -1262,8 +1265,8 @@
         _ => "no alerts",
     };
 
-    /// <summary>The objective in the header, with how far along it is.</summary>
-    private static string ObjectiveProgress(Game game) => game.Level.Objective switch
+    /// <summary>An objective in the header, with how far along it is.</summary>
+    private static string ObjectiveProgress(Game game, Objective objective) => objective switch
     {
         Objective.EatAllGuards => $"Eat {game.Level.Guards.Count - game.Guards.Count}/{game.Level.Guards.Count}",
         Objective.CollectAllIntel => $"Intel {game.IntelCollected}/{game.Level.Intel.Count}",
@@ -1274,7 +1277,7 @@
     /// <summary>What the level's size adds to the points held once it is cleared: a penalty never takes them below zero.</summary>
     private int SizePoints(Game game) => Math.Max(-HeldBeforeSize(game), MoveScore.SizePoints(game.Level, _levelNumber));
 
-    private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
+    private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + game.ObjectivesDone * ObjectivePoints;
 
     /// <summary>What the level's move count adds to the points held.</summary>
     private static int MovePoints(Game game) => MoveScore.Points(game.Moves, MoveScore.Par(game.Level));
@@ -1297,12 +1300,12 @@
     {
         bool cleared = game.Status == GameStatus.Escaped;
         int intel = _runIntel + game.IntelCollected;
-        int objectives = _runObjectives + (cleared && game.ObjectiveDone ? 1 : 0);
+        int objectives = _runObjectives + (cleared ? game.ObjectivesDone : 0);
         int levelMoves = cleared ? MovePoints(game) : 0;
         int moves = _runMovePoints + levelMoves;
         int levelSize = cleared ? SizePoints(game) : 0;
         int size = _runSizePoints + levelSize;
-        int held = _points + game.IntelCollected * IntelPoints + (cleared && game.ObjectiveDone ? ObjectivePoints : 0) + levelSize + levelMoves;
+        int held = _points + game.IntelCollected * IntelPoints + (cleared ? game.ObjectivesDone * ObjectivePoints : 0) + levelSize + levelMoves;
         int earned = intel * IntelPoints + objectives * ObjectivePoints + size + moves;
         int clean = _runClean + (cleared && !game.Alerted ? 1 : 0);
         double multiplier = Math.Pow(1.1, clean);

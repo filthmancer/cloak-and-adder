@@ -36,8 +36,8 @@ public sealed class Level
     /// <summary>Whether a cell is on the wall line between rooms, where doorways are.</summary>
     public static bool IsOnRoomBorder(Cell c) => c.X % RoomStrideX == 0 || c.Y % RoomStrideY == 0;
 
-    /// <summary>The level's objective: done when the snake reaches the exit with it met, it scores.</summary>
-    public Objective Objective { get; set; } = Objective.NoAlerts;
+    /// <summary>What earns bonus points at the exit: two different objectives, each scoring on its own.</summary>
+    public List<Objective> Objectives { get; set; } = new() { Objective.NoAlerts };
     public List<PlacedRoom> Rooms { get; } = new();
     public List<GuardSpawn> Guards { get; } = new();
     /// <summary>Fire grates, with cells in level coordinates.</summary>

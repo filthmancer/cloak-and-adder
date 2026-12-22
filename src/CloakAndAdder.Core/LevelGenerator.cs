@@ -145,9 +145,9 @@ public static class LevelGenerator
         // 5. Scatter intel on free floor until there are as many as asked for.
         TopUpIntel(level, rng, intel);
 
-        // 6. The objective: one of those the level allows, each equally likely.
-        level.Objective = ChooseObjective(level, rng);
-        if (level.Objective == Objective.RetrieveBriefcase)
+        // 6. The objectives: two of those the level allows, each equally likely.
+        level.Objectives = ChooseObjectives(level, rng);
+        if (level.Objectives.Contains(Objective.RetrieveBriefcase))
         {
             PlaceBriefcase(level, rng);
             // Make up for any intel it took the spot of.
@@ -176,18 +176,19 @@ public static class LevelGenerator
     }
 
     /// <summary>
-    /// An objective the level can be cleared with: eating every guard needs guards and no tanks (which
+    /// Two objectives the level can be cleared with, any pair of which can both be done: eating every guard needs guards and no tanks (which
     /// cannot be eaten), collecting every intel needs intel, no alerts needs guards to avoid, and the
-    /// briefcase needs a reward spot to lie on. No alerts if none of them fits.
+    /// briefcase needs a reward spot to lie on. No alerts makes up the pair if fewer than two fit.
     /// </summary>
-    internal static Objective ChooseObjective(Level level, Random rng)
+    internal static List<Objective> ChooseObjectives(Level level, Random rng)
     {
         var options = new List<Objective>();
         if (level.Guards.Count > 0 && level.Guards.All(g => !g.IsTank)) options.Add(Objective.EatAllGuards);
         if (level.Intel.Count > 0) options.Add(Objective.CollectAllIntel);
         if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
         if (BriefcaseSpots(level).Count > 0) options.Add(Objective.RetrieveBriefcase);
-        return options.Count == 0 ? Objective.NoAlerts : options[rng.Next(options.Count)];
+        if (options.Count < 2 && !options.Contains(Objective.NoAlerts)) options.Add(Objective.NoAlerts);
+        return options.OrderBy(_ => rng.Next()).Take(2).Order().ToList();
     }
 
     /// <summary>
@@ -241,8 +242,8 @@ public static class LevelGenerator
         WallUnusedExits(level, marks);
         foreach (var def in room.Guards)
             if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
-        level.Objective = ChooseObjective(level, rng);
-        if (level.Objective == Objective.RetrieveBriefcase) PlaceBriefcase(level, rng);
+        level.Objectives = ChooseObjectives(level, rng);
+        if (level.Objectives.Contains(Objective.RetrieveBriefcase)) PlaceBriefcase(level, rng);
         return level;
     }
 
