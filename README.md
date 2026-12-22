@@ -7,8 +7,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   key, or keep your finger down after the swipe, to keep moving.
 - You cannot move backwards or cross your own tail, so dead ends are fatal.
 - Guards walk fixed patrol routes. Red cells are what they can see right now, in two shades: the
-  dark red inner range, 3 cells ahead (`GameConfig.GuardAlertSight`), and the light red outer range,
-  3 cells beyond that (`GameConfig.GuardSussSight`).
+  dark red inner range, 2 cells ahead (`GameConfig.GuardAlertSight`), and the light red outer range,
+  2 cells beyond that (`GameConfig.GuardSussSight`).
 - A guard that sees your head in its **outer** range susses (a yellow **?** over it). It keeps facing the
   way it was on the step it spots you and turns to look on its next step; it stands for 1 step
   (`GameConfig.SussPauseSteps`), then walks over to where it saw you, stopping one cell short of it and
@@ -54,7 +54,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   then is anything judged, so moving into a cell a guard is looking at on the step it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that step.
   On screen the snake moves first and the rest of the step follows a moment later ("World delay, ms"
-  under Other in the menu, `GameConfig.WorldDelayMs`, default 40, never more than half a step).
+  under Other in the menu, `GameConfig.WorldDelayMs`, default 100, never more than half a step).
 - **Environment speed factor** (under Other in the menu, default 1): the world (guards, tanks, grates and
   every guard timer) takes one step every this many snake moves. At 1 it keeps pace with the snake; at 2
   the snake moves twice for every step of everything else, so raising it makes the snake faster than the
@@ -62,7 +62,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
-- **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 0.6): how long the snake and
+- **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 1): how long the snake and
   guards take to glide into the cell they count as being in, as a share of the time that move takes (step
   length times the steps it needs). At 1 the snake glides for its whole move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
@@ -70,8 +70,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   no move passes turns (tap its head) until something lets it out; if nothing ever could, the run ends.
   While trying a room from the editor, the restart button (or R) puts it back for one tail segment.
 - **Held step time change** (menu section): while a movement input is held, each step shortens the step
-  time by "Decrease amount" (default 5 ms; 0 turns this off), once every "Decrease step interval" steps
-  (default 1), no shorter than "Step time threshold" (default 20 ms). Letting go puts it back to normal.
+  time by "Decrease amount" (default 10 ms; 0 turns this off), once every "Decrease step interval" steps
+  (default 2), no shorter than "Step time threshold" (default 80 ms). Letting go puts it back to normal.
 - **Update** (under Other in the menu): Step (default; one cell per input, or one after another while held, and
   the guards and grates only move while the snake does) or Real-time (one input sets the snake going
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
@@ -269,7 +269,7 @@ can be a door slot.
   back (left out, it uses the look). The old `loop` setting is ignored.
 - Looking: only the look target's direction from the guard counts, in any of eight directions or
   in between, not how far away it is. Every guard sees a cone that way, out to
-  `GameConfig.GuardAlertSight` + `GameConfig.GuardSussSight` cells (3 + 3: the inner range alerts,
+  `GameConfig.GuardAlertSight` + `GameConfig.GuardSussSight` cells (2 + 2: the inner range alerts,
   the outer one only susses), as wide on each side as half the distance ahead; walls and locked doors block
   it. A single node is a guard that stands looking one way. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.

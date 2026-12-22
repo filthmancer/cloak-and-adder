@@ -25,7 +25,7 @@ public class GuardHomeTests
     public void AChaserIsHomeWatchingTheDoorWhenTheSnakeComesBack()
     {
         // The head three cells ahead of the guard: chased from the start.
-        var game = new Game(Rooms(new Cell(8, 7), new Cell(8, 4)), new GameConfig(), length: 3);
+        var game = new Game(Rooms(new Cell(8, 7), new Cell(8, 4)), new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 }, length: 3);
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Chase, guard.Mode);
         Walk(game, Dir.E, 11);

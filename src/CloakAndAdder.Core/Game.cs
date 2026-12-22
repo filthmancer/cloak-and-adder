@@ -18,9 +18,9 @@ public sealed class GameConfig
 {
     /// <summary>While a movement input is held: ms taken off the step time each time, the shortest it gets to,
     /// and how many steps go by between one decrease and the next.</summary>
-    public int HeldDecreaseMs { get; set; } = 5;
-    public int HeldMinStepMs { get; set; } = 20;
-    public int HeldDecreaseEvery { get; set; } = 1;
+    public int HeldDecreaseMs { get; set; } = 10;
+    public int HeldMinStepMs { get; set; } = 80;
+    public int HeldDecreaseEvery { get; set; } = 2;
     /// <summary>The step time after <paramref name="heldSteps"/> steps of one hold, from a normal one of <paramref name="stepMs"/>.</summary>
     public int HeldStepMs(int stepMs, int heldSteps) => Math.Min(stepMs, Math.Max(HeldMinStepMs, stepMs - HeldDecreaseMs * (heldSteps / Math.Max(1, HeldDecreaseEvery))));
     /// <summary>Segments in the snake at full length, head included.</summary>
@@ -29,9 +29,9 @@ public sealed class GameConfig
     /// How many cells ahead a guard's inner, darker sight reaches: seeing the head there alerts it at once, and it
     /// gives chase. A guard's look only gives the direction.
     /// </summary>
-    public int GuardAlertSight { get; set; } = 3;
+    public int GuardAlertSight { get; set; } = 2;
     /// <summary>How many cells further its outer, lighter sight reaches: seeing the head there makes it suss.</summary>
-    public int GuardSussSight { get; set; } = 3;
+    public int GuardSussSight { get; set; } = 2;
     /// <summary>World steps a guard takes to walk one cell.</summary>
     public int GuardSpeed { get; set; } = 1;
     /// <summary>World steps a tank takes to walk one cell.</summary>
@@ -63,7 +63,7 @@ public sealed class GameConfig
     /// <summary>A guard that sees a tail segment goes suss and looks over there. The tail never alerts it.</summary>
     public bool TailSuss { get; set; }
     /// <summary>Once the head has left a sussing guard's sight, later sightings in its outer sight no longer move its target.</summary>
-    public bool HoldSussTarget { get; set; }
+    public bool HoldSussTarget { get; set; } = true;
     /// <summary>Steps a chasing guard stands still after running into the snake's head.</summary>
     public int HitWaitSteps { get; set; } = 3;
     /// <summary>Steps the head must stay out of a chasing guard's sight before the guard gives up.</summary>
@@ -85,7 +85,7 @@ public sealed class GameConfig
     /// Milliseconds the screen draws the snake's move ahead of everything else's part of the same step. Only
     /// for the view: the simulation takes the whole step at once. Never more than half a step.
     /// </summary>
-    public int WorldDelayMs { get; set; } = 40;
+    public int WorldDelayMs { get; set; } = 100;
 }
 
 /// <summary>

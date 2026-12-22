@@ -51,7 +51,7 @@ public class GuardAlertTests
         var powerups = Enumerable.Range(1, sentries).ToDictionary(i => i, _ => PowerupKind.AutoSentry);
         // The head three cells ahead of the guard, in its inner sight: alerted from the start.
         level.Spawn = new Cell(5, 6);
-        var game = new Game(level, new GameConfig { TurnBased = false }, length: 5, powerups: powerups);
+        var game = new Game(level, new GameConfig { TurnBased = false, GuardAlertSight = 3, GuardSussSight = 3 }, length: 5, powerups: powerups);
 
         Assert.Equal(1 - sentries, game.Guards.Count);
         Assert.Equal(sentries, game.Shots.Count);
@@ -78,7 +78,7 @@ public class GuardAlertTests
     public void GuardThatLosesSightSearchesThenReturnsToItsRoute()
     {
         // The head three cells ahead, in the guard's inner sight: it is alerted at once.
-        var config = new GameConfig { LoseSightSteps = 1 };
+        var config = new GameConfig { LoseSightSteps = 1, GuardAlertSight = 3, GuardSussSight = 3 };
         var game = NewGame(config, spawn: new Cell(5, 6));
         var guard = game.Guards.Single();
         var modes = new List<GuardMode> { guard.Mode };
@@ -367,7 +367,7 @@ public class GuardAlertTests
     {
         // The guard at (6, 3) looks south and sees the head on (6, 8), in its outer sight. Blinded from then on,
         // it stands a step, walks over to stop one cell short of where it saw the head, looks a step, and goes back.
-        var config = new GameConfig();
+        var config = new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 };
         var game = NewGame(config, guardAt: new Cell(6, 3), spawn: new Cell(6, 8));
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);

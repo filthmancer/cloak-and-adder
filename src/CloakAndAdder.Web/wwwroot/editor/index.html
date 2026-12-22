@@ -436,7 +436,7 @@ const W = 11, H = 17;
 // and whenever one changes; the defaults here are for a browser it has never run in (a test holds them to
 // GameConfig's).
 const LIVE_KEY = "cloak-and-adder.live-settings";
-const DEFAULT_SETTINGS = { "GuardAlertSight": 3, "GuardSussSight": 3, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "MoveMs": 180 };
+const DEFAULT_SETTINGS = { "GuardAlertSight": 2, "GuardSussSight": 2, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "MoveMs": 180 };
 const readSettings = () => { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(LIVE_KEY) || "{}") }; } catch { return { ...DEFAULT_SETTINGS }; } };
 let settings = readSettings();
 const guardSight = () => settings.GuardAlertSight + settings.GuardSussSight;

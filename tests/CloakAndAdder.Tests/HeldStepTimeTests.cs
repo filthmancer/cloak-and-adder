@@ -10,7 +10,7 @@ public class HeldStepTimeTests
     [InlineData(180, 4, 7, 175)]
     [InlineData(20, 1, 9, 20)]
     public void HoldingShortensTheStepDownToTheThreshold(int stepMs, int every, int heldSteps, int expected) =>
-        Assert.Equal(expected, new GameConfig { HeldDecreaseEvery = every }.HeldStepMs(stepMs, heldSteps));
+        Assert.Equal(expected, new GameConfig { HeldDecreaseMs = 5, HeldMinStepMs = 20, HeldDecreaseEvery = every }.HeldStepMs(stepMs, heldSteps));
 
     // A threshold above the normal step time never slows the snake down.
     [Fact]
