@@ -334,6 +334,7 @@
                         <p class="level-result">
                             @(game.ObjectiveDone ? $"Objective done: {ObjectiveName(game.Level.Objective)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(game.Level.Objective)}")
                             <br />Coins: @game.CoinsCollected × @CoinPoints = +@(game.CoinsCollected * CoinPoints)
+                            <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
                         </p>
                     }
                     @if (game.Status == GameStatus.Trapped && game.CanRestartRoom)
@@ -889,6 +890,9 @@
                 _runObjectives++;
                 _points += ObjectivePoints;
             }
+            int movePoints = MovePoints(_game, _points);
+            _runMovePoints += movePoints;
+            _points += movePoints;
             if (!_game.Alerted) _runClean++;
             // The tail carries over to the next level.
             _startLength = _game.Length;
@@ -1070,6 +1074,8 @@
     private int _runObjectives;
     /// <summary>Levels already cleared this run with no guard alerted.</summary>
     private int _runClean;
+    /// <summary>Move points added or taken in the levels already cleared this run.</summary>
+    private int _runMovePoints;
     /// <summary>Points a coin is worth.</summary>
     private const int CoinPoints = 10;
     /// <summary>Points for clearing a level with its objective done.</summary>
@@ -1092,6 +1098,7 @@
         _runRooms.Clear();
         _runCoins = 0;
         _runObjectives = 0;
+        _runMovePoints = 0;
         _runClean = 0;
     }
 
@@ -1129,6 +1136,15 @@
         _ => game.Alerted ? "No alerts ✗" : "No alerts",
     };
 
+    /// <summary>What the level's move count adds to <paramref name="held"/> points: a penalty never takes them below zero.</summary>
+    private static int MovePoints(Game game, int held) => Math.Max(-held, MoveScore.Points(game.Moves, MoveScore.Par(game.Level)));
+
+    /// <summary>The same for the level just cleared, before its points are banked.</summary>
+    private int MovePoints(Game game) =>
+        MovePoints(game, _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0));
+
+    private static string Signed(int points) => points > 0 ? $"+{points}" : points.ToString();
+
     private sealed record ScoreLine(string What, string Count, string Points);
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
@@ -1140,8 +1156,9 @@
     {
         int coins = _runCoins + game.CoinsCollected;
         int objectives = _runObjectives + (game.ObjectiveDone ? 1 : 0);
-        int held = _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
-        int earned = coins * CoinPoints + objectives * ObjectivePoints;
+        int moves = _runMovePoints + MovePoints(game);
+        int held = _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0) + MovePoints(game);
+        int earned = coins * CoinPoints + objectives * ObjectivePoints + moves;
         int clean = _runClean + (game.Alerted ? 0 : 1);
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -1149,6 +1166,7 @@
         {
             new("Coins collected", $"{coins} × {CoinPoints}", (coins * CoinPoints).ToString()),
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString()),
+            new("Move bonus", "", Signed(moves)),
         };
         if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString()));
         lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv)));

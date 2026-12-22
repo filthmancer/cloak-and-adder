@@ -221,6 +221,7 @@ public sealed class Game
     public Dir Heading { get; private set; } = Dir.N;
     public bool HasMoved { get; private set; }
     public int Length { get; private set; }
+    /// <summary>Snake moves and waits, which <see cref="MoveScore"/> judges at the exit.</summary>
     public int Moves { get; private set; }
     /// <summary>World steps taken in the whole level.</summary>
     public int Turn { get; private set; }
@@ -821,6 +822,7 @@ public sealed class Game
         {
             moving = true;
             Fold();
+            Moves++;
         }
         bool world = false;
         if (!Config.TurnBased || moving)
