@@ -20,11 +20,11 @@ public static class LevelGenerator
     public static Level GenerateSized(RoomPool pool, int seed, int rooms, int coins = 0, IReadOnlyCollection<string>? avoid = null) =>
         Generate(pool, seed, rooms - rooms / 4, coins, avoid, rooms / 4);
 
-    /// <summary>The levels offered as level <paramref name="levelNumber"/> of a run, each with a different number of rooms.</summary>
+    /// <summary>The levels offered as level <paramref name="levelNumber"/> of a run, each with its own random number of rooms, smallest first.</summary>
     public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int coins = 0, IReadOnlyCollection<string>? avoid = null)
     {
         int standard = StandardRooms(levelNumber), spread = RoomSpread(levelNumber);
-        return Enumerable.Range(standard - spread, 2 * spread + 1).OrderBy(_ => rng.Next()).Take(3).Order()
+        return Enumerable.Range(0, 3).Select(_ => rng.Next(standard - spread, standard + spread + 1)).Order()
             .Select(rooms => GenerateSized(pool, rng.Next(), rooms, coins, avoid)).ToList();
     }
 

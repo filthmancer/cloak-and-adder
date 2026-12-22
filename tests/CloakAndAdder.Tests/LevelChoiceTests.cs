@@ -15,19 +15,25 @@ public class LevelChoiceTests
     [InlineData(2, 3, 7)]
     [InlineData(3, 4, 8)]
     [InlineData(4, 4, 10)]
-    public void ThreeLevelsOfDifferentSizesAroundTheStandard(int number, int fewest, int most)
+    public void ThreeLevelsOfRandomSizesAroundTheStandard(int number, int fewest, int most)
     {
         var pool = Pool();
-        for (int seed = 0; seed < 20; seed++)
+        var seen = new HashSet<int>();
+        bool repeated = false;
+        for (int seed = 0; seed < 60; seed++)
         {
             var choices = LevelGenerator.Choices(pool, new Random(seed), number, coins: 3 + number);
-            Assert.Equal(3, choices.Select(l => l.Rooms.Count).Distinct().Count());
+            Assert.Equal(3, choices.Count);
+            repeated |= choices.Select(l => l.Rooms.Count).Distinct().Count() < 3;
+            seen.UnionWith(choices.Select(l => l.Rooms.Count));
             Assert.All(choices, l =>
             {
                 Assert.InRange(l.Rooms.Count, fewest, most);
                 Assert.Equal(10 * (l.Rooms.Count - 3 - number), MoveScore.SizePoints(l, number));
             });
         }
+        Assert.True(repeated);
+        Assert.Equal(Enumerable.Range(fewest, most - fewest + 1), seen.Order());
     }
 
     [Fact]
