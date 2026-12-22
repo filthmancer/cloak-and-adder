@@ -302,7 +302,10 @@ textarea {
 .pu-slash { stroke: #fff; stroke-width: .08; stroke-linecap: round; }
 .pu-note { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: none; font: 12px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; background: rgba(13, 16, 20, .85); padding: 6px 10px; border-radius: 6px; text-align: center; }
 
-.overlay.shop { display: flex; z-index: 10; background: rgba(13, 16, 20, .8); padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); overflow: auto; }
+.overlay.shop { display: flex; flex-direction: column; z-index: 10; background: rgba(13, 16, 20, .8); padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); overflow: auto; }
+/* The debug shop's extra button, floating above the panel; the two centre together. */
+.shop-debug { flex: none; margin: auto auto 8px; font-weight: 700; }
+.shop-debug + .shop-panel { margin-top: 0; }
 .shop-panel > * { flex: none; min-width: 0; }
 .shop-panel { box-sizing: border-box; width: min(420px, 100%); margin: auto; display: flex; flex-direction: column; gap: 10px; background: #161b21; border: 1px solid #2d363f; border-radius: 14px; padding: 14px; }
 .shop-head { display: flex; justify-content: space-between; align-items: center; }
@@ -324,11 +327,14 @@ textarea {
 .shop-info .tag { font: 11px ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; border: 1px solid #47525e; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .shop-hint { color: #9aa6b2; }
 .shop-info .sell { display: inline-flex; gap: 6px; align-items: center; }
-.shop-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 10px; border: 1px dashed transparent; }
+.shop-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 4px; border-radius: 10px; border: 1px dashed transparent; }
 .shop-cards.can-drop { border-color: #9aa6b2; }
 .shop-cards.over { border-color: #fde047; background: rgba(253, 224, 71, .08); }
-.shop-card { display: grid; grid-template-columns: 28px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; background: #232a31; border: 1px solid #36404a; border-radius: 8px; touch-action: none; cursor: grab; font-size: 13px; text-align: left; }
-.shop-card svg { width: 28px; height: 28px; display: block; }
+.shop-card { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px; align-items: center; padding: 6px; background: #232a31; border: 1px solid #36404a; border-radius: 8px; touch-action: none; cursor: grab; font-size: 12px; text-align: left; }
+.shop-card-name { overflow-wrap: anywhere; }
+/* A narrow phone has no room for the unit beside a long name: the header above still says it. */
+@media (max-width: 420px) { .shop-card .pts-unit { display: none; } }
+.shop-card svg { width: 24px; height: 24px; display: block; }
 .shop-card-cost { display: inline-flex; gap: 4px; align-items: center; font: 600 13px ui-monospace, Menlo, Consolas, monospace; }
 .shop-card.poor { opacity: .45; cursor: default; }
 .shop-card.selected { border-color: var(--text); }

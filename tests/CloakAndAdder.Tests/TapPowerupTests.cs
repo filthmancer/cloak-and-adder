@@ -77,4 +77,28 @@ public class TapPowerupTests
         Assert.True(game.UseRattle(3));
         Assert.True(game.CanMove(Dir.S));
     }
+
+    [Fact]
+    public void ARattledGuardStandsAndLooksForThreeTurns()
+    {
+        var level = OpenRoom();
+        level.Guards.Add(new GuardSpawn(new[] { new Cell(2, 2), new Cell(2, 6) }, new[] { 0, 0 }, new[] { new Cell(0, 1), new Cell(0, -1) }, false));
+        var game = new Game(level, new GameConfig { GuardAlertSight = 0, GuardSussSight = 0 }, length: 3,
+            powerups: new Dictionary<int, PowerupKind> { [1] = PowerupKind.Rattle });
+        game.Step(Dir.E);
+        var guard = game.Guards[0];
+        var (at, before) = (guard.Position, guard.Look);
+
+        Assert.True(game.UseRattle());
+        var look = guard.Look;
+        Assert.NotEqual(before, look);
+        Assert.Empty(game.NextGuardCells());
+        foreach (var d in new[] { Dir.E, Dir.E, Dir.E })
+        {
+            game.Step(d);
+            Assert.Equal((at, look), (guard.Position, guard.Look));
+        }
+        game.Step(Dir.N);
+        Assert.NotEqual(at, guard.Position);
+    }
 }

@@ -58,6 +58,8 @@ public sealed class GameConfig
     public int SearchSteps { get; set; } = 4;
     /// <summary>World steps a guard stays stunned after walking onto a tail with Venom Scales.</summary>
     public int StunSteps { get; set; } = 5;
+    /// <summary>World steps a Rattle holds a guard's attention.</summary>
+    public int RattleSteps { get; set; } = 3;
     /// <summary>Times the snake must run its head into an alerted guard (from any side) to kill it.</summary>
     public int GuardHitPoints { get; set; } = 2;
     /// <summary>
@@ -91,6 +93,10 @@ public sealed class Guard
     /// <summary>World steps left of a stun (Venom Scales): a stunned guard neither moves, turns nor sees.</summary>
     public int Stun { get; internal set; }
     public bool IsStunned => Stun > 0;
+    /// <summary>World steps left of standing and looking at a Rattle.</summary>
+    public int Rattled { get; internal set; }
+    /// <summary>Where it was looking before a Rattle, to look again once it moves on.</summary>
+    internal Cell? LookBeforeRattle;
     /// <summary>Times the snake's head has run into this guard while it was alerted.</summary>
     public int Hits { get; internal set; }
     /// <summary>The level turn on which the guard last ran into the snake's head, for the attack animation.</summary>
@@ -174,6 +180,8 @@ public sealed class Guard
         ModeClock = Unseen = StepClock = Stun = 0;
         Crossed = TurnDue = HoldFacing = SussArrived = false;
         Detour = -1;
+        Rattled = 0;
+        LookBeforeRattle = null;
         // It does not stand out its first wait: with somewhere to walk to, it sets off on its first step.
         if (Route[RouteAt(1)] != Position) StepClock = Waits[at];
         Hits = 0;
@@ -414,6 +422,27 @@ public sealed class Game
     public IReadOnlySet<int> Off => _off;
     /// <summary>The segments whose copy of this powerup is switched on, from the head end down.</summary>
     private IEnumerable<int> SlotsOf(PowerupKind kind) => _powerups.Where(p => p.Value == kind && !_off.Contains(p.Key)).Select(p => p.Key).Order();
+    /// <summary>Replaces what the tail carries: the debug shop, opened mid-level.</summary>
+    public void SetPowerups(IReadOnlyDictionary<int, PowerupKind> powerups, IEnumerable<int> off)
+    {
+        var next = powerups.Where(p => p.Key >= 1 && p.Key < Length).ToDictionary(p => p.Key, p => p.Value);
+        var nextOff = off.Where(next.ContainsKey).ToHashSet();
+        if (nextOff.SetEquals(_off) && next.Count == _powerups.Count && next.All(p => _powerups.TryGetValue(p.Key, out var k) && k == p.Value)) return;
+        // Uses are kept by segment: a segment with something else on it starts fresh.
+        bool Changed(int slot) => !_powerups.TryGetValue(slot, out var was) || !next.TryGetValue(slot, out var now) || was != now;
+        _ouroborosUsed.RemoveWhere(Changed);
+        _sentryUsed.RemoveWhere(Changed);
+        _rattlesUsed.RemoveWhere(u => Changed(u.Slot));
+        _heatShieldsUsed.RemoveWhere(u => Changed(u.Slot));
+        _powerups.Clear();
+        foreach (var (slot, kind) in next) _powerups[slot] = kind;
+        _off.Clear();
+        _off.UnionWith(nextOff);
+        if (Status is not (GameStatus.Playing or GameStatus.Trapped)) return;
+        Status = GameStatus.Playing;
+        AfterAbility();
+    }
+
     /// <summary>How many of this powerup the tail carries, switched on.</summary>
     public int CountOf(PowerupKind kind) => SlotsOf(kind).Count();
     // Uses are kept by segment, so each copy is spent on its own.
@@ -557,6 +586,9 @@ public sealed class Game
         if (Status != GameStatus.Playing || slot is not { } s || !IsReady(PowerupKind.Rattle, s)) return false;
         _rattlesUsed.Add((ActiveRoom, s));
         TurnGuardsTo(s);
+        // An alerted guard keeps its eyes on where it saw the head, so it is not held.
+        foreach (var g in Guards)
+            if (IsAwake(g) && !g.IsStunned && !g.IsAlerted) g.Rattled = Math.Max(0, Config.RattleSteps);
         AfterAbility();
         return true;
     }
@@ -565,13 +597,17 @@ public sealed class Game
     {
         var at = _snake[Math.Min(slot, _snake.Count - 1)];
         foreach (var g in Guards)
-            if (IsAwake(g) && !g.IsStunned && g.Position != at) g.Look = at - g.Position;
+            if (IsAwake(g) && !g.IsStunned && g.Position != at)
+            {
+                if (!g.IsAlerted) g.LookBeforeRattle ??= g.Look;
+                g.Look = at - g.Position;
+            }
     }
 
     /// <summary>Whether a ready Rattle would leave a guard beside the head open to a bite.</summary>
     private bool RattleFrees()
     {
-        var looks = Guards.Select(g => g.Look).ToList();
+        var looks = Guards.Select(g => (g.Look, g.LookBeforeRattle)).ToList();
         bool frees = false;
         foreach (int slot in SlotsOf(PowerupKind.Rattle).Where(s => !IsSpent(s)))
         {
@@ -579,7 +615,7 @@ public sealed class Game
             // Its back is turned, or it now sees the head, which alerts it: an alerted guard can be bitten from any side.
             frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (!(HasMoved && d == Heading.Opposite())
                 && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position) && VisibleCells(g).Contains(Head))));
-            for (int i = 0; i < Guards.Count; i++) Guards[i].Look = looks[i];
+            for (int i = 0; i < Guards.Count; i++) (Guards[i].Look, Guards[i].LookBeforeRattle) = looks[i];
         }
         return frees;
     }
@@ -876,6 +912,13 @@ public sealed class Game
         {
             if (!IsAwake(g)) continue;
             if (g.IsStunned) { g.Stun--; continue; }
+            // Rattled: it stands where it is, mid-walk or not, and every clock it keeps waits.
+            if (g.Rattled > 0) { g.Rattled--; continue; }
+            if (g.LookBeforeRattle is { } look)
+            {
+                g.Look = look;
+                g.LookBeforeRattle = null;
+            }
             switch (g.Mode)
             {
                 case GuardMode.Patrol:
@@ -1044,6 +1087,8 @@ public sealed class Game
         var seen = new HashSet<Guard>();
         while (seen.Add(other))
         {
+            // It moves on once the Rattle wears off.
+            if (other.Rattled > 0) return false;
             Cell next;
             if (other.Mode == GuardMode.Patrol)
             {
@@ -1147,6 +1192,7 @@ public sealed class Game
     private void Spot(Guard g)
     {
         StopWalk(g);
+        EndRattle(g);
         g.Mode = GuardMode.Suss;
         g.SussArrived = false;
         // It keeps facing the way it was on the step it spots the head, and turns to look on its next step.
@@ -1164,6 +1210,7 @@ public sealed class Game
     private void Alert(Guard g)
     {
         StopWalk(g);
+        EndRattle(g);
         Alerted = true;
         g.Mode = GuardMode.Chase;
         g.SussArrived = false;
@@ -1285,6 +1332,13 @@ public sealed class Game
     {
         _effects.RemoveAll(e => StepCount - e.Step > 8);
         _effects.Add(new TailEffect(++_effectIds, at, StepCount, grow));
+    }
+
+    /// <summary>A guard that spots the head is done with the Rattle.</summary>
+    private static void EndRattle(Guard g)
+    {
+        g.Rattled = 0;
+        g.LookBeforeRattle = null;
     }
 
     private static void StopWalk(Guard g)

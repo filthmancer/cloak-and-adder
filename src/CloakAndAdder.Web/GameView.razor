@@ -640,7 +640,7 @@
     private bool _editorOpen;
     private string _editorRoom = ""; // the room the editor opens on
     private bool _menuOpen;
-    private bool Paused => _roomsOpen || _editorOpen || _titleOpen;
+    private bool Paused => _roomsOpen || _editorOpen || _titleOpen || _shopOpen;
     private string _poolDraft = "";
     private string? _poolError;
 
@@ -1067,6 +1067,7 @@
         _startPowerups = new();
         _startOff = new();
         _shopOpen = false;
+        _debugShop = null;
         _points = 0;
         _runRooms.Clear();
         _runCoins = 0;
@@ -1214,7 +1215,7 @@
         }
         if (_shopOpen)
         {
-            if (e.Key is "Enter") _ = LeaveShop();
+            if (e.Key is "Enter") _ = _debugShop is null ? LeaveShop() : CloseDebugShop();
             else _skipRender = true;
             return;
         }
@@ -1381,6 +1382,7 @@
     {
         get
         {
+            if (_debugShop is not null && _game is { } game) return game.Length;
             int length = Math.Max(1, _startLength ?? _config.SnakeLength);
             // Food enough to fill the tail grows it as the level starts.
             return length > 1 && _startFood >= length - 1 ? length + 1 : length;
@@ -1396,20 +1398,36 @@
         _dragKind = null;
     }
 
-    /// <summary>
-    /// Debug: opens the shop now, as if this level had been cleared with the tail, food and powerups it has
-    /// (this level's coins, and the objective if it is done, are banked as points). "Next level" then goes on to the next level.
-    /// </summary>
+    /// <summary>Set while the shop was opened from the debug menu: what a retry of this level started with.</summary>
+    private (Dictionary<int, PowerupKind> Powerups, HashSet<int> Off)? _debugShop;
+    private const int DebugPoints = 100;
+
+    /// <summary>Debug: opens the shop over the level in play, to shop for the tail as it is now with the points in the header.</summary>
     private void DebugShop()
     {
         if (_game is null) return;
         _menuOpen = false;
-        _startLength = _game.Length;
-        _startFood = _game.CarriedFood;
+        _debugShop = (_startPowerups, _startOff);
         _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
         _startOff = new(_game.Off);
-        _points += _game.CoinsCollected * CoinPoints + (_game.ObjectiveDone ? ObjectivePoints : 0);
+        // This level's coins can be spent; they come off again on closing, as the level still holds them.
+        _points += _game.CoinsCollected * CoinPoints;
         OpenShop();
+    }
+
+    /// <summary>Back to the level as it was, but for what was bought and sold. A retry keeps that too.</summary>
+    private async Task CloseDebugShop()
+    {
+        if (_game is null || _debugShop is not { } before) return;
+        _points -= _game.CoinsCollected * CoinPoints;
+        bool unchanged = _startPowerups.Count == _game.Powerups.Count && _startOff.SetEquals(_game.Off)
+            && _startPowerups.All(p => _game.Powerups.TryGetValue(p.Key, out var k) && k == p.Value);
+        if (unchanged) (_startPowerups, _startOff) = before;
+        else _game.SetPowerups(_startPowerups, _startOff);
+        _debugShop = null;
+        _shopOpen = false;
+        _dragKind = null;
+        await _root.FocusAsync();
     }
 
     private async Task LeaveShop()
@@ -1552,6 +1570,10 @@
              @onpointermove="ShopPointerMove" @onpointermove:stopPropagation
              @onpointerup="ShopPointerUp" @onpointerup:stopPropagation
              @onpointercancel="ShopPointerCancel" @onpointercancel:stopPropagation>
+            @if (_debugShop is not null)
+            {
+                <button class="shop-debug" @onclick="() => _points += DebugPoints">+@DebugPoints points</button>
+            }
             <div class="shop-panel">
                 <div class="shop-head">
                     <h1>Shop</h1>
@@ -1642,7 +1664,14 @@
                         </div>
                     }
                 </div>
-                <button class="shop-next" @onclick="LeaveShop">Next level</button>
+                @if (_debugShop is null)
+                {
+                    <button class="shop-next" @onclick="LeaveShop">Next level</button>
+                }
+                else
+                {
+                    <button class="shop-next" @onclick="CloseDebugShop">Close</button>
+                }
             </div>
             @if (_dragging && _dragKind is { } dk)
             {

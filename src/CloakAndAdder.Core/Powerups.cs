@@ -39,7 +39,7 @@ public static class Powerups
         new(PowerupKind.TrajectoryAnalysis, "Trajectory Analysis", "Marks where each guard will be after your next move.", 80, false),
         new(PowerupKind.AutoSentry, "Auto Sentry", "Shoots the first guard that starts chasing you. Tanks are immune. Once per level per copy.", 140, false),
         new(PowerupKind.Ouroboros, "Ouroboros", "Swap ends: the tip of your tail becomes your head. Once per level per copy.", 150, true),
-        new(PowerupKind.Rattle, "Rattle", "Every awake guard in the room looks at the cell this segment is on. Once per room per copy.", 120, true),
+        new(PowerupKind.Rattle, "Rattle", "Awake guards that have not spotted you stop and look at the cell this segment is on for 3 turns. Once per room per copy.", 120, true),
     };
 
     public static PowerupDef Get(PowerupKind kind) => All.First(p => p.Kind == kind);

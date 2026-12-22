@@ -109,8 +109,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
     wall stays open for the rest of the level. Set **Destructible** on a wall in the room editor.
   - **Ouroboros** (150, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your
     head. Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
-  - **Rattle** (120, active, tap its segment or **E**): every awake guard in the room looks at the cell
-    that segment is on. Alerted guards keep watching where they saw you. Once per room per copy.
+  - **Rattle** (120, active, tap its segment or **E**): every awake guard in the room that has not spotted
+    you stops and looks at the cell that segment is on for 3 turns (`GameConfig.RattleSteps`), then carries
+    on. Alerted guards keep watching where they saw you. Once per room per copy.
   Tap a passive powerup's segment to switch it off or back on: switched off it does nothing. It takes no
   step, and the switch stays with the powerup from level to level.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
