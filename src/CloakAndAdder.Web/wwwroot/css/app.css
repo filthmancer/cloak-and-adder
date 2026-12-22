@@ -116,7 +116,7 @@ html, body {
 /* A tail segment appearing scales in; a lost one bursts and fades; a grown one sends out a ring. */
 .snake-body { transform-box: fill-box; transform-origin: center; animation: grow-in .25s ease-out; }
 @keyframes grow-in { from { transform: scale(0); } 60% { transform: scale(1.2); } }
-.pop-out { fill: var(--snake-body); transform-box: fill-box; transform-origin: center; animation: pop-out .3s ease-out forwards; }
+.pop-out { fill: var(--snake-body); transform-box: fill-box; transform-origin: center; animation: pop-out .3s ease-out var(--world-delay, 0s) forwards; }
 @keyframes pop-out { 40% { transform: scale(1.35); opacity: 1; } 100% { transform: scale(1.7); opacity: 0; } }
 .pop-in { fill: none; stroke: var(--snake); stroke-width: .08; transform-box: fill-box; transform-origin: center; animation: pop-in .35s ease-out forwards; }
 @keyframes pop-in { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }

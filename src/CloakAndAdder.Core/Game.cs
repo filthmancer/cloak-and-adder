@@ -62,6 +62,11 @@ public sealed class GameConfig
     /// every <see cref="Game.Step"/> whether the snake moves or not.
     /// </summary>
     public bool TurnBased { get; set; } = true;
+    /// <summary>
+    /// Milliseconds the screen draws the snake's move ahead of everything else's part of the same step. Only
+    /// for the view: the simulation takes the whole step at once. Never more than half a step.
+    /// </summary>
+    public int WorldDelayMs { get; set; } = 40;
 }
 
 /// <summary>
