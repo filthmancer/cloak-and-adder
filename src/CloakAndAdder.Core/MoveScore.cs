@@ -16,7 +16,7 @@ public static class MoveScore
     }
 
     /// <summary>Moves par allows for each room of the level. Tune this first.</summary>
-    private const int MovesPerRoom = 50;
+    private const int MovesPerRoom = 75;
 
     public static int Par(Level level) => MovesPerRoom * level.Rooms.Count;
 

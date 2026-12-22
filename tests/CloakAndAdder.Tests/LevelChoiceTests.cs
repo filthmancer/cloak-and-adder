@@ -11,9 +11,11 @@ public class LevelChoiceTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(4)]
-    public void ThreeLevelsOfDifferentSizesAroundTheStandard(int number)
+    [InlineData(1, 3, 5)]
+    [InlineData(2, 3, 7)]
+    [InlineData(3, 4, 8)]
+    [InlineData(4, 4, 10)]
+    public void ThreeLevelsOfDifferentSizesAroundTheStandard(int number, int fewest, int most)
     {
         var pool = Pool();
         for (int seed = 0; seed < 20; seed++)
@@ -22,17 +24,38 @@ public class LevelChoiceTests
             Assert.Equal(3, choices.Select(l => l.Rooms.Count).Distinct().Count());
             Assert.All(choices, l =>
             {
-                Assert.InRange(l.Rooms.Count, 4 * number - number - 1, 4 * number + number + 1);
-                Assert.Equal(10 * (l.Rooms.Count - 4 * number), MoveScore.SizePoints(l, number));
+                Assert.InRange(l.Rooms.Count, fewest, most);
+                Assert.Equal(10 * (l.Rooms.Count - 3 - number), MoveScore.SizePoints(l, number));
             });
         }
+    }
+
+    [Fact]
+    public void TheSmallestLevelsCanMeetEveryObjectiveTheyOffer()
+    {
+        var pool = Pool();
+        var offered = new HashSet<Objective>();
+        for (int seed = 0; seed < 2000; seed++)
+        {
+            var level = LevelGenerator.GenerateSized(pool, seed, 3, coins: 4);
+            offered.Add(level.Objective);
+            // Locked doors count as open: each has its keycard before it.
+            var reach = level.Reachable(level.Spawn, _ => false);
+            if (level.Objective == Objective.CollectAllCoins)
+                Assert.True(level.Coins.Count > 0 && level.Coins.All(reach.Contains), $"coins, seed {seed}");
+            else
+                Assert.True(level.Guards.Count > 0, $"no guards, seed {seed}");
+            if (level.Objective == Objective.EatAllGuards)
+                Assert.True(level.Guards.All(g => !g.IsTank && g.Route.Any(reach.Contains)), $"guards, seed {seed}");
+        }
+        Assert.Equal(3, offered.Count);
     }
 
     [Fact]
     public void EverySizeARunCanOfferIsBuiltInFull()
     {
         var pool = Pool();
-        for (int rooms = 2; rooms <= 21; rooms++)
+        for (int rooms = 3; rooms <= 10; rooms++)
             for (int seed = 0; seed < 20; seed++)
                 Assert.Equal(rooms, LevelGenerator.GenerateSized(pool, seed, rooms).Rooms.Count);
     }

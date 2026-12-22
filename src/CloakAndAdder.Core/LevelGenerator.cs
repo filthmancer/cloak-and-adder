@@ -10,8 +10,11 @@ namespace CloakAndAdder.Core;
 /// </summary>
 public static class LevelGenerator
 {
-    /// <summary>The number of rooms a level of a run is expected to have; choices vary by up to level + 1 either way.</summary>
-    public static int StandardRooms(int levelNumber) => 4 * levelNumber;
+    /// <summary>The number of rooms a level of a run is expected to have.</summary>
+    public static int StandardRooms(int levelNumber) => 3 + levelNumber;
+
+    /// <summary>How far either way of the standard a choice of level may be.</summary>
+    public static int RoomSpread(int levelNumber) => 1 + levelNumber / 2;
 
     /// <summary>A level of exactly <paramref name="rooms"/> rooms (2 or more), a quarter of them on side branches.</summary>
     public static Level GenerateSized(RoomPool pool, int seed, int rooms, int coins = 0, IReadOnlyCollection<string>? avoid = null) =>
@@ -20,7 +23,7 @@ public static class LevelGenerator
     /// <summary>The levels offered as level <paramref name="levelNumber"/> of a run, each with a different number of rooms.</summary>
     public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int coins = 0, IReadOnlyCollection<string>? avoid = null)
     {
-        int standard = StandardRooms(levelNumber), spread = levelNumber + 1;
+        int standard = StandardRooms(levelNumber), spread = RoomSpread(levelNumber);
         return Enumerable.Range(standard - spread, 2 * spread + 1).OrderBy(_ => rng.Next()).Take(3).Order()
             .Select(rooms => GenerateSized(pool, rng.Next(), rooms, coins, avoid)).ToList();
     }
