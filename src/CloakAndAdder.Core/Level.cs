@@ -42,6 +42,8 @@ public sealed class Level
     public List<GrateDef> Grates { get; } = new();
     /// <summary>Floor buttons, by cell, with the doors they help trigger.</summary>
     public Dictionary<Cell, IReadOnlyList<Cell>> Buttons { get; } = new();
+    /// <summary>World steps each timed button stays pressed after it is left. Untimed buttons are not listed.</summary>
+    public Dictionary<Cell, int> ButtonTimers { get; } = new();
     /// <summary>Doors worked by buttons, by cell, with whether each starts open.</summary>
     public Dictionary<Cell, bool> Gates { get; } = new();
     /// <summary>Doors that keep their triggered state once triggered (and keep their buttons pressed).</summary>

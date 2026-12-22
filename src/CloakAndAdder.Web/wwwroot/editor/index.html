@@ -520,7 +520,8 @@ function grateAt(room, x, y) {
 // A button is a "b" tile and a door a "d" tile while editing. A button's links (the doors it helps trigger)
 // live in room.buttons under "x,y"; whether a door starts open and keeps its state once triggered, in room.gates.
 const DEFAULT_GATE = { open: false, hold: false };
-function buttonAt(room, x, y) { const key = x + "," + y; return room.buttons[key] || (room.buttons[key] = { links: [] }); }
+const MAX_TIMER = 24; // Mirrors ButtonDef.MaxTimer.
+function buttonAt(room, x, y) { const key = x + "," + y; return room.buttons[key] || (room.buttons[key] = { links: [], timer: 0 }); }
 function gateAt(room, x, y) { const key = x + "," + y; return room.gates[key] || (room.gates[key] = { ...DEFAULT_GATE }); }
 // A reward spot is a "k" tile while editing; what it may hold lives in room.rewards under "x,y". Mirrors
 // RewardDef: "random" (a coin or a keycard), "coin" or "keycard". A level fills only some of them.
@@ -607,7 +608,7 @@ function normalizeRoom(raw) {
     const x = b && b.at ? b.at[0] | 0 : -1, y = b && b.at ? b.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
     setTile(room, x, y, "b");
-    room.buttons[x + "," + y] = { links: (Array.isArray(b.links) ? b.links : []).map(t => [t[0] | 0, t[1] | 0]) };
+    room.buttons[x + "," + y] = { links: (Array.isArray(b.links) ? b.links : []).map(t => [t[0] | 0, t[1] | 0]), timer: clamp(b.timer | 0, 0, MAX_TIMER) };
   }
   pruneLinks(room);
   for (const b of Array.isArray(raw.breakable) ? raw.breakable : []) {
@@ -800,14 +801,25 @@ function simulate(room, step) {
   const routes = room.guards.map(g => buildRoute(room, g));
   const live = routes.map(r => r && { pos: r.cells[0], look: r.looks[0], walkTo: r.cells[0], i: 0,
     clock: r.cells[1 % r.cells.length].join() === r.cells[0].join() ? 0 : r.waits[0], crossed: false, turnDue: false, rev: false, det: -1 });
-  const buttons = findAll(room, "b").map(c => ({ key: c.join(), links: buttonAt(room, c[0], c[1]).links.map(t => t.join()) }));
+  const buttons = findAll(room, "b").map(c => { const b = buttonAt(room, c[0], c[1]); return { key: c.join(), links: b.links.map(t => t.join()), timer: b.timer }; });
   const gates = findAll(room, "d").map(c => ({ key: c.join(), ...gateAt(room, c[0], c[1]) }));
   const crates = new Set(findAll(room, "c").map(c => c.join()));
   const shut = new Set(gates.filter(g => !g.open).map(g => g.key)), held = new Set();
   const same = (a, b) => a[0] === b[0] && a[1] === b[1];
   // Mirrors Game.UpdateGates.
-  const updateGates = () => {
-    const pressed = new Set(buttons.filter(b => crates.has(b.key) || live.some(s => s && s.pos.join() === b.key)).map(b => b.key));
+  const timers = new Map();
+  const updateGates = tick => {
+    const pressed = new Set();
+    for (const b of buttons) {
+      if (crates.has(b.key) || live.some(s => s && s.pos.join() === b.key)) {
+        pressed.add(b.key);
+        if (b.timer) timers.set(b.key, b.timer);
+      } else if (timers.has(b.key)) {
+        const left = timers.get(b.key) - (tick ? 1 : 0);
+        if (left < 0) timers.delete(b.key);
+        else { timers.set(b.key, left); pressed.add(b.key); }
+      }
+    }
     const feeds = key => buttons.filter(b => b.links.includes(key));
     const all = key => { const f = feeds(key); return f.length > 0 && f.every(b => pressed.has(b.key)); };
     for (const g of gates) if (g.hold && all(g.key)) held.add(g.key);
@@ -904,7 +916,7 @@ function simulate(room, step) {
   for (let t = 0; t < worldStep(step); t++) {
     updateGates();
     live.forEach((s, i) => s && patrol(room.guards[i], s, routes[i], i));
-    updateGates();
+    updateGates(true);
   }
   return { guards: live, shut };
 }
@@ -996,7 +1008,7 @@ function exportRoom(room) {
   syncLooks(room);
   const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
   const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
-  const buttons = findAll(room, "b").map(c => ({ at: c, links: buttonAt(room, c[0], c[1]).links.map(t => t.slice()) }));
+  const buttons = findAll(room, "b").map(c => { const b = buttonAt(room, c[0], c[1]); return { at: c, links: b.links.map(t => t.slice()), ...(b.timer ? { timer: b.timer } : {}) }; });
   const rewards = findAll(room, "k").map(c => ({ at: c, item: rewardAt(room, c[0], c[1]).item }));
   return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), breakable: findAll(room, "#").filter(c => room.breakable[c.join()]).map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[7] != null ? [p[0], p[1], p[2], p[7]] : p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
@@ -1021,7 +1033,7 @@ let pool = [], poolLoaded = false;
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
 // New guards and tanks face north.
-const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE }, k: { ...DEFAULT_REWARD } };
+const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE }, b: { timer: 0 }, k: { ...DEFAULT_REWARD } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -1238,7 +1250,7 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && "SX".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
-const toolHasSettings = id => id === "f" || id === "d" || id === "k";
+const toolHasSettings = id => id === "f" || id === "b" || id === "d" || id === "k";
 function rewardFields(prefix, r, commit = touch) {
   return [pick(prefix + "-item", "Holds", r.item, REWARD_ITEMS, v => r.item = v, commit),
     el("p", { class: "hint", text: r.item === "random" ? "A coin or a keycard, picked when the level is built, or nothing once the level has all it can hold." : `A ${r.item}, or nothing once the level has all the ${r.item}s it can hold.` })];
@@ -1248,9 +1260,14 @@ function gateFields(prefix, g, commit = touch) {
     pick(prefix + "-hold", "Keep state when triggered", g.hold ? 1 : 0, [[0, "No"], [1, "Yes"]], v => g.hold = v === "1", commit),
     el("p", { class: "hint", text: g.hold ? "Turns the other way once every button linked to it is pressed, and stays that way, holding its buttons down." : "Turns the other way while every button linked to it is pressed." })];
 }
+function timerField(prefix, b, commit = touch) {
+  return number(prefix + "-timer", "Stays on (steps)", b.timer, 0, MAX_TIMER, v => b.timer = v, commit);
+}
 function buttonFields(b) {
   const n = b.links.length;
-  return [el("p", { class: "hint", text: "Drag from the button onto a door to link it; drag onto a linked one again to unlink. A door needs every button linked to it pressed at once." }),
+  return [timerField("b", b),
+    el("p", { class: "hint", text: "How long it stays pressed after whatever is on it leaves. 0 releases it at once." }),
+    el("p", { class: "hint", text: "Drag from the button onto a door to link it; drag onto a linked one again to unlink. A door needs every button linked to it pressed at once." }),
     el("p", { class: "hint", text: n ? `${n} link${n > 1 ? "s" : ""}.` : "No links yet." }),
     el("button", { type: "button", class: "add-node", text: "Clear links", disabled: !n, onclick: () => { b.links = []; touch(); } })];
 }
@@ -1316,6 +1333,7 @@ function renderSettings() {
   else {
     const body = entity ? box.appendChild(el("div", { class: "pop-body" })) : box;
     if (what.brush === "f") body.append(...grateFields("bf", brush.f, render));
+    else if (what.brush === "b") body.append(timerField("bb", brush.b, render));
     else if (what.brush === "d") body.append(...gateFields("bd", brush.d, render));
     else if (what.brush === "k") body.append(...rewardFields("bk", brush.k, render));
     else if (what.reward) body.append(...rewardFields("k", what.reward));
@@ -1326,7 +1344,7 @@ function renderSettings() {
       el("p", { class: "hint", text: "A snake with a Sledgehammer can smash a destructible wall." }));
     else body.append(nodeList(what.guard), ...guardFields(what.guard));
   }
-  const NAMES = { f: "fire grate", d: "door", k: "reward" };
+  const NAMES = { f: "fire grate", b: "button", d: "door", k: "reward" };
   box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : what.wall ? "Wall settings" : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
@@ -1374,6 +1392,7 @@ function copySelection() {
     tool = sel.kind === "crate" ? "c" : tileAt(room, sel.x, sel.y);
     const key = sel.x + "," + sel.y;
     if (tool === "f") brush.f = { ...room.grates[key] };
+    if (tool === "b") brush.b = { timer: room.buttons[key].timer };
     if (tool === "d") brush.d = { ...room.gates[key] };
     if (tool === "k") brush.k = { ...room.rewards[key] };
     if (tool === "#") brush["#"] = { breakable: !!room.breakable[key] };
@@ -1866,7 +1885,7 @@ function applyAt(tool, x, y, first, dropped) {
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
     if (tool === "d") room.gates[x + "," + y] = { ...brush.d };
-    if (tool === "b") room.buttons[x + "," + y] = { links: [] };
+    if (tool === "b") room.buttons[x + "," + y] = { links: [], ...brush.b };
     if (tool === "k") room.rewards[x + "," + y] = { ...brush.k };
     setTile(room, x, y, tool);
     if (dropped) state.sel = { kind: "tile", x, y };

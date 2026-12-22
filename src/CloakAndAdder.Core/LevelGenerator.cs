@@ -308,7 +308,11 @@ public static class LevelGenerator
                 if (ch is 'S' or 'X') marks.Add((ch, world));
             }
         level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
-        foreach (var b in room.Buttons) level.Buttons[origin + b.At] = b.Links.Select(t => origin + t).ToList();
+        foreach (var b in room.Buttons)
+        {
+            level.Buttons[origin + b.At] = b.Links.Select(t => origin + t).ToList();
+            if (b.Timer > 0) level.ButtonTimers[origin + b.At] = b.Timer;
+        }
         foreach (var g in room.Gates)
         {
             level.Gates[origin + g.At] = g.Open;

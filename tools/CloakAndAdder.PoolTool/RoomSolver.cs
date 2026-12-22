@@ -88,7 +88,11 @@ public static class RoomSolver
                 level[Origin + new Cell(x, y)] = IsFloor(room, new Cell(x, y)) ? Tile.Floor : Tile.Wall;
         if (exit is { } goal) level[goal] = Tile.Exit;
         foreach (var door in doors) level[door.At] = Tile.Floor;
-        foreach (var b in room.Buttons) level.Buttons[Origin + b.At] = b.Links.Select(t => Origin + t).ToList();
+        foreach (var b in room.Buttons)
+        {
+            level.Buttons[Origin + b.At] = b.Links.Select(t => Origin + t).ToList();
+            if (b.Timer > 0) level.ButtonTimers[Origin + b.At] = b.Timer;
+        }
         foreach (var g in room.Gates)
         {
             level.Gates[Origin + g.At] = g.Open;
@@ -244,6 +248,7 @@ public static class RoomSolver
     {
         static string Cells(IEnumerable<Cell> cells) => string.Concat(cells.Select(c => (char)(c.Y * 64 + c.X + 1)));
         static string Sorted(IEnumerable<Cell> cells) => Cells(cells.OrderBy(c => c.Y).ThenBy(c => c.X));
-        return string.Join('\0', Cells(s.Snake), (int)s.Heading + (s.HasMoved ? "m" : ""), Sorted(s.Crates), Sorted(s.Held), Sorted(s.Shut));
+        return string.Join('\0', Cells(s.Snake), (int)s.Heading + (s.HasMoved ? "m" : ""), Sorted(s.Crates), Sorted(s.Held), Sorted(s.Shut),
+            string.Concat(s.Timers.OrderBy(t => t.Key.Y).ThenBy(t => t.Key.X).Select(t => Cells(new[] { t.Key }) + (char)(t.Value + 1))));
     }
 }

@@ -6,7 +6,7 @@ public enum GameStatus { Playing, Caught, Trapped, Burned, Escaped }
 /// Where the snake, the crates and the button doors are at one moment, enough to carry on from there in a level
 /// with no guards, grates, coins or keycards. Used to search a room for what can be reached.
 /// </summary>
-public sealed record PuzzleState(Cell[] Snake, Dir Heading, bool HasMoved, Cell[] Crates, Cell[] Held, Cell[] Shut);
+public sealed record PuzzleState(Cell[] Snake, Dir Heading, bool HasMoved, Cell[] Crates, Cell[] Held, Cell[] Shut, KeyValuePair<Cell, int>[] Timers);
 
 /// <summary>A tail segment lost (popping) or grown (spawning in) on <see cref="Game.StepCount"/> <paramref name="Step"/>.</summary>
 public sealed record TailEffect(int Id, Cell At, int Step, bool Grow);
@@ -344,6 +344,7 @@ public sealed class Game
         var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
         var (crates, coins, shut, held) = (_crates.ToArray(), _coins.ToArray(), _shut.ToArray(), _held.ToArray());
         var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
+        var timers = _timers.ToArray();
         var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
 
         static void Fill<T>(ICollection<T> into, IEnumerable<T> from)
@@ -367,6 +368,7 @@ public sealed class Game
             Fill(_coins, coins);
             Fill(_shut, shut);
             Fill(_held, held);
+            Fill(_timers, timers);
             Fill(_broken, broken);
             Fill(_splatters, splatters);
             Fill(_digests, digests);
@@ -401,7 +403,7 @@ public sealed class Game
     }
 
     /// <summary>The snake, crates and button doors as they are now.</summary>
-    public PuzzleState Save() => new(_snake.ToArray(), Heading, HasMoved, _crates.ToArray(), _held.ToArray(), _shut.ToArray());
+    public PuzzleState Save() => new(_snake.ToArray(), Heading, HasMoved, _crates.ToArray(), _held.ToArray(), _shut.ToArray(), _timers.ToArray());
 
     /// <summary>Puts the snake, crates and button doors back as <see cref="Save"/> found them.</summary>
     public void Load(PuzzleState state)
@@ -416,6 +418,8 @@ public sealed class Game
         _held.UnionWith(state.Held);
         _shut.Clear();
         _shut.UnionWith(state.Shut);
+        _timers.Clear();
+        foreach (var (button, left) in state.Timers) _timers[button] = left;
         Status = GameStatus.Playing;
         ActiveRoom = Level.RoomOriginOf(Head);
     }
@@ -845,9 +849,11 @@ public sealed class Game
     }
 
     private readonly HashSet<Cell> _shut = new(), _pressed = new(), _held = new();
+    /// <summary>World steps each timed button stays pressed once nothing is on it.</summary>
+    private readonly Dictionary<Cell, int> _timers = new();
     /// <summary>Whether a button-worked door is open now.</summary>
     public bool IsGateOpen(Cell c) => Level.Gates.ContainsKey(c) && !_shut.Contains(c);
-    /// <summary>Whether a button is pressed: something lies on it, or it triggered a door that keeps its state.</summary>
+    /// <summary>Whether a button is pressed: something lies on it, its timer is running, or it triggered a door that keeps its state.</summary>
     public bool IsPressed(Cell button) => _pressed.Contains(button);
     /// <summary>Whether a button is pressed, lighting its links.</summary>
     public bool IsActive(Cell button) => _pressed.Contains(button);
@@ -856,14 +862,31 @@ public sealed class Game
     /// Presses the buttons the snake, a crate or a guard is on, and opens or shuts the doors: a door is triggered while every
     /// button linked to it is pressed. A door that keeps its state stays triggered once it is, holding its
     /// buttons down. A door that would shut on anything standing there (the snake, a crate or a guard) stays open until its cell is clear.
+    /// A timed button stays pressed for that many world steps after it is left; <paramref name="tick"/> counts one
+    /// of them off the buttons of the room the snake is in.
     /// </summary>
-    private void UpdateGates()
+    private void UpdateGates(bool tick = false)
     {
         if (Level.Buttons.Count == 0 && Level.Gates.Count == 0) return;
         var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (Button: b.Key, Gate: t))).ToLookup(l => l.Gate, l => l.Button);
         _pressed.Clear();
         foreach (var b in Level.Buttons.Keys)
-            if (_snake.Contains(b) || _crates.Contains(b) || Guards.Any(g => g.Position == b)) _pressed.Add(b);
+        {
+            if (_snake.Contains(b) || _crates.Contains(b) || Guards.Any(g => g.Position == b))
+            {
+                _pressed.Add(b);
+                if (Level.ButtonTimers.TryGetValue(b, out int timer)) _timers[b] = timer;
+            }
+            else if (_timers.TryGetValue(b, out int left))
+            {
+                if (tick && Level.RoomOriginOf(b) == ActiveRoom && left-- == 0) _timers.Remove(b);
+                else
+                {
+                    _timers[b] = left;
+                    _pressed.Add(b);
+                }
+            }
+        }
         foreach (var gate in Level.Gates.Keys)
             if (!_held.Contains(gate) && Level.HoldGates.Contains(gate) && feeds[gate].Any() && feeds[gate].All(_pressed.Contains))
                 _held.Add(gate);
@@ -956,7 +979,9 @@ public sealed class Game
             return;
         }
         // With every awake guard posted for good, no turn changes anything.
-        if (Guards.Any(g => IsAwake(g) && !IsFixed(g)) && _stuckTurns < MaxStuckTurns) IsStuck = true;
+        // A running button timer can change a door too.
+        bool changing = Guards.Any(g => IsAwake(g) && !IsFixed(g)) || _timers.Keys.Any(b => Level.RoomOriginOf(b) == ActiveRoom);
+        if (changing && _stuckTurns < MaxStuckTurns) IsStuck = true;
         else Status = GameStatus.Trapped;
     }
 
@@ -1027,7 +1052,7 @@ public sealed class Game
         {
             StepWorld();
             // Again, so a guard works a button on the step it walks on or off it, as the snake does.
-            UpdateGates();
+            UpdateGates(tick: true);
         }
         UpdateVision();
 

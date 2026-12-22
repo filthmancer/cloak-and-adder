@@ -288,7 +288,8 @@ can be a door slot.
   if the cell beyond is open floor in the same room (never a doorway, the next room, the exit, a keycard,
   a guard or the snake); otherwise the way is blocked. A crate presses a button it sits on, holds a door
   open like the snake does, and blocks guards and their sight like a wall. Place them with the Crate tool.
-- `buttons[]`: floor buttons, `{"at":[x,y],"links":[[x,y],...]}`. The snake presses one by lying on it
+- `buttons[]`: floor buttons, `{"at":[x,y],"links":[[x,y],...]}`, plus `"timer":n` (1 to 24) for one that stays
+  pressed for n world steps after whatever is on it leaves (counted only while the snake is in its room). The snake presses one by lying on it
   (any segment). Each link is the cell of a door (links to other buttons, from older rooms, are
   dropped). In the editor, place them with the Button and Door tools, then
   drag from a button onto a door to link it (again to unlink); dragging a button onto empty

@@ -38,9 +38,13 @@ public sealed record GrateDef(Cell At, int On, int Off, int Delay)
 
 /// <summary>
 /// A floor button in a room template. The snake presses it by lying on it, a guard by standing on it. Each cell in <see cref="Links"/>
-/// is a door it helps work: a door triggers only while every button linked to it is pressed.
+/// is a door it helps work: a door triggers only while every button linked to it is pressed. It stays pressed for
+/// <see cref="Timer"/> world steps after whatever was on it leaves.
 /// </summary>
-public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links);
+public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links, int Timer = 0)
+{
+    public const int MaxTimer = 24;
+}
 
 /// <summary>
 /// A door worked by buttons (a "gate" in room data, to keep it apart from the doorways between rooms). It
@@ -178,7 +182,7 @@ public sealed class RoomDef
                 })
                 .ToList(),
             Grates = Grates.Select(g => g with { At = Map(g.At) }).ToList(),
-            Buttons = Buttons.Select(b => new ButtonDef(Map(b.At), b.Links.Select(Map).ToList())).ToList(),
+            Buttons = Buttons.Select(b => b with { At = Map(b.At), Links = b.Links.Select(Map).ToList() }).ToList(),
             Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
             Crates = Crates.Select(Map).ToList(),
             Breakables = Breakables.Select(Map).ToList(),
@@ -336,7 +340,8 @@ public sealed class RoomDef
             {
                 var links = b.TryGetProperty("links", out var l) && l.ValueKind == JsonValueKind.Array
                     ? l.EnumerateArray().Select(t => new Cell(t[0].GetInt32(), t[1].GetInt32() + shift)).ToList() : new List<Cell>();
-                buttons.Add(new ButtonDef(FloorCell(b.GetProperty("at"), "button"), links));
+                int timer = b.TryGetProperty("timer", out var time) && time.ValueKind == JsonValueKind.Number ? Math.Clamp(time.GetInt32(), 0, ButtonDef.MaxTimer) : 0;
+                buttons.Add(new ButtonDef(FloorCell(b.GetProperty("at"), "button"), links, timer));
             }
         // A link only counts if it points at a door (older rooms also linked buttons to buttons; those are dropped).
         var linkable = gates.Select(g => g.At).ToHashSet();
