@@ -163,7 +163,8 @@ The room check (`RoomSolver.cs` in the pool tool) refuses a room with a dead end
 only one way in, not counting doorways. It also plays each room on its own with the game's rules for
 buttons, button doors and crates. From every door slot and start tile, a snake of the starting length
 must be able to reach every door on the other sides and every reward spot that can hold a keycard, and
-still leave afterwards. Other areas may be cut off. Each exit tile is also tried as the level's exit,
+still leave afterwards. Other areas may be cut off, and whatever lies behind a shut button door is not
+asked for (a door with no button counts as wall), so the check does not show such a door can be opened. Each exit tile is also tried as the level's exit,
 which must stay reachable. Guards and fire grates are left out, so it does not show that they can be
 passed, or that the "no alerts" objective can be done.
 

@@ -14,6 +14,9 @@ namespace CloakAndAdder.PoolTool;
 /// another side, and every reward spot that can hold a keycard, still being able to leave by any door slot
 /// once it has been there. Other areas may be cut off from a way in, or be ones it cannot get back out of.
 ///
+/// Whatever lies behind a shut button door, seen from a way in, is not asked for: neither reaching it nor
+/// leaving by it. A door no button is linked to never opens, so it counts as wall.
+///
 /// As in a level, an exit tile that is not the level's exit is a wall. Each exit tile of a room that can
 /// end a level is also tried as the exit: from every door slot it and the keycard spots must be
 /// reachable, with the exit still reachable after each keycard spot.
@@ -113,6 +116,12 @@ public static class RoomSolver
             if (game.Head != way.At) return null; // Cannot happen: the passage is clear.
         }
 
+        // Behind a shut door: open floor if the buttons' doors were open, but not while they are shut.
+        var linked = game.Level.Buttons.Values.SelectMany(t => t).ToHashSet();
+        bool Shut(Cell c) => game.Level.Gates.TryGetValue(c, out bool open) && !open;
+        var gated = game.Level.Reachable(way.At, c => Shut(c) && !linked.Contains(c));
+        gated.ExceptWith(game.Level.Reachable(way.At, Shut));
+
         var doorCells = doors.Select(d => d.At).ToHashSet();
         var start = game.Save();
         var states = new List<PuzzleState> { start };
@@ -157,7 +166,7 @@ public static class RoomSolver
             bool more = Next(turn, out int i);
             if (!more || states.Count >= checkAt)
             {
-                var missing = Missing(way, doors, exit, keys, states, from);
+                var missing = Missing(way, doors, exit, keys, gated, states, from);
                 if (missing == null) return null;
                 if (!more) return missing;
                 if (states.Count >= MaxStates) return $"{missing} (not shown in {MaxStates:N0} positions)";
@@ -192,16 +201,17 @@ public static class RoomSolver
         level.Buttons.Keys.Sum(b => s.Crates.Min(c => Math.Abs(c.X - b.X) + Math.Abs(c.Y - b.Y)));
 
     /// <summary>The first thing the positions found so far do not show can be done, or null if they show it all.</summary>
-    private static string? Missing(Way way, List<Way> doors, Cell? exit, List<Cell> keys,
+    private static string? Missing(Way way, List<Way> doors, Cell? exit, List<Cell> keys, HashSet<Cell> gated,
         List<PuzzleState> states, List<List<int>> from)
     {
         var heads = states.Skip(1).Select(s => s.Snake[0]).Prepend(states[0].Snake[0]).ToHashSet();
         // The way in counts as left by again only once the snake has moved off it and come back.
         var left = states.Skip(1).Select(s => s.Snake[0]).ToHashSet();
-        if (exit is { } goal && !heads.Contains(goal)) return "the exit cannot be reached";
+        keys = keys.Where(k => !gated.Contains(k)).ToList();
+        if (exit is { } goal && !gated.Contains(goal) && !heads.Contains(goal)) return "the exit cannot be reached";
         if (exit is null)
             foreach (var door in doors)
-                if (door.Side != way.Side && !heads.Contains(door.At)) return $"{door.Name} cannot be reached";
+                if (door.Side != way.Side && !gated.Contains(door.At) && !heads.Contains(door.At)) return $"{door.Name} cannot be reached";
         foreach (var cell in keys)
             if (!heads.Contains(cell)) return $"the keycard spot at {Local(cell)} cannot be reached";
 
@@ -209,7 +219,7 @@ public static class RoomSolver
 
         // Where the snake can leave by: the exit in the last room of a level, otherwise any door.
         var ways = exit is { } end ? new[] { (At: end, Name: "the exit") } : doors.Select(d => (d.At, d.Name)).ToArray();
-        foreach (var (at, name) in ways)
+        foreach (var (at, name) in ways.Where(w => !gated.Contains(w.At)))
         {
             // Every position the snake can still get out this way from, found backwards from it.
             var canLeave = new bool[states.Count];

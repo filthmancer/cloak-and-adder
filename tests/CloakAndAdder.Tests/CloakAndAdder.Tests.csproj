@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CloakAndAdder.Core\CloakAndAdder.Core.csproj" />
+    <ProjectReference Include="..\..\tools\CloakAndAdder.PoolTool\CloakAndAdder.PoolTool.csproj" />
   </ItemGroup>
 
 </Project>
