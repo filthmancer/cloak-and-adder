@@ -86,9 +86,9 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:
-  **eat every guard** (only in levels with guards and no tanks), **collect every coin** (levels with
-  coins), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
-  level with it done scores 100 points; each coin collected is 10 points. The header shows the objective
+  **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
+  intel), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
+  level with it done scores 100 points; each piece of intel collected is 10 points. The header shows the objective
   and how far along it is, and the level-clear panel what it earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your
   tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
@@ -274,11 +274,11 @@ can be a door slot.
 - `type`: `"start"` makes a start-only room ("Start room only" under the room id in the editor). It is
   only ever the first room of a level, never placed mid-level, and needs an `S` tile. Any other room with
   an `S` tile can be the first room or sit anywhere else, where its `S` is hidden.
-- `rewards[]`: reward spots on floor cells, `{"at":[x,y],"item":"coin"|"keycard"|"random"}` (the Reward tool;
-  its **Holds** setting). When a level is built each spot gets its item, or for `random` a coin or a
-  keycard, or nothing once the level has all of that item it can hold (see below). The head picks a coin
+- `rewards[]`: reward spots on floor cells, `{"at":[x,y],"item":"intel"|"keycard"|"random"}` (the Reward tool;
+  its **Holds** setting). When a level is built each spot gets its item, or for `random` intel or a
+  keycard, or nothing once the level has all of that item it can hold (see below). The head picks intel
   up by moving onto it; each is worth 10 points, which the header adds to your points. Rooms from before rewards had
-  `coins[]`, which load as coin rewards, and `k` tiles, which load as keycard rewards.
+  `intel[]`, which load as intel rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 4, delay 0). Guards ignore them. Tail segments lost per burn is
   `GameConfig.GrateDamage` (1).
@@ -300,13 +300,13 @@ can be a door slot.
 
 Rewards are filled before any door is locked, going through the level's reward spots in random order:
 
-- **Coins:** up to `CoinBase + level number × LevelCoinMultiplier` (defaults 3 and 1, under Other in the
-  menu). If the spots give fewer, more coins go on random free floor cells, only in rooms with no reward
+- **Intel:** up to `IntelBase + level number × LevelIntelMultiplier` (defaults 3 and 1, under Other in the
+  menu). If the spots give fewer, more intel go on random free floor cells, only in rooms with no reward
   spots of their own, until the level has that many.
 - **Keycards:** up to rooms in the level ÷ 4 (rounded down), at most 3. A spot only gets a keycard if
   there is a door between rooms on the main route after it. Each keycard then locks one of those doors
   in its colour, so the snake can always reach a keycard while its door is still shut. A keycard that
-  finds no door to lock becomes a coin if the level still has room for one, or else nothing.
+  finds no door to lock becomes intel if the level still has room for one, or else nothing.
 
 So rooms with reward spots are what make locked doors possible, and not every spot is filled.
 

@@ -4,7 +4,7 @@ public enum GameStatus { Playing, Caught, Trapped, Burned, Escaped }
 
 /// <summary>
 /// Where the snake, the crates and the button doors are at one moment, enough to carry on from there in a level
-/// with no guards, grates, coins or keycards. Used to search a room for what can be reached.
+/// with no guards, grates, intel or keycards. Used to search a room for what can be reached.
 /// </summary>
 public sealed record PuzzleState(Cell[] Snake, Dir Heading, bool HasMoved, Cell[] Crates, Cell[] Held, Cell[] Shut, KeyValuePair<Cell, int>[] Timers);
 
@@ -44,12 +44,15 @@ public sealed class GameConfig
     public int EnvironmentFactor { get; set; } = 1;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
-    /// <summary>Coins every level holds at least, before the per-level coins.</summary>
-    public int CoinBase { get; set; } = 3;
-    /// <summary>Extra coins a level holds at least, per level number: a level has CoinBase + level × this.</summary>
-    public int LevelCoinMultiplier { get; set; } = 1;
-    /// <summary>How many coins level <paramref name="level"/> (1 for the first) holds at least.</summary>
-    public int CoinsForLevel(int level) => Math.Max(0, CoinBase + level * LevelCoinMultiplier);
+    /// <summary>Intel every level holds at least, before the per-level intel.</summary>
+    public int IntelBase { get; set; } = 3;
+    /// <summary>Extra intel a level holds at least, per level number: a level has IntelBase + level × this.</summary>
+    public int LevelIntelMultiplier { get; set; } = 1;
+    // Settings saved before intel was called that.
+    public int CoinBase { set => IntelBase = value; }
+    public int LevelCoinMultiplier { set => LevelIntelMultiplier = value; }
+    /// <summary>How many intel level <paramref name="level"/> (1 for the first) holds at least.</summary>
+    public int IntelForLevel(int level) => Math.Max(0, IntelBase + level * LevelIntelMultiplier);
     /// <summary>Tail segments lost each time a guard runs into the snake's head.</summary>
     public int GuardDamage { get; set; } = 1;
     /// <summary>
@@ -263,7 +266,7 @@ public sealed class Game
     public bool ObjectiveDone => Level.Objective switch
     {
         Objective.EatAllGuards => Level.Guards.Count > 0 && Guards.Count == 0,
-        Objective.CollectAllCoins => Level.Coins.Count > 0 && _coins.Count == 0,
+        Objective.CollectAllIntel => Level.Intel.Count > 0 && _intel.Count == 0,
         _ => !Alerted,
     };
     /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
@@ -322,7 +325,7 @@ public sealed class Game
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
         _crates.UnionWith(level.Crates);
-        _coins.UnionWith(level.Coins);
+        _intel.UnionWith(level.Intel);
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
         _restoreRoom = RememberRoom();
@@ -343,13 +346,13 @@ public sealed class Game
     private Action RememberRoom()
     {
         var (snake, heading, moved, room) = (_snake.ToArray(), Heading, HasMoved, ActiveRoom);
-        var (length, food, growPops, eaten, coinsCollected) = (Length, Food, _growPops, GuardsEaten, CoinsCollected);
+        var (length, food, growPops, eaten, intelCollected) = (Length, Food, _growPops, GuardsEaten, IntelCollected);
         var roomTurn = RoomTurn(ActiveRoom);
         var (ouroboros, sentry, smashed) = (_ouroborosUsed, _sentryUsed, _wallsSmashed);
         var (echo, cold, dead) = (_echo, _cold, _deadGrates.ToArray());
         var guards = Guards.Select(g => g.Copy()).ToList();
         var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
-        var (crates, coins, shut, held) = (_crates.ToArray(), _coins.ToArray(), _shut.ToArray(), _held.ToArray());
+        var (crates, intel, shut, held) = (_crates.ToArray(), _intel.ToArray(), _shut.ToArray(), _held.ToArray());
         var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
         var timers = _timers.ToArray();
         var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
@@ -363,7 +366,7 @@ public sealed class Game
         {
             Fill(_snake, snake);
             (Heading, HasMoved, ActiveRoom, Length, Food, _growPops) = (heading, moved, room, length, food, growPops);
-            (GuardsEaten, CoinsCollected, _roomTurns[room]) = (eaten, coinsCollected, roomTurn);
+            (GuardsEaten, IntelCollected, _roomTurns[room]) = (eaten, intelCollected, roomTurn);
             (_ouroborosUsed, _sentryUsed, _wallsSmashed, _echo, _cold) = (ouroboros, sentry, smashed, echo, cold);
             Fill(_deadGrates, dead);
             // Copies again, so the room can be restarted more than once.
@@ -372,7 +375,7 @@ public sealed class Game
             Fill(LockedDoors, doors);
             Fill(KeysHeld, keys);
             Fill(_crates, crates);
-            Fill(_coins, coins);
+            Fill(_intel, intel);
             Fill(_shut, shut);
             Fill(_held, held);
             Fill(_timers, timers);
@@ -831,11 +834,11 @@ public sealed class Game
         && !Level.IsOnRoomBorder(c) && !Level.Breakables.Contains(c) && !_broken.Contains(c);
 
     private readonly HashSet<Cell> _crates = new();
-    private readonly HashSet<Cell> _coins = new();
-    /// <summary>Coins still lying in the level. The head picks one up by moving onto it.</summary>
-    public IReadOnlyCollection<Cell> Coins => _coins;
-    /// <summary>Coins picked up this level.</summary>
-    public int CoinsCollected { get; private set; }
+    private readonly HashSet<Cell> _intel = new();
+    /// <summary>Intel still lying in the level. The head picks one up by moving onto it.</summary>
+    public IReadOnlyCollection<Cell> Intel => _intel;
+    /// <summary>Intel picked up this level.</summary>
+    public int IntelCollected { get; private set; }
     /// <summary>
     /// Where the crates are now. A crate blocks guards and their sight like a wall, presses a button it sits
     /// on, and moves a cell when the head pushes into it.
@@ -1137,7 +1140,7 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
-        if (_coins.Remove(Head)) CoinsCollected++;
+        if (_intel.Remove(Head)) IntelCollected++;
         if (Keycards.Remove(Head, out int color))
         {
             // A keycard opens every door of its colour straight away.

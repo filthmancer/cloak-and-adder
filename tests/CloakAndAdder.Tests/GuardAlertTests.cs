@@ -503,20 +503,20 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void LevelsAreToppedUpToTheirCoinCountAndTheHeadCollectsCoins()
+    public void LevelsAreToppedUpToTheirIntelCountAndTheHeadCollectsIntel()
     {
         var pool = RoomPool.Parse(System.IO.File.ReadAllText(RoomsJson()));
         var config = new GameConfig();
-        Assert.Equal(3 + 4 * 1, config.CoinsForLevel(4));
+        Assert.Equal(3 + 4 * 1, config.IntelForLevel(4));
         for (int seed = 1; seed <= 20; seed++)
         {
-            var level = LevelGenerator.Generate(pool, seed, 4, config.CoinsForLevel(4));
-            Assert.True(level.Coins.Count >= 7);
-            // Topped-up coins only go in rooms without coins in reward spots of their own.
-            var roomCoins = level.Coins.Where(c => level.RewardSpots.Any(r => r.At == c)).ToHashSet();
-            var ownRooms = roomCoins.Select(Level.RoomOriginOf).ToHashSet();
-            Assert.All(level.Coins.Where(c => !roomCoins.Contains(c)), c => Assert.DoesNotContain(Level.RoomOriginOf(c), ownRooms));
-            Assert.All(level.Coins, c =>
+            var level = LevelGenerator.Generate(pool, seed, 4, config.IntelForLevel(4));
+            Assert.True(level.Intel.Count >= 7);
+            // Topped-up intel only go in rooms without intel in reward spots of their own.
+            var roomIntel = level.Intel.Where(c => level.RewardSpots.Any(r => r.At == c)).ToHashSet();
+            var ownRooms = roomIntel.Select(Level.RoomOriginOf).ToHashSet();
+            Assert.All(level.Intel.Where(c => !roomIntel.Contains(c)), c => Assert.DoesNotContain(Level.RoomOriginOf(c), ownRooms));
+            Assert.All(level.Intel, c =>
             {
                 Assert.Equal(Tile.Floor, level[c]);
                 Assert.False(Level.IsOnRoomBorder(c));
@@ -526,15 +526,15 @@ public class GuardAlertTests
             });
         }
 
-        // A coin right ahead of the head is picked up when the head moves onto it.
+        // Intel right ahead of the head is picked up when the head moves onto it.
         var game = NewGame(new GameConfig());
         var level2 = game.Level;
         var ahead = game.Head.Step(Dir.N);
-        level2.Coins.Add(ahead);
+        level2.Intel.Add(ahead);
         game = new Game(level2, new GameConfig { TurnBased = false }, length: 3);
         for (int t = 0; t < 4; t++) game.Step(Dir.N);
-        Assert.Equal(1, game.CoinsCollected);
-        Assert.Empty(game.Coins);
+        Assert.Equal(1, game.IntelCollected);
+        Assert.Empty(game.Intel);
     }
 
     private static string RoomsJson([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>

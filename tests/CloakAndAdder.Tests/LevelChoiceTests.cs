@@ -22,7 +22,7 @@ public class LevelChoiceTests
         bool repeated = false;
         for (int seed = 0; seed < 60; seed++)
         {
-            var choices = LevelGenerator.Choices(pool, new Random(seed), number, coins: 3 + number);
+            var choices = LevelGenerator.Choices(pool, new Random(seed), number, intel: 3 + number);
             Assert.Equal(3, choices.Count);
             var words = choices.Select(l => l.Name.Split(' ')).ToList();
             Assert.Equal(3, words.Select(w => w[0]).Distinct().Count());
@@ -46,12 +46,12 @@ public class LevelChoiceTests
         var offered = new HashSet<Objective>();
         for (int seed = 0; seed < 2000; seed++)
         {
-            var level = LevelGenerator.GenerateSized(pool, seed, 3, coins: 4);
+            var level = LevelGenerator.GenerateSized(pool, seed, 3, intel: 4);
             offered.Add(level.Objective);
             // Locked doors count as open: each has its keycard before it.
             var reach = level.Reachable(level.Spawn, _ => false);
-            if (level.Objective == Objective.CollectAllCoins)
-                Assert.True(level.Coins.Count > 0 && level.Coins.All(reach.Contains), $"coins, seed {seed}");
+            if (level.Objective == Objective.CollectAllIntel)
+                Assert.True(level.Intel.Count > 0 && level.Intel.All(reach.Contains), $"intel, seed {seed}");
             else
                 Assert.True(level.Guards.Count > 0, $"no guards, seed {seed}");
             if (level.Objective == Objective.EatAllGuards)

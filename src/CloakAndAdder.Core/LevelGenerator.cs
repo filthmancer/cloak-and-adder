@@ -5,7 +5,7 @@ namespace CloakAndAdder.Core;
 /// with an exit tile, plus a few dead-end side rooms. One spawn tile in the first room and one exit
 /// tile in the last become the real ones; every other spawn tile is plain floor and every other exit tile a wall. Start-only
 /// rooms are only ever the first room. Rooms may be rotated to fit the doors a slot needs. Reward spots
-/// are filled with coins and keycards, within the level's limits, and each keycard gets a door along the
+/// are filled with intel and keycards, within the level's limits, and each keycard gets a door along the
 /// main path, locked in its colour, that lies beyond it.
 /// </summary>
 public static class LevelGenerator
@@ -17,15 +17,15 @@ public static class LevelGenerator
     public static int RoomSpread(int levelNumber) => 1 + levelNumber / 3;
 
     /// <summary>A level of exactly <paramref name="rooms"/> rooms (2 or more), a quarter of them on side branches.</summary>
-    public static Level GenerateSized(RoomPool pool, int seed, int rooms, int coins = 0, IReadOnlyCollection<string>? avoid = null) =>
-        Generate(pool, seed, rooms - rooms / 4, coins, avoid, rooms / 4);
+    public static Level GenerateSized(RoomPool pool, int seed, int rooms, int intel = 0, IReadOnlyCollection<string>? avoid = null) =>
+        Generate(pool, seed, rooms - rooms / 4, intel, avoid, rooms / 4);
 
     /// <summary>The levels offered as level <paramref name="levelNumber"/> of a run, each with its own random number of rooms, smallest first.</summary>
-    public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int coins = 0, IReadOnlyCollection<string>? avoid = null)
+    public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int intel = 0, IReadOnlyCollection<string>? avoid = null)
     {
         int standard = StandardRooms(levelNumber), spread = RoomSpread(levelNumber);
         var levels = Enumerable.Range(0, 3).Select(_ => rng.Next(standard - spread, standard + spread + 1)).Order()
-            .Select(rooms => GenerateSized(pool, rng.Next(), rooms, coins, avoid)).ToList();
+            .Select(rooms => GenerateSized(pool, rng.Next(), rooms, intel, avoid)).ToList();
         // No two of the three share either word of their facility names.
         var first = NameFirsts.OrderBy(_ => rng.Next()).ToList();
         var second = NameSeconds.OrderBy(_ => rng.Next()).ToList();
@@ -45,9 +45,9 @@ public static class LevelGenerator
         "Harbour", "Reliquary", "Nimrod", "Solomon", "Vigil", "Lantern", "Bastion", "Tabernacle", "Cain", "Spire",
     };
 
-    /// <param name="coins">How many coins the level holds: reward spots first, then topped up at random.</param>
+    /// <param name="intel">How much intel the level holds: reward spots first, then topped up at random.</param>
     /// <param name="avoid">Room ids to leave out where another room fits, such as those earlier levels of a run used.</param>
-    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int coins = 0, IReadOnlyCollection<string>? avoid = null, int? branches = null)
+    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int intel = 0, IReadOnlyCollection<string>? avoid = null, int? branches = null)
     {
         avoid ??= Array.Empty<string>();
         var rng = new Random(seed);
@@ -134,16 +134,16 @@ public static class LevelGenerator
             if (spawn != null) level.Guards.Add(spawn);
         }
 
-        // 4. Fill reward spots with coins and keycards, then lock a door beyond each keycard.
+        // 4. Fill reward spots with intel and keycards, then lock a door beyond each keycard.
         var doorCells = Enumerable.Range(0, path.Count - 1).Select(i =>
         {
             var side = DirExtensions.Between(path[i], path[i + 1]);
             return origins[path[i]] + RoomDef.EdgeCell(side, doorAt[(path[i], side)]);
         }).ToList();
-        PlaceRewards(level, rng, doorCells, Math.Min(Level.MaxKeycards(slots.Count), Level.KeyColors), coins);
+        PlaceRewards(level, rng, doorCells, Math.Min(Level.MaxKeycards(slots.Count), Level.KeyColors), intel);
 
-        // 5. Scatter coins on free floor until there are as many as asked for.
-        TopUpCoins(level, rng, coins);
+        // 5. Scatter intel on free floor until there are as many as asked for.
+        TopUpIntel(level, rng, intel);
 
         // 6. The objective: one of those the level allows, each equally likely.
         level.Objective = ChooseObjective(level, rng);
@@ -152,41 +152,41 @@ public static class LevelGenerator
 
     /// <summary>
     /// An objective the level can be cleared with: eating every guard needs guards and no tanks (which
-    /// cannot be eaten), collecting every coin needs coins, and no alerts needs guards to avoid. No alerts
+    /// cannot be eaten), collecting every intel needs intel, and no alerts needs guards to avoid. No alerts
     /// if none of them fits.
     /// </summary>
     internal static Objective ChooseObjective(Level level, Random rng)
     {
         var options = new List<Objective>();
         if (level.Guards.Count > 0 && level.Guards.All(g => !g.IsTank)) options.Add(Objective.EatAllGuards);
-        if (level.Coins.Count > 0) options.Add(Objective.CollectAllCoins);
+        if (level.Intel.Count > 0) options.Add(Objective.CollectAllIntel);
         if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
         return options.Count == 0 ? Objective.NoAlerts : options[rng.Next(options.Count)];
     }
 
     /// <summary>
-    /// Adds coins on random free floor cells until the level has <paramref name="count"/>: floor inside a room
+    /// Adds intel on random free floor cells until the level has <paramref name="count"/>: floor inside a room
     /// (not a doorway) with nothing else on it, not the spawn, exit or a guard's starting cell, and only in
-    /// rooms that have no coins of their own.
+    /// rooms that have no intel of their own.
     /// </summary>
-    internal static void TopUpCoins(Level level, Random rng, int count)
+    internal static void TopUpIntel(Level level, Random rng, int count)
     {
-        if (level.Coins.Count >= count) return;
+        if (level.Intel.Count >= count) return;
         var taken = new HashSet<Cell>(level.Crates.Concat(level.Buttons.Keys).Concat(level.Gates.Keys)
             .Concat(level.Keycards.Keys).Concat(level.RewardSpots.Select(r => r.At)).Concat(level.Grates.Select(g => g.At))
             .Concat(level.Guards.Select(g => g.Route[0])).Append(level.Spawn));
-        var roomsWithCoins = level.Coins.Select(Level.RoomOriginOf).ToHashSet();
+        var roomsWithIntel = level.Intel.Select(Level.RoomOriginOf).ToHashSet();
         var free = new List<Cell>();
         for (int y = 0; y < level.Height; y++)
             for (int x = 0; x < level.Width; x++)
             {
                 var c = new Cell(x, y);
-                if (level[c] == Tile.Floor && !Level.IsOnRoomBorder(c) && !taken.Contains(c) && !roomsWithCoins.Contains(Level.RoomOriginOf(c))) free.Add(c);
+                if (level[c] == Tile.Floor && !Level.IsOnRoomBorder(c) && !taken.Contains(c) && !roomsWithIntel.Contains(Level.RoomOriginOf(c))) free.Add(c);
             }
-        while (level.Coins.Count < count && free.Count > 0)
+        while (level.Intel.Count < count && free.Count > 0)
         {
             int i = rng.Next(free.Count);
-            level.Coins.Add(free[i]);
+            level.Intel.Add(free[i]);
             free[i] = free[^1];
             free.RemoveAt(free.Count - 1);
         }
@@ -344,13 +344,13 @@ public static class LevelGenerator
 
     /// <summary>
     /// Decides what each reward spot holds, in a random order: one of the items it allows that the level
-    /// still has room for, picked at random, or nothing. A level holds at most <paramref name="coins"/>
-    /// coins and <paramref name="maxKeys"/> keycards, and a keycard only goes where some main-path door
+    /// still has room for, picked at random, or nothing. A level holds at most <paramref name="intel"/>
+    /// intel and <paramref name="maxKeys"/> keycards, and a keycard only goes where some main-path door
     /// lies beyond it. Then each keycard gets its own door (<paramref name="doors"/>, in order from the
     /// start) that the snake can only reach after it, locked in its colour; colours go up from the start.
-    /// A keycard left without a door becomes a coin if its spot allows one and there is room, or nothing.
+    /// A keycard left without a door becomes intel if its spot allows one and there is room, or nothing.
     /// </summary>
-    private static void PlaceRewards(Level level, Random rng, List<Cell> doors, int maxKeys, int coins)
+    private static void PlaceRewards(Level level, Random rng, List<Cell> doors, int maxKeys, int intel)
     {
         // For each spot, the first door it lies before: the first door that, shut, still lets the snake
         // reach the spot (every door after it does too).
@@ -358,18 +358,18 @@ public static class LevelGenerator
         int? FirstDoor(Cell c) { for (int i = 0; i < doors.Count; i++) if (before[i].Contains(c)) return i; return null; }
 
         var keys = new List<(Cell At, RewardDef Spot, int First)>();
-        int coinCount = 0;
+        int intelCount = 0;
         foreach (var spot in level.RewardSpots.OrderBy(_ => rng.Next()))
         {
             int? first = FirstDoor(spot.At);
             var options = spot.Options.Where(item => item switch
             {
-                RewardItem.Coin => coinCount < coins,
+                RewardItem.Intel => intelCount < intel,
                 RewardItem.Keycard => keys.Count < maxKeys && first != null,
                 _ => false,
             }).ToList();
             if (options.Count == 0) continue;
-            if (options[rng.Next(options.Count)] == RewardItem.Coin) { level.Coins.Add(spot.At); coinCount++; }
+            if (options[rng.Next(options.Count)] == RewardItem.Intel) { level.Intel.Add(spot.At); intelCount++; }
             else keys.Add((spot.At, spot, first!.Value));
         }
 
@@ -379,7 +379,7 @@ public static class LevelGenerator
         {
             var free = Enumerable.Range(key.First, doors.Count - key.First).Where(i => !lockedBy.ContainsKey(i)).ToList();
             if (free.Count > 0) { lockedBy[free[rng.Next(free.Count)]] = key.At; continue; }
-            if (key.Spot.Options.Contains(RewardItem.Coin) && coinCount < coins) { level.Coins.Add(key.At); coinCount++; }
+            if (key.Spot.Options.Contains(RewardItem.Intel) && intelCount < intel) { level.Intel.Add(key.At); intelCount++; }
         }
         int color = 0;
         foreach (var (door, key) in lockedBy.OrderBy(d => d.Key))

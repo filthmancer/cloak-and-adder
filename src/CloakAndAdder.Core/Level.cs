@@ -16,7 +16,7 @@ public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 
 /// <summary>A generated level: rooms stamped onto one tile grid.</summary>
 /// <summary>What the player is asked to do in a level, besides reaching the exit: the main way to score.</summary>
-public enum Objective { EatAllGuards, CollectAllCoins, NoAlerts }
+public enum Objective { EatAllGuards, CollectAllIntel, NoAlerts }
 
 public sealed class Level
 {
@@ -54,12 +54,12 @@ public sealed class Level
     public HashSet<Cell> Crates { get; } = new();
     /// <summary>Wall tiles a snake with a Sledgehammer can smash.</summary>
     public HashSet<Cell> Breakables { get; } = new();
-    /// <summary>Where the coins lie: in reward spots, topped up at random to the level's count.</summary>
-    public HashSet<Cell> Coins { get; } = new();
+    /// <summary>Where the intel lie: in reward spots, topped up at random to the level's count.</summary>
+    public HashSet<Cell> Intel { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;
 
-    /// <summary>Every reward spot the rooms offer, with what it may hold. Only some get a coin or keycard.</summary>
+    /// <summary>Every reward spot the rooms offer, with what it may hold. Only some get intel or keycard.</summary>
     public List<RewardDef> RewardSpots { get; } = new();
     /// <summary>The most keycards (and so locked doors) a level of <paramref name="rooms"/> rooms has: one per four rooms, at most three.</summary>
     public static int MaxKeycards(int rooms) => Math.Min(3, rooms / 4);

@@ -237,7 +237,8 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
 .m-button { fill: var(--floor); stroke: var(--switch); stroke-width: .08; }
 .m-gate { fill: #3d5c63; }
-.m-coin { fill: #f2c335; stroke: #a8811a; stroke-width: .06; pointer-events: none; }
+.m-intel { fill: #eef2f6; stroke: #7d8894; stroke-width: .04; pointer-events: none; }
+.m-intel-lines { fill: none; stroke: #7d8894; stroke-width: .045; pointer-events: none; }
 .m-crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; pointer-events: none; }
 .m-crack { fill: none; stroke: var(--floor); stroke-width: .07; stroke-linejoin: round; pointer-events: none; }
 .m-crate-cross { fill: none; stroke: #5c4426; stroke-width: .06; stroke-linecap: round; pointer-events: none; }
@@ -524,9 +525,9 @@ const MAX_TIMER = 24; // Mirrors ButtonDef.MaxTimer.
 function buttonAt(room, x, y) { const key = x + "," + y; return room.buttons[key] || (room.buttons[key] = { links: [], timer: 0 }); }
 function gateAt(room, x, y) { const key = x + "," + y; return room.gates[key] || (room.gates[key] = { ...DEFAULT_GATE }); }
 // A reward spot is a "k" tile while editing; what it may hold lives in room.rewards under "x,y". Mirrors
-// RewardDef: "random" (a coin or a keycard), "coin" or "keycard". A level fills only some of them.
+// RewardDef: "random" (intel or a keycard), "intel" or "keycard". A level fills only some of them.
 const DEFAULT_REWARD = { item: "random" };
-const REWARD_ITEMS = [["random", "Random"], ["coin", "Coin"], ["keycard", "Keycard"]];
+const REWARD_ITEMS = [["random", "Random"], ["intel", "Intel"], ["keycard", "Keycard"]];
 function rewardAt(room, x, y) { const key = x + "," + y; return room.rewards[key] || (room.rewards[key] = { ...DEFAULT_REWARD }); }
 // Buttons link only to doors: a door triggers while every button linked to it is pressed.
 const isLinkTarget = (room, x, y) => tileAt(room, x, y) === "d" && inside(x, y);
@@ -619,16 +620,16 @@ function normalizeRoom(raw) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
     if (inside(x, y) && ".fb".includes(tileAt(room, x, y))) room.crates[x + "," + y] = true;
   }
-  // Rewards. Rooms from before rewards had coins, which become coin rewards, and "k" keycard spot tiles,
+  // Rewards. Rooms from before rewards had items ("coins"), which become intel rewards, and "k" keycard spot tiles,
   // which become keycard rewards. Mirrors RoomDef.FromJson.
   const addReward = (list, item) => { for (const c of Array.isArray(list) ? list : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== "." || room.crates[x + "," + y]) continue;
     setTile(room, x, y, "k");
-    room.rewards[x + "," + y] = { item: item || (["coin", "keycard"].includes(c.item) ? c.item : "random") };
+    room.rewards[x + "," + y] = { item: item || (c.item === "coin" ? "intel" : ["intel", "keycard"].includes(c.item) ? c.item : "random") };
   } };
   addReward(raw.rewards);
-  addReward(raw.coins, "coin");
+  addReward(raw.coins, "intel");
   for (const c of findAll(room, "k")) if (!room.rewards[c.join()]) room.rewards[c.join()] = { item: "keycard" };
   for (const g of Array.isArray(raw.guards) ? raw.guards : []) {
     // A node is [x, y, steps to wait there, look x, look y, back look x, back look y]: the cells the guard
@@ -1253,7 +1254,7 @@ function settingsFor() {
 const toolHasSettings = id => id === "f" || id === "b" || id === "d" || id === "k";
 function rewardFields(prefix, r, commit = touch) {
   return [pick(prefix + "-item", "Holds", r.item, REWARD_ITEMS, v => r.item = v, commit),
-    el("p", { class: "hint", text: r.item === "random" ? "A coin or a keycard, picked when the level is built, or nothing once the level has all it can hold." : `A ${r.item}, or nothing once the level has all the ${r.item}s it can hold.` })];
+    el("p", { class: "hint", text: r.item === "random" ? "Intel or a keycard, picked when the level is built, or nothing once the level has all it can hold." : r.item === "intel" ? "Intel, or nothing once the level has all the intel it can hold." : "A keycard, or nothing once the level has all the keycards it can hold." })];
 }
 function gateFields(prefix, g, commit = touch) {
   return [pick(prefix + "-open", "Starts", g.open ? 1 : 0, [[0, "Shut"], [1, "Open"]], v => g.open = v === "1", commit),
@@ -1544,10 +1545,14 @@ function renderBoard() {
       svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
     if (ch === "k") {
-      // A keycard is a diamond and a coin a coin; a random reward shows both.
+      // A keycard is a diamond and intel a sheet of paper; a random reward shows both.
       const item = rewardAt(room, x, y).item;
-      if (item !== "coin") svg.append(sv("rect", { x: x + (item === "random" ? .22 : .3), y: y + (item === "random" ? .22 : .3), width: item === "random" ? .56 : .4, height: item === "random" ? .56 : .4, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
-      if (item !== "keycard") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: item === "random" ? .12 : .2, class: "m-coin" }));
+      if (item !== "intel") svg.append(sv("rect", { x: x + (item === "random" ? .22 : .3), y: y + (item === "random" ? .22 : .3), width: item === "random" ? .56 : .4, height: item === "random" ? .56 : .4, class: "m-key", transform: `rotate(45 ${x + .5} ${y + .5})` }));
+      if (item !== "keycard") {
+        const sheet = sv("g", { transform: `translate(${x} ${y})${item === "random" ? " translate(.2 .2) scale(.6)" : ""}` });
+        sheet.append(sv("path", { d: "M.29 .22h.28l.14 .14v.42h-.42z", class: "m-intel" }), sv("path", { d: "M.37 .44h.26M.37 .55h.26M.37 .66h.16", class: "m-intel-lines" }));
+        svg.append(sheet);
+      }
     }
     if (ch === "d") {
       if (!now.shut.has(x + "," + y)) svg.append(sv("rect", { x: x + .08, y: y + .08, width: .84, height: .84, rx: .06, class: "m-gate open" }));

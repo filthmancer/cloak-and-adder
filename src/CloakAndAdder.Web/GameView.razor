@@ -97,9 +97,10 @@
                     <rect x="@(cell.X).34" y="@(cell.Y).44" width=".32" height=".28" class="lock-body" />
                     <path d="M@(cell.X).4 @(cell.Y).44v-.08a.1 .1 0 0 1 .2 0v.08" class="lock-shackle" />
                 }
-                @foreach (var coin in game.Coins)
+                @foreach (var intel in game.Intel)
                 {
-                    <circle cx="@(coin.X).5" cy="@(coin.Y).5" r=".2" class="coin" />
+                    <path d="M@(intel.X).29 @(intel.Y).22h.28l.14 .14v.42h-.42z" class="intel" />
+                    <path d="M@(intel.X).37 @(intel.Y).44h.26M@(intel.X).37 @(intel.Y).55h.26M@(intel.X).37 @(intel.Y).66h.16" class="intel-lines" />
                 }
                 @foreach (var (cell, color) in game.Keycards)
                 {
@@ -263,7 +264,7 @@
             <span class="hud-stats">
                 <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
                 <span class="hud-items">
-                    <span class="points" aria-label="Points: @(_points + game.CoinsCollected * CoinPoints)">@(_points + game.CoinsCollected * CoinPoints)<span class="pts-unit">pts</span></span>
+                    <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
                     <span class="objective @(game.ObjectiveDone ? "done" : game.Level.Objective == Objective.NoAlerts ? "failed" : null)" title="Objective: @ObjectiveName(game.Level.Objective) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game)</span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
@@ -349,7 +350,7 @@
                     {
                         <p class="level-result">
                             @(game.ObjectiveDone ? $"Objective done: {ObjectiveName(game.Level.Objective)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(game.Level.Objective)}")
-                            <br />Coins: @game.CoinsCollected × @CoinPoints = +@(game.CoinsCollected * CoinPoints)
+                            <br />Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
                             <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
                             <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
                         </p>
@@ -485,8 +486,8 @@
         new(OtherSection, "World delay, ms", c => c.WorldDelayMs, (c, v) => c.WorldDelayMs = v, 0, 100, 10),
         new(OtherSection, "Environment speed factor", c => c.EnvironmentFactor, (c, v) => c.EnvironmentFactor = v, 1, 8, 1),
         new(OtherSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
-        new(OtherSection, "Coin base", c => c.CoinBase, (c, v) => c.CoinBase = v, 0, 50, 1),
-        new(OtherSection, "Level coin multiplier", c => c.LevelCoinMultiplier, (c, v) => c.LevelCoinMultiplier = v, 0, 20, 1),
+        new(OtherSection, "Intel base", c => c.IntelBase, (c, v) => c.IntelBase = v, 0, 50, 1),
+        new(OtherSection, "Level intel multiplier", c => c.LevelIntelMultiplier, (c, v) => c.LevelIntelMultiplier = v, 0, 20, 1),
     };
 
     private RenderFragment MenuList => __builder =>
@@ -646,7 +647,7 @@
     private Game? _game;
     private Level? _level;
     private int _levelNumber = 1;
-    /// <summary>Coins collected in the levels already escaped this run; the header adds this level's.</summary>
+    /// <summary>Intel collected in the levels already escaped this run; the header adds this level's.</summary>
     private int _points;
     /// <summary>Powerups bought, by tail segment, that the snake takes into the next level; what the last one ended with.</summary>
     private Dictionary<int, PowerupKind> _startPowerups = new();
@@ -799,7 +800,7 @@
 
     private void StartLevel()
     {
-        Play(LevelGenerator.GenerateSized(_pool!, _levelSeed, _levelRooms, _config.CoinsForLevel(_levelNumber), _runRooms));
+        Play(LevelGenerator.GenerateSized(_pool!, _levelSeed, _levelRooms, _config.IntelForLevel(_levelNumber), _runRooms));
     }
 
     private void Play(Level level)
@@ -817,7 +818,7 @@
     private void OfferLevels()
     {
         CancelHold();
-        _choices = LevelGenerator.Choices(_pool!, Random.Shared, _levelNumber, _config.CoinsForLevel(_levelNumber), _runRooms);
+        _choices = LevelGenerator.Choices(_pool!, Random.Shared, _levelNumber, _config.IntelForLevel(_levelNumber), _runRooms);
     }
 
     private async Task Choose(Level level)
@@ -831,7 +832,7 @@
         await _root.FocusAsync();
     }
 
-    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every coin and the best move bonus.</summary>
+    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every intel and the best move bonus.</summary>
     private RenderFragment ChoicePanel => __builder =>
     {
         <div class="overlay shop @(_titleOpen ? "title-screen" : null)" @onpointerdown:stopPropagation>
@@ -843,14 +844,14 @@
                 <h2 class="choice-head">Choose level @_levelNumber of @RunLevels</h2>
                 @foreach (var level in _choices!)
                 {
-                    int size = MoveScore.SizePoints(level, _levelNumber), coins = level.Coins.Count * CoinPoints;
+                    int size = MoveScore.SizePoints(level, _levelNumber), intel = level.Intel.Count * IntelPoints;
                     int moves = MoveScore.Points(0, MoveScore.Par(level));
                     <button class="level-card" @onclick="() => Choose(level)">
                         <span class="level-name">@level.Name</span>
                         <span class="level-rooms">@level.Rooms.Count rooms</span>
-                        <span class="level-max">up to @(ObjectivePoints + size + coins + moves)<span class="pts-unit">pts</span></span>
+                        <span class="level-max">up to @(ObjectivePoints + size + intel + moves)<span class="pts-unit">pts</span></span>
                         <span class="level-objective">Objective: @ObjectiveName(level.Objective)</span>
-                        <span class="level-parts">Objective +@ObjectivePoints · size @Signed(size) · coins +@coins · moves +@moves</span>
+                        <span class="level-parts">Objective +@ObjectivePoints · size @Signed(size) · intel +@intel · moves +@moves</span>
                     </button>
                 }
             </div>
@@ -948,8 +949,8 @@
         {
             // What this level adds to the run: its rooms are left out of the levels to come where others fit.
             foreach (var placed in _game.Level.Rooms) _runRooms.Add(placed.Room.Id);
-            _runCoins += _game.CoinsCollected;
-            _points += _game.CoinsCollected * CoinPoints;
+            _runIntel += _game.IntelCollected;
+            _points += _game.IntelCollected * IntelPoints;
             if (_game.ObjectiveDone)
             {
                 _runObjectives++;
@@ -1139,8 +1140,8 @@
     private bool _titleOpen = true;
     /// <summary>Rooms the levels already cleared this run were built from.</summary>
     private readonly HashSet<string> _runRooms = new();
-    /// <summary>Coins collected in the levels already cleared this run.</summary>
-    private int _runCoins;
+    /// <summary>Intel collected in the levels already cleared this run.</summary>
+    private int _runIntel;
     /// <summary>Levels already cleared this run with their objective done.</summary>
     private int _runObjectives;
     /// <summary>Levels already cleared this run with no guard alerted.</summary>
@@ -1149,8 +1150,8 @@
     private int _runMovePoints;
     /// <summary>Size points added or taken in the levels already cleared this run.</summary>
     private int _runSizePoints;
-    /// <summary>Points a coin is worth.</summary>
-    private const int CoinPoints = 10;
+    /// <summary>Points a piece of intel is worth.</summary>
+    private const int IntelPoints = 10;
     /// <summary>Points for clearing a level with its objective done.</summary>
     private const int ObjectivePoints = 100;
 
@@ -1171,7 +1172,7 @@
         _debugShop = null;
         _points = 0;
         _runRooms.Clear();
-        _runCoins = 0;
+        _runIntel = 0;
         _runObjectives = 0;
         _runMovePoints = 0;
         _runSizePoints = 0;
@@ -1201,7 +1202,7 @@
     private static string ObjectiveName(Objective o) => o switch
     {
         Objective.EatAllGuards => "eat every guard",
-        Objective.CollectAllCoins => "collect every coin",
+        Objective.CollectAllIntel => "collect all the intel",
         _ => "no alerts",
     };
 
@@ -1209,14 +1210,14 @@
     private static string ObjectiveProgress(Game game) => game.Level.Objective switch
     {
         Objective.EatAllGuards => $"Eat {game.Level.Guards.Count - game.Guards.Count}/{game.Level.Guards.Count}",
-        Objective.CollectAllCoins => $"Coins {game.CoinsCollected}/{game.Level.Coins.Count}",
+        Objective.CollectAllIntel => $"Intel {game.IntelCollected}/{game.Level.Intel.Count}",
         _ => game.Alerted ? "No alerts ✗" : "No alerts",
     };
 
     /// <summary>What the level's size adds to the points held once it is cleared: a penalty never takes them below zero.</summary>
     private int SizePoints(Game game) => Math.Max(-HeldBeforeSize(game), MoveScore.SizePoints(game.Level, _levelNumber));
 
-    private int HeldBeforeSize(Game game) => _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
+    private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
 
     /// <summary>What the level's move count adds to <paramref name="held"/> points: a penalty never takes them below zero.</summary>
     private static int MovePoints(Game game, int held) => Math.Max(-held, MoveScore.Points(game.Moves, MoveScore.Par(game.Level)));
@@ -1230,26 +1231,26 @@
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
     /// <summary>
-    /// The run's score: the points held (coins, objectives and move points, less what the shop took; powerups
-    /// add nothing), then ×1.1 for each level cleared with no guard alerted. A level died in adds only its coins.
+    /// The run's score: the points held (intel, objectives and move points, less what the shop took; powerups
+    /// add nothing), then ×1.1 for each level cleared with no guard alerted. A level died in adds only its intel.
     /// </summary>
     private Score RunScore(Game game)
     {
         bool cleared = game.Status == GameStatus.Escaped;
-        int coins = _runCoins + game.CoinsCollected;
+        int intel = _runIntel + game.IntelCollected;
         int objectives = _runObjectives + (cleared && game.ObjectiveDone ? 1 : 0);
         int levelMoves = cleared ? MovePoints(game) : 0;
         int moves = _runMovePoints + levelMoves;
         int levelSize = cleared ? SizePoints(game) : 0;
         int size = _runSizePoints + levelSize;
-        int held = _points + game.CoinsCollected * CoinPoints + (cleared && game.ObjectiveDone ? ObjectivePoints : 0) + levelSize + levelMoves;
-        int earned = coins * CoinPoints + objectives * ObjectivePoints + size + moves;
+        int held = _points + game.IntelCollected * IntelPoints + (cleared && game.ObjectiveDone ? ObjectivePoints : 0) + levelSize + levelMoves;
+        int earned = intel * IntelPoints + objectives * ObjectivePoints + size + moves;
         int clean = _runClean + (cleared && !game.Alerted ? 1 : 0);
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var lines = new List<ScoreLine>
         {
-            new("Coins collected", $"{coins} × {CoinPoints}", (coins * CoinPoints).ToString()),
+            new("Intel collected", $"{intel} × {IntelPoints}", (intel * IntelPoints).ToString()),
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString()),
             new("Level size", "", Signed(size)),
             new("Move bonus", "", Signed(moves)),
@@ -1548,8 +1549,8 @@
         _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
         _startOff = new(_game.Off);
         _startUpgrades = new(_game.Upgrades);
-        // This level's coins can be spent; they come off again on closing, as the level still holds them.
-        _points += _game.CoinsCollected * CoinPoints;
+        // This level's intel can be spent; they come off again on closing, as the level still holds them.
+        _points += _game.IntelCollected * IntelPoints;
         OpenShop();
     }
 
@@ -1557,7 +1558,7 @@
     private async Task CloseDebugShop()
     {
         if (_game is null || _debugShop is not { } before) return;
-        _points -= _game.CoinsCollected * CoinPoints;
+        _points -= _game.IntelCollected * IntelPoints;
         bool unchanged = _startPowerups.Count == _game.Powerups.Count && _startOff.SetEquals(_game.Off)
             && _startPowerups.All(p => _game.Powerups.TryGetValue(p.Key, out var k) && k == p.Value)
             && _startUpgrades.Count == _game.Upgrades.Count && _startUpgrades.All(u => _game.LevelOf(u.Key) == u.Value);
@@ -1730,7 +1731,7 @@
             <div class="shop-panel">
                 <div class="shop-head">
                     <h1>Shop</h1>
-                    <span class="points shop-coins" aria-label="Points: @_points">@_points<span class="pts-unit">pts</span></span>
+                    <span class="points shop-points" aria-label="Points: @_points">@_points<span class="pts-unit">pts</span></span>
                 </div>
                 @* Sized by its box, whose height is set from the width by padding: Safari sizes an SVG with height auto in a flex column wrongly. *@
                 <div class="shop-snake-box" style="@FormattableString.Invariant($"padding-top: {100.0 * (rows + .1) / (ShopColumns + .1):0.###}%")">

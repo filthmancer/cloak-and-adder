@@ -55,16 +55,16 @@ public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links, int Timer = 0
 public sealed record GateDef(Cell At, bool Open, bool Hold = false);
 
 /// <summary>What a reward spot can hold: one item, or <see cref="Random"/> for either.</summary>
-public enum RewardItem { Random, Coin, Keycard }
+public enum RewardItem { Random, Intel, Keycard }
 
 /// <summary>
-/// A reward spot in a room template. When a level is built it may hold a coin or a keycard, as its
+/// A reward spot in a room template. When a level is built it may hold intel or a keycard, as its
 /// <see cref="Item"/> allows and the level's limits leave room for, or stay empty.
 /// </summary>
 public sealed record RewardDef(Cell At, RewardItem Item)
 {
     /// <summary>The items this spot can hold.</summary>
-    public IEnumerable<RewardItem> Options => Item == RewardItem.Random ? new[] { RewardItem.Coin, RewardItem.Keycard } : new[] { Item };
+    public IEnumerable<RewardItem> Options => Item == RewardItem.Random ? new[] { RewardItem.Intel, RewardItem.Keycard } : new[] { Item };
 }
 
 /// <summary>
@@ -114,7 +114,7 @@ public sealed class RoomDef
     public IReadOnlyList<Cell> Crates { get; init; } = Array.Empty<Cell>();
     /// <summary>Interior wall cells a Sledgehammer can smash.</summary>
     public IReadOnlyList<Cell> Breakables { get; init; } = Array.Empty<Cell>();
-    /// <summary>Reward spots, each of which may hold a coin or a keycard in a level.</summary>
+    /// <summary>Reward spots, each of which may hold intel or a keycard in a level.</summary>
     public IReadOnlyList<RewardDef> Rewards { get; init; } = Array.Empty<RewardDef>();
 
     public char this[int x, int y] => Tiles[y][x];
@@ -363,21 +363,21 @@ public sealed class RoomDef
                 if (IsInterior(c) && tiles[c.Y][c.X] == '#') breakables.Add(c);
             }
 
-        // Rewards: {"at":[x,y],"item":"random"|"coin"|"keycard"} on floor cells, one per cell. Rooms from
-        // before rewards had coins ({"at":[x,y]}), which become coin rewards, and 'k' keycard spot tiles,
+        // Rewards: {"at":[x,y],"item":"random"|"intel"|"keycard"} on floor cells, one per cell. Rooms from
+        // before rewards had items ("coins", {"at":[x,y]}), which become intel rewards, and 'k' keycard spot tiles,
         // which become keycard rewards.
         var rewards = new Dictionary<Cell, RewardItem>();
         if (e.TryGetProperty("rewards", out var rewardsEl) && rewardsEl.ValueKind == JsonValueKind.Array)
             foreach (var r in rewardsEl.EnumerateArray())
                 rewards.TryAdd(FloorCell(r.GetProperty("at"), "reward"), (Str(r, "item") ?? "random").ToLowerInvariant() switch
                 {
-                    "coin" => RewardItem.Coin,
+                    "intel" or "coin" => RewardItem.Intel,
                     "keycard" => RewardItem.Keycard,
                     _ => RewardItem.Random,
                 });
-        if (e.TryGetProperty("coins", out var coinsEl) && coinsEl.ValueKind == JsonValueKind.Array)
-            foreach (var c in coinsEl.EnumerateArray())
-                rewards.TryAdd(FloorCell(c.GetProperty("at"), "coin"), RewardItem.Coin);
+        if (e.TryGetProperty("coins", out var intelEl) && intelEl.ValueKind == JsonValueKind.Array)
+            foreach (var c in intelEl.EnumerateArray())
+                rewards.TryAdd(FloorCell(c.GetProperty("at"), "coin"), RewardItem.Intel);
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
                 if (tiles[y][x] == 'k') rewards.TryAdd(new Cell(x, y), RewardItem.Keycard);
