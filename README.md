@@ -87,7 +87,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   room over the standard, and takes 20 for each room under it (never below zero points).
 - **Moves:** par is 40 moves a room, waits counted. Clearing a level within 60% of par scores 100 points,
   within 70% 75, within 80% 50 and within 90% 25. Slower scores nothing and never takes points away.
-- **Objectives and points:** each level gets two different objectives, picked at random from those it allows:
+- **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
   the briefcase** (levels with a reward spot to put it on: walk your head over it and reach the exit

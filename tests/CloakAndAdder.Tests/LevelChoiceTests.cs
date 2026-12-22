@@ -49,6 +49,7 @@ public class LevelChoiceTests
             var level = LevelGenerator.GenerateSized(pool, seed, 3, intel: 4);
             Assert.Equal(2, level.Objectives.Distinct().Count());
             offered.UnionWith(level.Objectives);
+            Assert.False(level.Objectives.Contains(Objective.EatAllGuards) && level.Objectives.Contains(Objective.NoAlerts), $"banned pair, seed {seed}");
             // Locked doors count as open: each has its keycard before it.
             var reach = level.Reachable(level.Spawn, _ => false);
             if (level.Objectives.Contains(Objective.CollectAllIntel))

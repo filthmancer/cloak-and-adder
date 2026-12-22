@@ -274,10 +274,6 @@
                 <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
                 <span class="hud-items">
                     <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
-                    @foreach (var o in game.Level.Objectives)
-                    {
-                        <span class="objective @(game.IsDone(o) ? "done" : o == Objective.NoAlerts || (o == Objective.RetrieveBriefcase && game.BriefcaseLost) ? "failed" : null)" title="Objective: @ObjectiveName(o) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game, o)</span>
-                    }
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -314,6 +310,12 @@
                 <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
                 </button>
+            </span>
+            <span class="hud-objectives">
+                @foreach (var o in game.Level.Objectives)
+                {
+                    <span class="objective @(game.IsDone(o) ? "done" : o == Objective.NoAlerts || (o == Objective.RetrieveBriefcase && game.BriefcaseLost) ? "failed" : null)" title="Objective: @ObjectiveName(o) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game, o)</span>
+                }
             </span>
             }
         </div>

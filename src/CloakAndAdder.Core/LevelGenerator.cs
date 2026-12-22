@@ -176,7 +176,7 @@ public static class LevelGenerator
     }
 
     /// <summary>
-    /// Two objectives the level can be cleared with, any pair of which can both be done: eating every guard needs guards and no tanks (which
+    /// Two objectives the level can be cleared with: eating every guard needs guards and no tanks (which
     /// cannot be eaten), collecting every intel needs intel, no alerts needs guards to avoid, and the
     /// briefcase needs a reward spot to lie on. No alerts makes up the pair if fewer than two fit.
     /// </summary>
@@ -188,7 +188,11 @@ public static class LevelGenerator
         if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
         if (BriefcaseSpots(level).Count > 0) options.Add(Objective.RetrieveBriefcase);
         if (options.Count < 2 && !options.Contains(Objective.NoAlerts)) options.Add(Objective.NoAlerts);
-        return options.OrderBy(_ => rng.Next()).Take(2).Order().ToList();
+        var order = options.OrderBy(_ => rng.Next()).ToList();
+        var first = order[0];
+        // Eating every guard and raising no alert are never asked together.
+        var banned = new[] { Objective.EatAllGuards, Objective.NoAlerts };
+        return order.Skip(1).Where(o => !(banned.Contains(first) && banned.Contains(o))).Take(1).Prepend(first).Order().ToList();
     }
 
     /// <summary>

@@ -39,7 +39,7 @@ html, body {
 
 .game { overflow: hidden; }
 /* One cell is the same size on screen as in the room editor, whose 11 by 17 grid fits the window less its
-   8px edges, 50px header and 46px footer bar (the game's header is 14px taller, for a second row of
+   8px edges, 50px header and 46px footer bar (the game's header is 14px taller, for a row of
    objectives). The board's box is its 12 by 18 viewBox at that size, with
    the room (half a cell in from the box's edges) centred across, its top 64px down, under the header. The level beyond it still draws (overflow visible) out to the window's edges. */
 .board {
@@ -152,11 +152,10 @@ html, body {
 .hud {
     position: absolute;
     inset: 0 0 auto 0;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 8px 16px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 16px;
     align-items: center;
-    justify-content: space-between;
     padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
     background: rgba(13, 16, 20, .8);
     font-size: 14px;
@@ -168,10 +167,12 @@ html, body {
 .key.held { background: var(--key); }
 
 .hud[hidden] { display: none; }
-.hud-stats { flex: 0 1 auto; display: flex; flex-direction: column; gap: 1px; }
+.hud-stats { display: flex; flex-direction: column; gap: 1px; }
 .hud-line { white-space: nowrap; font: 600 15px/18px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; padding-left: 6px; }
 /* Intel and keycards, under the level and moves. */
 .hud-items { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; white-space: nowrap; font: 600 13px/16px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; padding-left: 6px; }
+/* Both objectives, on a row of their own across the whole header. */
+.hud-objectives { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 14px; white-space: nowrap; font: 13px/16px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; padding-left: 6px; }
 /* The room name above the pool name, right-aligned, just before the restart button. */
 .hud-where { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: 2px; }
 .hud-room { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/15px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; }
@@ -184,7 +185,7 @@ html, body {
     box-shadow: 0 8px 24px rgba(0,0,0,.55); font-size: 14px; line-height: 1.4; }
 .help-panel h2 { margin: 0 0 6px; font-size: 15px; }
 .help-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-.hud-buttons { display: flex; flex: 0 1 auto; flex-wrap: nowrap; gap: 6px; align-items: center; }
+.hud-buttons { display: flex; justify-self: end; min-width: 0; max-width: 100%; flex-wrap: nowrap; gap: 6px; align-items: center; }
 /* Which pool the level came from, small, just before the restart button. */
 .hud-pool { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 11px/14px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; white-space: nowrap; }
 .hud-buttons > :not(.hud-where) { flex: none; }
@@ -192,7 +193,7 @@ html, body {
 @media (max-width: 360px) {
     .hud { column-gap: 8px; }
     .hud-line { font-size: 13px; padding-left: 2px; }
-    .hud-items { padding-left: 2px; }
+    .hud-items, .hud-objectives { padding-left: 2px; }
     .hud-buttons { gap: 4px; }
     .hud-where { min-width: 52px; }
     .hud button.icon { width: 32px; height: 32px; }
@@ -397,7 +398,7 @@ input, textarea, select, [contenteditable], .rooms-panel { -webkit-user-select: 
 /* Points, the run's currency and score, and the level's objective. */
 .points { display: inline-flex; align-items: baseline; gap: 2px; margin-right: 10px; }
 .pts-unit { font-size: .72em; font-weight: 400; color: #9aa6b2; margin-left: 2px; }
-.hud-items .objective { margin-right: 10px; font-weight: 400; color: #c9d2db; }
-.hud-items .objective.done { color: var(--snake); }
-.hud-items .objective.failed { color: var(--guard); text-decoration: line-through; }
+.hud-objectives .objective { color: #c9d2db; }
+.hud-objectives .objective.done { color: var(--snake); }
+.hud-objectives .objective.failed { color: var(--guard); text-decoration: line-through; }
 .level-result { font-size: 15px; line-height: 1.5; }
