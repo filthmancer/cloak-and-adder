@@ -10,13 +10,13 @@ namespace CloakAndAdder.PoolTool;
 ///
 /// No floor cell may have only one way in: that is a dead end, and the snake cannot back out of one.
 ///
-/// From every way in (each door slot and spawn tile) it must be possible to:
-/// reach every door slot on another side; and reach every floor cell (any of them can hold a coin or
-/// keycard, and guards to be eaten stand on them) and then still leave, by any door slot.
+/// From every way in (each door slot and spawn tile) it must be possible to reach every door slot on
+/// another side, and every reward spot that can hold a keycard, still being able to leave by any door slot
+/// once it has been there. Other areas may be cut off from a way in, or be ones it cannot get back out of.
 ///
 /// As in a level, an exit tile that is not the level's exit is a wall. Each exit tile of a room that can
-/// end a level is also tried as the exit: from every door slot it must be reachable, and so must every
-/// floor cell with the exit still reachable afterwards.
+/// end a level is also tried as the exit: from every door slot it and the keycard spots must be
+/// reachable, with the exit still reachable after each keycard spot.
 /// </summary>
 public static class RoomSolver
 {
@@ -37,8 +37,7 @@ public static class RoomSolver
         var spawns = new List<Way>();
         var exits = new List<Cell>();
         var deadEnds = new List<Cell>();
-        var floor = new List<Cell>();
-        var furniture = room.Crates.Concat(room.Buttons.Select(b => b.At)).Concat(room.Gates.Select(g => g.At)).ToHashSet();
+        var keys = room.Rewards.Where(r => r.Options.Contains(RewardItem.Keycard)).Select(r => Origin + r.At).ToList();
         for (int y = 1; y < RoomDef.Height - 1; y++)
             for (int x = 1; x < RoomDef.Width - 1; x++)
             {
@@ -49,20 +48,19 @@ public static class RoomSolver
                 // Door slots do not count as a way in: a level can leave any of them walled up.
                 if (DirExtensions.All.Count(d => IsFloor(room, new Cell(x, y).Step(d))) <= 1) deadEnds.Add(at);
                 if (tile == 'S') spawns.Add(new Way($"the start at [{x}, {y}]", at, null));
-                if (!furniture.Contains(new Cell(x, y))) floor.Add(at);
             }
 
         if (deadEnds.Count > 0)
             return $"Room \"{room.Id}\": only one way into {string.Join(", ", deadEnds.Select(Local))} (a dead end).";
 
         foreach (var way in spawns.Concat(doors))
-            if (Search(room, way, doors, null, floor) is { } problem)
+            if (Search(room, way, doors, null, keys) is { } problem)
                 return $"Room \"{room.Id}\": from {way.Name}, {problem}.";
         // As the last room of a level, entered by a door.
         if (!room.StartOnly)
             foreach (var exit in exits)
                 foreach (var way in doors)
-                    if (Search(room, way, doors, exit, floor) is { } problem)
+                    if (Search(room, way, doors, exit, keys) is { } problem)
                         return $"Room \"{room.Id}\": with the exit at {Local(exit)}, from {way.Name}, {problem}.";
         return null;
     }
@@ -96,7 +94,7 @@ public static class RoomSolver
         return level;
     }
 
-    private static string? Search(RoomDef room, Way way, List<Way> doors, Cell? exit, List<Cell> floor)
+    private static string? Search(RoomDef room, Way way, List<Way> doors, Cell? exit, List<Cell> keys)
     {
         var game = new Game(Build(room, way, doors, exit), new GameConfig());
         if (way.Side is { } side)
@@ -150,7 +148,7 @@ public static class RoomSolver
             bool more = Next(turn, out int i);
             if (!more || states.Count >= checkAt)
             {
-                var missing = Missing(way, doors, exit, floor, states, from);
+                var missing = Missing(way, doors, exit, keys, states, from);
                 if (missing == null) return null;
                 if (!more) return missing;
                 if (states.Count >= MaxStates) return $"{missing} (not shown in {MaxStates:N0} positions)";
@@ -185,7 +183,8 @@ public static class RoomSolver
         level.Buttons.Keys.Sum(b => s.Crates.Min(c => Math.Abs(c.X - b.X) + Math.Abs(c.Y - b.Y)));
 
     /// <summary>The first thing the positions found so far do not show can be done, or null if they show it all.</summary>
-    private static string? Missing(Way way, List<Way> doors, Cell? exit, List<Cell> floor, List<PuzzleState> states, List<List<int>> from)
+    private static string? Missing(Way way, List<Way> doors, Cell? exit, List<Cell> keys,
+        List<PuzzleState> states, List<List<int>> from)
     {
         var heads = states.Skip(1).Select(s => s.Snake[0]).Prepend(states[0].Snake[0]).ToHashSet();
         // The way in counts as left by again only once the snake has moved off it and come back.
@@ -194,8 +193,10 @@ public static class RoomSolver
         if (exit is null)
             foreach (var door in doors)
                 if (door.Side != way.Side && !heads.Contains(door.At)) return $"{door.Name} cannot be reached";
-        foreach (var cell in floor)
-            if (!heads.Contains(cell)) return $"{Local(cell)} cannot be reached";
+        foreach (var cell in keys)
+            if (!heads.Contains(cell)) return $"the keycard spot at {Local(cell)} cannot be reached";
+
+        if (keys.Count == 0) return null;
 
         // Where the snake can leave by: the exit in the last room of a level, otherwise any door.
         var ways = exit is { } end ? new[] { (At: end, Name: "the exit") } : doors.Select(d => (d.At, d.Name)).ToArray();
@@ -212,8 +213,8 @@ public static class RoomSolver
             var covered = new HashSet<Cell>();
             for (int i = 0; i < states.Count; i++)
                 if (canLeave[i]) covered.Add(states[i].Snake[0]);
-            foreach (var cell in floor)
-                if (cell != at && !covered.Contains(cell)) return $"after reaching {Local(cell)} the snake cannot get to {name}";
+            foreach (var cell in keys)
+                if (!covered.Contains(cell)) return $"after the keycard spot at {Local(cell)} the snake cannot get to {name}";
         }
         return null;
     }
