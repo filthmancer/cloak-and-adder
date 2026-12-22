@@ -323,6 +323,8 @@ public sealed class Game
         UpdateGates();
         UpdateVision();
         UpdateAlerts(false);
+        // A guard beside the spawn can shut the snake in before its first move.
+        CheckTrapped();
     }
 
     /// <summary>Puts the game back as it was when the snake entered the room it is in (the spawn, in the first).</summary>
