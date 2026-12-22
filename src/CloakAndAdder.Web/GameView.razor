@@ -195,6 +195,16 @@
                                     <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark chase" /><circle cx=".5" cy=".03" r=".07" class="alert-mark chase" />
                                 }
                             }
+                            else if (game.WaitDots(guard) is var dots and > 0)
+                            {
+                                @* Standing out a wait: gone on the last step, before it moves or turns. *@
+                                <g class="wait-dots">
+                                    @for (int d = 0; d < dots; d++)
+                                    {
+                                        <circle cx="@FormattableString.Invariant($"{.5 + (d - (dots - 1) / 2.0) * .22}")" cy="-.1" r=".08" />
+                                    }
+                                </g>
+                            }
                         </g>
                     }
                 </WorldLayer>
