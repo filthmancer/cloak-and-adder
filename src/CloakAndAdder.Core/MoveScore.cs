@@ -1,13 +1,13 @@
 namespace CloakAndAdder.Core;
 
-/// <summary>Points for clearing a level quickly, or against it for dawdling: moves (waits included) against par.</summary>
+/// <summary>Points for clearing a level quickly: moves (waits included) against par.</summary>
 public static class MoveScore
 {
     /// <summary>
-    /// The most moves, as a percentage of par, that earn +100, +75 and so on down to -75, in steps of 25.
-    /// Anything slower is -100. These are the numbers to tune.
+    /// The most moves, as a percentage of par, that earn +100, +75, +50 and +25.
+    /// Anything slower earns nothing, and no count loses points. These are the numbers to tune.
     /// </summary>
-    private static readonly int[] Bands = { 60, 70, 80, 90, 110, 120, 130, 140 };
+    private static readonly int[] Bands = { 60, 70, 80, 90 };
 
     public static int Points(int moves, int par)
     {
@@ -16,7 +16,7 @@ public static class MoveScore
     }
 
     /// <summary>Moves par allows for each room of the level. Tune this first.</summary>
-    private const int MovesPerRoom = 75;
+    private const int MovesPerRoom = 40;
 
     public static int Par(Level level) => MovesPerRoom * level.Rooms.Count;
 

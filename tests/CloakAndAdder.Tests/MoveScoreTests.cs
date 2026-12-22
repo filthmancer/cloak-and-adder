@@ -9,10 +9,9 @@ public class MoveScoreTests
     [InlineData(25, 75)]
     [InlineData(40, 0)]
     [InlineData(44, 0)]
-    [InlineData(45, -25)]
-    [InlineData(56, -75)]
-    [InlineData(57, -100)]
-    [InlineData(999, -100)]
+    [InlineData(36, 25)]
+    [InlineData(37, 0)]
+    [InlineData(999, 0)]
     public void FallsInStepsOfTwentyFive(int moves, int points) => Assert.Equal(points, MoveScore.Points(moves, 40));
 
     [Fact]
@@ -23,7 +22,7 @@ public class MoveScoreTests
             for (int y = 1; y < level.Height - 1; y++)
                 level[new Cell(x, y)] = Tile.Floor;
         for (int i = 0; i < 4; i++) level.Rooms.Add(new PlacedRoom(RoomPool.Fallback(), new Cell(0, 0)));
-        Assert.Equal(300, MoveScore.Par(level));
+        Assert.Equal(160, MoveScore.Par(level));
 
         var game = new Game(level, length: 3);
         game.Step(Dir.S);

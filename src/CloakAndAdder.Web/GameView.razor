@@ -975,7 +975,7 @@
             int sizePoints = Math.Max(-_points, MoveScore.SizePoints(_game.Level, _levelNumber));
             _runSizePoints += sizePoints;
             _points += sizePoints;
-            int movePoints = MovePoints(_game, _points);
+            int movePoints = MovePoints(_game);
             _runMovePoints += movePoints;
             _points += movePoints;
             if (!_game.Alerted) _runClean++;
@@ -1238,11 +1238,8 @@
 
     private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
 
-    /// <summary>What the level's move count adds to <paramref name="held"/> points: a penalty never takes them below zero.</summary>
-    private static int MovePoints(Game game, int held) => Math.Max(-held, MoveScore.Points(game.Moves, MoveScore.Par(game.Level)));
-
-    /// <summary>The same for the level just cleared, before its points are banked.</summary>
-    private int MovePoints(Game game) => MovePoints(game, HeldBeforeSize(game) + SizePoints(game));
+    /// <summary>What the level's move count adds to the points held.</summary>
+    private static int MovePoints(Game game) => MoveScore.Points(game.Moves, MoveScore.Par(game.Level));
 
     private static string Signed(int points) => points > 0 ? $"+{points}" : points.ToString();
 
@@ -1279,9 +1276,9 @@
         return new Score((int)Math.Round(held * multiplier), lines);
     }
 
-    /// <summary>The header's top line: the level of the run and the moves made, as "2/4 - 37" (just the moves while trying a room).</summary>
-    private string HudLine(Game game) => _testRoom is null ? $"{_levelNumber}/{RunLevels} - {game.Moves}" : game.Moves.ToString();
-    private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "") + $"{game.Moves} moves";
+    /// <summary>The header's top line: the level of the run, and the moves made against par, as "2/4 - 37 / 160" (no level while trying a room).</summary>
+    private string HudLine(Game game) => _testRoom is null ? $"{_levelNumber}/{RunLevels} - {game.Moves} / {MoveScore.Par(game.Level)}" : $"{game.Moves} / {MoveScore.Par(game.Level)}";
+    private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "") + $"{game.Moves} moves, par {MoveScore.Par(game.Level)}";
 
     private static string Headline(GameStatus status) => status switch
     {
