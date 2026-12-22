@@ -1,7 +1,7 @@
 # Cloak and Adder
 
 A whitebox stealth game: you are a snake sneaking through a secret facility. Guards can only
-see your **head**, never your tail. Reach the exit of each level before the guards wear your tail down.
+see your **head**, never your tail, which is drawn see-through. Reach the exit of each level before the guards wear your tail down.
 
 - Move one grid cell at a time: **swipe** on a phone, **arrow keys / WASD** on desktop. Hold the
   key, or keep your finger down after the swipe, to keep moving.
@@ -30,7 +30,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.
 - Guards walk straight over your tail.
 - Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
-  shows as a bulge that stays on that cell while your tail slides over it, until it reaches the
+  fills the segment it is in (bigger, with a border) and stays on that cell while your tail slides over it, until it reaches the
   end of your tail (or the full segments there) and fills that segment: your food level. Once every
   tail segment is full, they all empty and you grow one segment: a 3-segment tail takes 3 kills to
   grow, a 6-segment tail 6. Segments lost from the end take their food with them. Your food level,
@@ -110,7 +110,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   entered it with.
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
   in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
-  takes up one tail segment and shows on it, in the shop and in the level. **Drag** a powerup from the
+  takes up one tail segment: it shows as its icon in the shop and backpack, and as the segment's colour in the level. **Drag** a powerup from the
   list onto an empty tail segment to buy it with your points. You can carry one of each (Body Armour
   excepted). Drag one between segments to move it (onto a filled segment swaps them). Tap one on your
   tail to **upgrade** it, or to sell it for half of what you paid for it and its upgrades, rounded down

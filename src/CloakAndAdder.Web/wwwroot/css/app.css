@@ -83,7 +83,7 @@ html, body {
 .lock-body { fill: #0d1014; }
 .lock-shackle { fill: none; stroke: #0d1014; stroke-width: .07; }
 .snake-head { fill: var(--snake); }
-.snake-body { fill: var(--snake-body); }
+.snake-body { fill: var(--snake-body); fill-opacity: .55; }
 .snake-eye { fill: #0d1014; }
 .guard { fill: var(--guard); }
 .guard.spotter { stroke: #fff; stroke-width: .08; }
@@ -126,8 +126,11 @@ html, body {
 .link.on { opacity: .8; }
 /* Where a guard was eaten. */
 .splatter { fill: var(--guard); opacity: .3; }
-/* A segment holding food swells, with a rim to show its shape. */
-.snake-body.bulge { stroke: var(--snake); stroke-width: .06; }
+/* A segment holding food has a border. One with a powerup takes its colour, greyed while off or used up. */
+.snake-body.full { stroke: var(--snake); stroke-width: .07; }
+.snake-body.powered { fill: var(--powerup); fill-opacity: .7; }
+.snake-body.idle { filter: grayscale(1); fill-opacity: .4; }
+.seg-pip { fill: #0d1014; }
 /* Stealth (Game.Hidden): see-through green with a dotted outline. */
 .stealth :is(.snake-head, .snake-body) { fill-opacity: .4; stroke: var(--snake); stroke-width: .065; stroke-linecap: round; stroke-dasharray: 0 .11; }
 .stealth :is(.snake-head, .snake-body) { fill: #8dffb8; }
@@ -338,7 +341,7 @@ textarea {
 .shop-seg-box { fill: var(--snake-body); stroke: transparent; stroke-width: .06; }
 .shop-seg.empty .shop-seg-box { fill: #18603a; stroke: #2bb66a; stroke-dasharray: .1 .08; }
 .shop-seg.filled { cursor: grab; }
-/* The backpack's segments: as the body looks in play, those with food bulging. */
+/* The backpack's segments: as the body looks in play, those with food bigger. */
 .shop-seg.bare .shop-seg-box { fill: #18603a; stroke: #2bb66a; }
 .shop-seg.food .shop-seg-box { fill: var(--snake-body); stroke: var(--snake); }
 .shop-seg.can-drop .shop-seg-box { stroke: #fde047; stroke-dasharray: none; }
