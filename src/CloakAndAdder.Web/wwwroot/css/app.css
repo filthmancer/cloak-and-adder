@@ -62,6 +62,11 @@ html, body {
 /* A guard's inner sight, where seeing the head alerts it: darker than the outer, where it only susses. */
 .vision.near { fill: var(--vision-near); }
 .head-seen { pointer-events: none; }
+/* A turning guard's sight: cells it gains and loses fade one after another, so the cone sweeps round. */
+.sweep-in { animation: sweep-in linear both; }
+.sweep-out { animation: sweep-out linear both; }
+@keyframes sweep-in { from { opacity: 0; } }
+@keyframes sweep-out { to { opacity: 0; } }
 .route { fill: none; stroke: var(--guard); stroke-width: .05; stroke-dasharray: .12 .2; opacity: .45; }
 .keycard { stroke: #0d1014; stroke-width: .04; }
 .grate { fill: #14181d; stroke: #4a3a30; stroke-width: .05; }
@@ -331,6 +336,8 @@ textarea {
     .camera, .mover { transition: none; }
     .attack, .bite-a, .bite-b, .snake-body { animation: none; }
     .pop-out, .pop-in { display: none; }
+    .sweep-in { animation: none; }
+    .sweep-out { display: none; }
 }
 
 /* A long press on a phone should never start a text selection, the magnifier or the share callout;

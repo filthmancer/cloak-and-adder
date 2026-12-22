@@ -29,9 +29,16 @@
                 }
 
                 <WorldLayer Hold="holdWorld">
+                    @{ if (!holdWorld) { UpdateSweep(game); } }
                     @foreach (var cell in game.Vision)
                     {
-                        <rect x="@cell.X" y="@cell.Y" width="1" height="1" class="@(game.AlertVision.Contains(cell) ? "vision near" : "vision")" />
+                        var into = _sweepIn.GetValueOrDefault(cell);
+                        <rect @key="(cell, into)" x="@cell.X" y="@cell.Y" width="1" height="1" style="@into"
+                              class="@((game.AlertVision.Contains(cell) ? "vision near" : "vision") + (into is null ? "" : " sweep-in"))" />
+                    }
+                    @foreach (var (cell, (near, style)) in _sweepOut)
+                    {
+                        <rect @key="(cell, style, true)" x="@cell.X" y="@cell.Y" width="1" height="1" style="@style" class="@(near ? "vision near sweep-out" : "vision sweep-out")" />
                     }
                     @foreach (var grate in game.Level.Grates)
                     {
@@ -516,6 +523,48 @@
         int moveMs = _stepMs * Math.Max(1, moveSteps);
         int glideMs = Math.Min(_motionTenths * moveMs / 10, moveMs - delayMs);
         return FormattableString.Invariant($"; transition-duration: {glideMs}ms; transition-timing-function: ease-out");
+    }
+    // Turning guards: sight cells the turn gains or loses fade in or out in the order the cone passes over them.
+    private (Game, int)? _sweptStep;
+    private Dictionary<Guard, (Cell Look, Cell[] Cells)> _sight = new();
+    private HashSet<Cell> _seen = new(), _seenNear = new();
+    private readonly Dictionary<Cell, string> _sweepIn = new();
+    private readonly Dictionary<Cell, (bool Near, string Style)> _sweepOut = new();
+
+    private void UpdateSweep(Game game)
+    {
+        if (_sweptStep == (game, game.StepCount)) return;
+        // A new level or restart has nothing to sweep from.
+        bool sameGame = _sweptStep?.Item1 == game;
+        _sweptStep = (game, game.StepCount);
+        _sweepIn.Clear();
+        _sweepOut.Clear();
+        var sight = game.Guards.ToDictionary(g => g, g => (g.Look, Cells: game.VisibleCells(g).ToArray()));
+        foreach (var (guard, now) in sight)
+        {
+            if (!sameGame || _motionTenths == 0 || !_sight.TryGetValue(guard, out var was)) continue;
+            int turn = (guard.FacingAngle - was.Look.EighthAngle + 540) % 360 - 180;
+            if (turn == 0) continue;
+            int moveMs = _stepMs * Math.Max(1, guard.Speed * Math.Max(1, _config.EnvironmentFactor));
+            int sweepMs = Math.Min(_motionTenths * moveMs / 10, moveMs - WorldDelayMs);
+            // Each cell fades over half the sweep, starting when the cone's leading (or trailing) edge reaches it.
+            string Fade(Cell c, double edge)
+            {
+                var d = c - guard.Position;
+                double angle = Math.Atan2(d.X, -d.Y) * 180 / Math.PI;
+                double past = ((angle - was.Look.EighthAngle + 540) % 360 - 180) * Math.Sign(turn) - edge;
+                double at = Math.Clamp(past / Math.Abs(turn), 0, 1);
+                return FormattableString.Invariant($"animation-duration: {sweepMs / 2}ms; animation-delay: {(int)(at * sweepMs / 2)}ms");
+            }
+            const double halfCone = 26.6;
+            foreach (var c in now.Cells)
+                if (!_seen.Contains(c)) _sweepIn.TryAdd(c, Fade(c, halfCone));
+            foreach (var c in was.Cells)
+                if (!game.Vision.Contains(c)) _sweepOut.TryAdd(c, (_seenNear.Contains(c), Fade(c, -halfCone)));
+        }
+        _sight = sight;
+        _seen = new(game.Vision);
+        _seenNear = new(game.AlertVision);
     }
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
     private string SegmentStyle(Game game, int i) => Translate(game.Snake[i])
