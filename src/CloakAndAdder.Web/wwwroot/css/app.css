@@ -126,6 +126,12 @@ html, body {
 /* The segment on a cell holding a guard being digested. */
 .snake-head.digest { fill: #d2723f; }
 .snake-body.digest { fill: #b4513b; }
+/* Stealth (Game.Hidden): see-through green with a dotted outline. A digesting segment keeps its tint. */
+.stealth :is(.snake-head, .snake-body) { fill-opacity: .4; stroke: var(--snake); stroke-width: .065; stroke-linecap: round; stroke-dasharray: 0 .11; }
+.stealth :is(.snake-head, .snake-body):not(.digest) { fill: #8dffb8; }
+.stealth .snake-eye { fill: var(--snake); }
+.stealth.folded { animation: fold-away .25s forwards; }
+@keyframes fold-away { to { opacity: 0; } }
 /* A tail segment appearing scales in; a lost one bursts and fades; a grown one sends out a ring. */
 .snake-body { transform-box: fill-box; transform-origin: center; animation: grow-in .25s ease-out; }
 @keyframes grow-in { from { transform: scale(0); } 60% { transform: scale(1.2); } }

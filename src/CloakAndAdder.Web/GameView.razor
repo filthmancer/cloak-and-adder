@@ -118,7 +118,7 @@
                 {
                     int slot = SlotShown(game, i);
                     bool briefcase = CarriesBriefcase(game, i);
-                    <g @key="i" class="mover" style="@(SegmentStyle(game, i))">
+                    <g @key="i" class="@(SnakeClass(game, i))" style="@(SegmentStyle(game, i))">
                         @* A segment on a cell holding a guard being digested is tinted red. *@
                         <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@(i >= game.Length - game.Food || game.Digests.Contains(game.Snake[Math.Min(i, game.Snake.Count - 1)]) ? "snake-body digest" : "snake-body")" />
                         @if (briefcase)
@@ -185,7 +185,7 @@
                     }
                 </WorldLayer>
                 @* The head over the guards, so its bite lunges visibly into the guard it bumps. *@
-                <g @key="0" class="mover" style="@(SegmentStyle(game, 0))">
+                <g @key="0" class="@(SnakeClass(game, 0))" style="@(SegmentStyle(game, 0))">
                     <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
                         @* Bumping an alerted guard: the head lunges forward. Bites alternate two classes so back-to-back ones each play. *@
                         <g class="@(game.StepCount == game.LastBiteStep ? (game.Bites % 2 == 0 ? "bite-a" : "bite-b") : null)">
@@ -197,7 +197,7 @@
                 </g>
                 <WorldLayer Hold="holdWorld">
                     @* The head would hide its own cell's red: tint it when a guard can see it. *@
-                    @if (game.Vision.Contains(game.Head))
+                    @if (!game.Hidden && game.Vision.Contains(game.Head))
                     {
                         <rect x="@game.Head.X" y="@game.Head.Y" width="1" height="1" class="vision head-seen" />
                     }
@@ -624,6 +624,9 @@
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
     private string SegmentStyle(Game game, int i) => Translate(game.Snake[Math.Min(i, game.Snake.Count - 1)])
         + (game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount) ? "; transition: none" : Glide(1));
+    /// <summary>In stealth the snake is see-through, so the segments folded under the last one out fade away.</summary>
+    private static string SnakeClass(Game game, int i) => !game.Hidden ? "mover"
+        : i > 0 && i >= game.Snake.Count ? "mover stealth folded" : "mover stealth";
     /// <summary>Set when Ouroboros swaps the snake's ends: until its next step the body jumps instead of gliding through itself.</summary>
     private (Game, int)? _snapSnake;
     /// <summary>The powerup shown, and tapped, on segment <paramref name="i"/>: the last one out also offers the first of those folded into it.</summary>
