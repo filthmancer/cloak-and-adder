@@ -517,9 +517,9 @@
         int glideMs = Math.Min(_motionTenths * moveMs / 10, moveMs - delayMs);
         return FormattableString.Invariant($"; transition-duration: {glideMs}ms; transition-timing-function: ease-out");
     }
-    /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there.</summary>
+    /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
     private string SegmentStyle(Game game, int i) => Translate(game.Snake[i])
-        + (_snapSnake is var (g, step) && g == game && step == game.StepCount ? "; transition: none" : Glide(1));
+        + (game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount) ? "; transition: none" : Glide(1));
     /// <summary>Set when Ouroboros swaps the snake's ends: until its next step the body jumps instead of gliding through itself.</summary>
     private (Game, int)? _snapSnake;
     private static string Translate(Cell c) => FormattableString.Invariant($"transform: translate({c.X}px, {c.Y}px)");
