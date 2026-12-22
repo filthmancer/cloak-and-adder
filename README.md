@@ -98,27 +98,41 @@ see your **head**, never your tail. Reach the exit of each level before the guar
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
   in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
   takes up one tail segment and shows on it, in the shop and in the level. **Drag** a powerup from the
-  list onto an empty tail segment to buy it with your points. Drag one between
-  segments to move it (onto a filled segment swaps them). Tap one on your tail to sell it for half its
-  price, rounded down, or drag it back onto the list. Powerups carry over with your tail, and a segment
-  lost takes its powerup with it. Copies of the same powerup stack. The powerups (`Powerups.cs`), with their prices in points:
-  - **Screening Scales** (150): your tail blocks guards' sight like a wall.
-  - **Low Profile** (120): guards see one cell less per copy (the outer range goes first), never less than one.
-  - **Heat-Proof Scales** (80): each copy shields one fire grate burn in each room.
-  - **Venom Scales** (80): a guard (not a tank) that steps onto your tail from off it is stunned for 5
+  list onto an empty tail segment to buy it with your points. You can carry one of each (Body Armour
+  excepted). Drag one between segments to move it (onto a filled segment swaps them). Tap one on your
+  tail to **upgrade** it, or to sell it for half of what you paid for it and its upgrades, rounded down
+  (dragging it back onto the list sells it too). Upgrades are bought in order and show as dots on the
+  segment. Powerups carry over with your tail, and a segment lost takes its powerup and upgrades with it.
+  The powerups (`Powerups.cs`), with their prices in points, then each upgrade's:
+  - **Screening Scales** (225): your tail blocks guards' distant (outer) sight. Upgrade (225): their close sight too.
+  - **Low Profile** (450): guards see one cell less (the outer range goes first). Upgrade (450): one more.
+  - **Heat-Proof Scales** (125): shields one fire grate burn in each room. Upgrades (125 each): two per room;
+    a grate that burns the shield goes out; three per room.
+  - **Venom Scales** (150): a guard (not a tank) that steps onto your tail from off it is stunned for 3
     world steps (`GameConfig.StunSteps`): it neither moves, turns, sees nor attacks. One walking along
-    your tail is not stunned again.
-  - **Body Armour** (60): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
-    the end of your tail goes first).
-  - **Sledgehammer** (100): move into a destructible (cracked) wall to smash it. It is not used up, and the
-    wall stays open for the rest of the level. Set **Destructible** on a wall in the room editor.
-  - **Ouroboros** (150, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your
-    head. Once per level per copy. Powerups stay on their segment numbers, counted from the new head.
-  - **Rattle** (120, active, tap its segment or **E**): every awake guard in the room that has not spotted
+    your tail is not stunned again. Upgrades (150 each): 2 steps longer; tanks too.
+  - **Body Armour** (150): takes a guard's hit in place of a tail segment, then breaks (the copy nearest
+    the end of your tail goes first). You can carry several.
+  - **Sledgehammer** (150): move into a destructible (cracked) wall to smash it. Set **Destructible** on a
+    wall in the room editor. Upgrades (250 each): also smashes one plain wall inside a room each level;
+    then a second.
+  - **Trajectory Analysis** (250): marks where each guard will be after your next move. Upgrades (250 each):
+    one move further; what guards will see after your next move.
+  - **Auto Sentry** (250): shoots the first guard (not a tank) that starts chasing you, once per level.
+    Upgrades (250 each): a second shot; a shot guard does not count as an alert; a third shot.
+  - **Gorge** (300): a guard you eat is worth 2 food. Upgrade (300): guards that see you eat another are
+    stunned for 3 steps.
+  - **Cold Blood** (200): after you wait, guards cannot see you while its segment is still out. Upgrade
+    (200): for 1 move after waiting too.
+  - **Ouroboros** (200, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your
+    head, once per level. Powerups stay on their segment numbers, counted from the new head. Upgrades
+    (200 each): a second and third use.
+  - **Rattle** (150, active, tap its segment or **E**): every awake guard in the room that has not spotted
     you stops and looks at the cell that segment is on for 3 turns (`GameConfig.RattleSteps`), then carries
-    on. Alerted guards keep watching where they saw you. Once per room per copy.
-  Tap a passive powerup's segment to switch it off or back on: switched off it does nothing. It takes no
-  step, and the switch stays with the powerup from level to level.
+    on. Alerted guards keep watching where they saw you. Once per room. Upgrades (150 each): twice per
+    room; the same cell rattles again 5 turns after it wears off.
+  Tap a passive powerup's segment in a level to switch it off or back on: switched off it does nothing. It
+  takes no step, and the switch stays with the powerup from level to level.
 - Levels are generated from a pool of rooms 11 wide and 17 tall, mirrored to fit and joined by doors. Neighbouring
   rooms share one wall.
 

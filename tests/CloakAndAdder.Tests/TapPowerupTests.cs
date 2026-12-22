@@ -13,19 +13,18 @@ public class TapPowerupTests
     }
 
     [Fact]
-    public void RattleTurnsGuardsToItsSegmentOncePerCopy()
+    public void RattleTurnsGuardsToItsSegmentOncePerRoom()
     {
         var level = OpenRoom();
         level.Guards.Add(new GuardSpawn(new[] { new Cell(2, 2) }, new[] { 16 }, new[] { new Cell(0, -1) }, false));
-        var game = new Game(level, length: 4, powerups: new Dictionary<int, PowerupKind> { [1] = PowerupKind.Rattle, [3] = PowerupKind.Rattle });
+        var game = new Game(level, length: 4, powerups: new Dictionary<int, PowerupKind> { [3] = PowerupKind.Rattle });
         for (int i = 0; i < 3; i++) game.Step(Dir.E);
 
         Assert.True(game.UseRattle(3));
         Assert.Equal(game.Snake[3] - game.Guards[0].Position, game.Guards[0].Look);
         Assert.False(game.UseRattle(3));
         Assert.True(game.IsSpent(3));
-        Assert.False(game.IsSpent(1));
-        Assert.False(game.Toggle(1));
+        Assert.False(game.Toggle(3));
     }
 
     [Fact]

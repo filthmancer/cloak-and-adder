@@ -51,6 +51,16 @@
             <circle cx=".5" cy=".5" r=".27" fill="none" stroke="currentColor" stroke-width=".09" />
             <path d="M.5 .06V.34M.5 .66V.94M.06 .5H.34M.66 .5H.94" stroke="currentColor" stroke-width=".09" stroke-linecap="round" />
             break;
+        case PowerupKind.Gorge:
+            @* A wide open mouth with two fangs. *@
+            <circle cx=".5" cy=".5" r=".38" fill="none" stroke="currentColor" stroke-width=".09" />
+            <polygon points=".28,.24 .42,.24 .35,.5" fill="currentColor" />
+            <polygon points=".58,.24 .72,.24 .65,.5" fill="currentColor" />
+            break;
+        case PowerupKind.ColdBlood:
+            @* A snowflake. *@
+            <path d="M.5 .08V.92M.14 .29L.86 .71M.14 .71L.86 .29" stroke="currentColor" stroke-width=".09" stroke-linecap="round" />
+            break;
     }
 </g>
 
@@ -70,6 +80,8 @@
         PowerupKind.Sledgehammer => "#f9a8d4",
         PowerupKind.TrajectoryAnalysis => "#38bdf8",
         PowerupKind.AutoSentry => "#f87171",
+        PowerupKind.Gorge => "#fca5a5",
+        PowerupKind.ColdBlood => "#a5f3fc",
         _ => "#fff",
     };
 }

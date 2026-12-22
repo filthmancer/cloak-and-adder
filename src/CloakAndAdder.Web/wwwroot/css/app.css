@@ -74,6 +74,11 @@ html, body {
 .grate { fill: #14181d; stroke: #4a3a30; stroke-width: .05; }
 .grate.warm { fill: #4a2410; stroke: #a8501c; }
 .grate.lit { fill: #ff6a1a; stroke: #ffd08a; }
+.grate.out { fill: #14181d; stroke: #2a2f35; stroke-dasharray: .1 .1; }
+.next-vision { fill: none; stroke: #38bdf8; stroke-width: .05; stroke-dasharray: .12 .12; opacity: .7; }
+.pu-pip { fill: #fde047; }
+.shop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.shop-owned { color: #fde047; }
 .grate-bars { fill: none; stroke: #0d1014; stroke-width: .07; opacity: .7; }
 .lock-body { fill: #0d1014; }
 .lock-shackle { fill: none; stroke: #0d1014; stroke-width: .07; }

@@ -19,7 +19,7 @@
             <g class="@(_game == _cameraGame ? "camera" : "camera snap")" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
                 @* Destructible walls are cracked until smashed, then floor. *@
-                @foreach (var cell in game.Level.Breakables)
+                @foreach (var cell in game.Level.Breakables.Union(game.Broken))
                 {
                     if (game.Broken.Contains(cell))
                     {
@@ -57,7 +57,7 @@
                     {
                         var c = grate.At;
                         <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08"
-                              class="@(game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
+                              class="@(game.IsOut(grate) ? "grate out" : game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
                         <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
                     }
                     @* Buttons, the doors they work, and a line for each link, lit while the button triggers it. *@
@@ -122,6 +122,10 @@
                             <g class="@(off ? "pu off" : spent ? "pu spent" : "pu")">
                                 <circle cx=".5" cy=".5" r=".24" class="pu-back" style="@(!spent && Powerups.Get(power).IsActive ? $"stroke: {PowerupIcon.Color(power)}" : null)" />
                                 <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
+                                @for (int u = 0; u < game.LevelOf(power); u++)
+                                {
+                                    <circle cx="@FormattableString.Invariant($"{.36 + u * .14}")" cy=".79" r=".045" class="pu-pip" />
+                                }
                             </g>
                             @if (off)
                             {
@@ -207,9 +211,16 @@
                     @* Trajectory Analysis: a dashed guard where each one will be after the next move. *@
                     @if (game.CountOf(PowerupKind.TrajectoryAnalysis) > 0 && game.Status == GameStatus.Playing)
                     {
-                        foreach (var (guard, to) in game.NextGuardCells())
+                        if (game.LevelOf(PowerupKind.TrajectoryAnalysis) >= 2)
                         {
-                            <path d="M@(guard.Position.X).5 @(guard.Position.Y).5L@(to.X).5 @(to.Y).5" class="trajectory" />
+                            foreach (var cell in game.NextVision())
+                            {
+                                <rect x="@(cell.X).1" y="@(cell.Y).1" width=".8" height=".8" class="next-vision" />
+                            }
+                        }
+                        foreach (var (_, from, to) in game.NextGuardCells())
+                        {
+                            <path d="M@(from.X).5 @(from.Y).5L@(to.X).5 @(to.Y).5" class="trajectory" />
                             <circle cx="@(to.X).5" cy="@(to.Y).5" r=".3" class="trajectory" />
                         }
                     }
@@ -368,7 +379,7 @@
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it. One showing <b>?</b> or <b>!</b> can be bitten from any side, twice to kill it. Tanks can't be bitten.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
-                        <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points. Buy powerups between levels, and tap them on your tail to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objective for bonus points. Buy and upgrade powerups between levels, and tap them on your tail to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -630,6 +641,8 @@
     private Dictionary<int, PowerupKind> _startPowerups = new();
     /// <summary>Segments of <see cref="_startPowerups"/> switched off.</summary>
     private HashSet<int> _startOff = new();
+    /// <summary>Upgrades of <see cref="_startPowerups"/>.</summary>
+    private Dictionary<PowerupKind, int> _startUpgrades = new();
     private string? _error;
 
     private bool _roomsOpen;
@@ -781,7 +794,7 @@
     private void Play(Level level)
     {
         _level = level;
-        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
+        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff, _startUpgrades);
         CancelHold();
     }
 
@@ -942,6 +955,7 @@
             _startFood = _game.CarriedFood;
             _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
             _startOff = new(_game.Off);
+            _startUpgrades = new(_game.Upgrades);
             OpenShop();
         }
     }
@@ -1138,6 +1152,7 @@
         _startFood = 0;
         _startPowerups = new();
         _startOff = new();
+        _startUpgrades = new();
         _shopOpen = false;
         _debugShop = null;
         _points = 0;
@@ -1440,7 +1455,7 @@
         }
         else state = game.UseRattle(slot) ? "used" : "not now";
         _skipRender = false;
-        _ = Note($"{def.Name}: {state}. {def.Effect}");
+        _ = Note($"{def.Name}: {state}. {string.Join(" ", def.Upgrades.Take(game.LevelOf(kind)).Select(u => u.Effect).Prepend(def.Effect))}");
     }
 
     private async Task Note(string text)
@@ -1502,7 +1517,7 @@
     }
 
     /// <summary>Set while the shop was opened from the debug menu: what a retry of this level started with.</summary>
-    private (Dictionary<int, PowerupKind> Powerups, HashSet<int> Off)? _debugShop;
+    private (Dictionary<int, PowerupKind> Powerups, HashSet<int> Off, Dictionary<PowerupKind, int> Upgrades)? _debugShop;
     private const int DebugPoints = 100;
 
     /// <summary>Debug: opens the shop over the level in play, to shop for the tail as it is now with the points in the header.</summary>
@@ -1510,9 +1525,10 @@
     {
         if (_game is null) return;
         _menuOpen = false;
-        _debugShop = (_startPowerups, _startOff);
+        _debugShop = (_startPowerups, _startOff, _startUpgrades);
         _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
         _startOff = new(_game.Off);
+        _startUpgrades = new(_game.Upgrades);
         // This level's coins can be spent; they come off again on closing, as the level still holds them.
         _points += _game.CoinsCollected * CoinPoints;
         OpenShop();
@@ -1524,9 +1540,10 @@
         if (_game is null || _debugShop is not { } before) return;
         _points -= _game.CoinsCollected * CoinPoints;
         bool unchanged = _startPowerups.Count == _game.Powerups.Count && _startOff.SetEquals(_game.Off)
-            && _startPowerups.All(p => _game.Powerups.TryGetValue(p.Key, out var k) && k == p.Value);
-        if (unchanged) (_startPowerups, _startOff) = before;
-        else _game.SetPowerups(_startPowerups, _startOff);
+            && _startPowerups.All(p => _game.Powerups.TryGetValue(p.Key, out var k) && k == p.Value)
+            && _startUpgrades.Count == _game.Upgrades.Count && _startUpgrades.All(u => _game.LevelOf(u.Key) == u.Value);
+        if (unchanged) (_startPowerups, _startOff, _startUpgrades) = before;
+        else _game.SetPowerups(_startPowerups, _startOff, _startUpgrades);
         _debugShop = null;
         _shopOpen = false;
         _dragKind = null;
@@ -1550,7 +1567,8 @@
         return (row % 2 == 0 ? col : ShopColumns - 1 - col, row);
     }
 
-    private bool CanBuy(PowerupDef p) => _points >= p.Cost;
+    private bool Carried(PowerupDef p) => !p.Stacks && _startPowerups.ContainsValue(p.Kind);
+    private bool CanBuy(PowerupDef p) => _points >= p.Cost && !Carried(p);
     private bool IsOpenSlot(int k) => k >= 1 && k < ShopLength && !_startPowerups.ContainsKey(k);
 
     private void StartDrag(PointerEventArgs e, PowerupKind kind, int? from)
@@ -1566,7 +1584,8 @@
     private void CardDown(PointerEventArgs e, PowerupDef p)
     {
         _shopInfo = p.Kind;
-        _shopSlot = null;
+        // One already carried: show that one, to sell or upgrade.
+        _shopSlot = Carried(p) ? _startPowerups.First(s => s.Value == p.Kind).Key : null;
         if (CanBuy(p)) StartDrag(e, p.Kind, null);
     }
 
@@ -1660,9 +1679,21 @@
     {
         if (!_startPowerups.Remove(k, out var kind)) return;
         _startOff.Remove(k);
-        _points += Powerups.Get(kind).SellPrice;
+        _points += Powerups.Get(kind).SellPrice(_startUpgrades.GetValueOrDefault(kind));
+        _startUpgrades.Remove(kind);
         _shopSlot = null;
         _shopInfo = kind;
+    }
+
+    /// <summary>Buys the next upgrade of the powerup on segment <paramref name="k"/>.</summary>
+    private void UpgradeAt(int k)
+    {
+        if (!_startPowerups.TryGetValue(k, out var kind)) return;
+        var def = Powerups.Get(kind);
+        int level = _startUpgrades.GetValueOrDefault(kind);
+        if (level >= def.Upgrades.Length || _points < def.Upgrades[level].Cost) return;
+        _points -= def.Upgrades[level].Cost;
+        _startUpgrades[kind] = level + 1;
     }
 
     private RenderFragment ShopPanel => __builder =>
@@ -1723,6 +1754,10 @@
                             @if (filled && !beingMoved)
                             {
                                 <g class="@(_startOff.Contains(k) ? "pu off" : null)" transform="translate(@(x + .22) @(y + .22)) scale(.56)"><PowerupIcon Kind="kind" /></g>
+                                @for (int u = 0; u < _startUpgrades.GetValueOrDefault(kind); u++)
+                                {
+                                    <circle cx="@FormattableString.Invariant($"{x + .26 + u * .16}")" cy="@FormattableString.Invariant($"{y + .81}")" r=".05" class="pu-pip" />
+                                }
                             }
                         </g>
                     }
@@ -1733,9 +1768,29 @@
                     {
                         <p class="shop-info-name">@info.Name <span class="tag">@(info.IsActive ? "Active" : "Passive")</span></p>
                         <p>@info.Effect</p>
+                        int level = _startUpgrades.GetValueOrDefault(info.Kind);
+                        var next = level < info.Upgrades.Length ? info.Upgrades[level] : null;
+                        @foreach (var owned in info.Upgrades.Take(level))
+                        {
+                            <p class="shop-owned">✓ @owned.Effect</p>
+                        }
+                        @if (next is not null)
+                        {
+                            <p class="shop-hint">Upgrade @(level + 1) of @info.Upgrades.Length: @next.Effect</p>
+                        }
+                        else if (level > 0)
+                        {
+                            <p class="shop-hint">Fully upgraded.</p>
+                        }
                         @if (_shopSlot is { } sk && _startPowerups.ContainsKey(sk))
                         {
-                            <button class="sell" @onclick="() => Sell(sk)">Sell for @info.SellPrice<span class="pts-unit">pts</span></button>
+                            <div class="shop-actions">
+                                <button class="sell" @onclick="() => Sell(sk)">Sell for @info.SellPrice(level)<span class="pts-unit">pts</span></button>
+                                @if (next is not null)
+                                {
+                                    <button class="sell" disabled="@(_points < next.Cost)" @onclick="() => UpgradeAt(sk)">Upgrade for @next.Cost<span class="pts-unit">pts</span></button>
+                                }
+                            </div>
                         }
                         else if (!CanBuy(info))
                         {
@@ -1752,18 +1807,18 @@
                     }
                     else
                     {
-                        <p class="shop-hint">Drag a powerup onto an empty tail segment to buy it. Tap one on your tail to sell it for half.</p>
+                        <p class="shop-hint">Drag a powerup onto an empty tail segment to buy it. Tap one on your tail to upgrade or sell it.</p>
                     }
                 </div>
                 <div class="shop-cards @(_dragging && IsDropTarget("sell") ? "can-drop" : null) @(_dragging && _dragOver == "sell" && IsDropTarget("sell") ? "over" : null)" data-drop="sell">
                     @foreach (var p in Powerups.All)
                     {
                         var def = p;
-                        <div class="shop-card @(CanBuy(p) ? null : "poor") @(_shopInfo == p.Kind && _shopSlot is null ? "selected" : null)"
+                        <div class="shop-card @(CanBuy(p) ? null : "poor") @(_shopInfo == p.Kind ? "selected" : null)"
                              @onpointerdown="e => CardDown(e, def)">
                             <svg viewBox="0 0 1 1" width="28" height="28" aria-hidden="true"><PowerupIcon Kind="p.Kind" /></svg>
                             <span class="shop-card-name">@p.Name</span>
-                            <span class="shop-card-cost">@p.Cost<span class="pts-unit">pts</span></span>
+                            <span class="shop-card-cost">@if (Carried(p)) { <text>On tail</text> } else { @p.Cost<span class="pts-unit">pts</span> }</span>
                         </div>
                     }
                 </div>
@@ -1853,7 +1908,7 @@
     private void StartTest()
     {
         _level = LevelGenerator.TestRoom(_testRoom!, Random.Shared.Next());
-        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
+        _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff, _startUpgrades);
         CancelHold();
     }
 
