@@ -39,12 +39,12 @@ html, body {
 
 .game { overflow: hidden; }
 /* One cell is the same size on screen as in the room editor, whose 11 by 17 grid fits the window less its
-   8px edges, 50px header and 46px footer bar (the game's header is 14px taller, for a row of
+   8px edges, 50px header and 46px footer bar (the game's header is 17px taller, for a row of
    objectives). The board's box is its 12 by 18 viewBox at that size, with
-   the room (half a cell in from the box's edges) centred across, its top 64px down, under the header. The level beyond it still draws (overflow visible) out to the window's edges. */
+   the room (half a cell in from the box's edges) centred across, its top 67px down, under the header. The level beyond it still draws (overflow visible) out to the window's edges. */
 .board {
-    --tile: min(calc((100vw - 16px) / 11), calc((100dvh - 118px) / 17));
-    display: block; position: absolute; left: 50%; top: calc(64px - var(--tile) / 2);
+    --tile: min(calc((100vw - 16px) / 11), calc((100dvh - 121px) / 17));
+    display: block; position: absolute; left: 50%; top: calc(67px - var(--tile) / 2);
     width: calc(var(--tile) * 12); height: calc(var(--tile) * 18);
     transform: translateX(-50%); overflow: visible;
 }
