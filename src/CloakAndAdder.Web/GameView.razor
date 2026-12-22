@@ -297,14 +297,9 @@
         @if (_editorOpen)
         {
         }
-        else if (_titleOpen)
+        else if (_choices is not null)
         {
-            <div class="overlay title-screen" @onpointerdown:stopPropagation>
-                <div class="title-box">
-                    <h1 class="title">Cloak <span>and</span> Adder</h1>
-                    <button class="start-btn" @onclick="StartRun">Start</button>
-                </div>
-            </div>
+            @ChoicePanel
         }
         else if (_shopOpen)
         {
@@ -344,6 +339,7 @@
                         <p class="level-result">
                             @(game.ObjectiveDone ? $"Objective done: {ObjectiveName(game.Level.Objective)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(game.Level.Objective)}")
                             <br />Coins: @game.CoinsCollected × @CoinPoints = +@(game.CoinsCollected * CoinPoints)
+                            <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
                             <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
                         </p>
                     }
@@ -640,7 +636,7 @@
     private bool _editorOpen;
     private string _editorRoom = ""; // the room the editor opens on
     private bool _menuOpen;
-    private bool Paused => _roomsOpen || _editorOpen || _titleOpen || _shopOpen;
+    private bool Paused => _roomsOpen || _editorOpen || _titleOpen || _shopOpen || _choices is not null;
     private string _poolDraft = "";
     private string? _poolError;
 
@@ -746,7 +742,10 @@
         catch { /* storage unavailable: keep the default */ }
 
         await PublishSettings();
+        // A level behind the title screen until the player chooses the first one.
+        _levelRooms = LevelGenerator.StandardRooms(_levelNumber);
         StartLevel();
+        OfferLevels();
         _ = RunClock();
         _self = DotNetObjectReference.Create(this);
         try { await JS.InvokeVoidAsync("cloakAndAdder.listenForEditor", _self); } catch { /* no way back from the editor but reloading */ }
@@ -776,11 +775,62 @@
 
     private void StartLevel()
     {
-        int rooms = Math.Min(2 + _levelNumber, 8);
-        _level = LevelGenerator.Generate(_pool!, _levelSeed, rooms, _config.CoinsForLevel(_levelNumber), _runRooms);
+        Play(LevelGenerator.GenerateSized(_pool!, _levelSeed, _levelRooms, _config.CoinsForLevel(_levelNumber), _runRooms));
+    }
+
+    private void Play(Level level)
+    {
+        _level = level;
         _game = new Game(_level, _config, _startLength, _startFood, _startPowerups, _startOff);
         CancelHold();
     }
+
+    /// <summary>The levels to choose the next one from, or null while none are offered.</summary>
+    private List<Level>? _choices;
+    /// <summary>The room count of the level chosen, for a new layout of it.</summary>
+    private int _levelRooms;
+
+    private void OfferLevels()
+    {
+        CancelHold();
+        _choices = LevelGenerator.Choices(_pool!, Random.Shared, _levelNumber, _config.CoinsForLevel(_levelNumber), _runRooms);
+    }
+
+    private async Task Choose(Level level)
+    {
+        _choices = null;
+        _titleOpen = false;
+        _levelSeed = level.Seed;
+        _levelRooms = level.Rooms.Count;
+        Play(level);
+        // The card goes with the panel: keys go back to the game.
+        await _root.FocusAsync();
+    }
+
+    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every coin and the best move bonus.</summary>
+    private RenderFragment ChoicePanel => __builder =>
+    {
+        <div class="overlay shop @(_titleOpen ? "title-screen" : null)" @onpointerdown:stopPropagation>
+            <div class="shop-panel">
+                @if (_titleOpen)
+                {
+                    <h1 class="title">Cloak <span>and</span> Adder</h1>
+                }
+                <h2 class="choice-head">Choose level @_levelNumber of @RunLevels</h2>
+                @foreach (var level in _choices!)
+                {
+                    int size = MoveScore.SizePoints(level, _levelNumber), coins = level.Coins.Count * CoinPoints;
+                    int moves = MoveScore.Points(0, MoveScore.Par(level));
+                    <button class="level-card" @onclick="() => Choose(level)">
+                        <span class="level-rooms">@level.Rooms.Count rooms</span>
+                        <span class="level-max">up to @(ObjectivePoints + size + coins + moves)<span class="pts-unit">pts</span></span>
+                        <span class="level-objective">Objective: @ObjectiveName(level.Objective)</span>
+                        <span class="level-parts">Objective +@ObjectivePoints · size @Signed(size) · coins +@coins · moves +@moves</span>
+                    </button>
+                }
+            </div>
+        </div>
+    };
 
     /// <summary>A completely new layout for the current level.</summary>
     private void Regenerate()
@@ -866,7 +916,7 @@
 
     private void Continue()
     {
-        if (_shopOpen || _game is null || _game.Status == GameStatus.Playing) return;
+        if (_shopOpen || _choices is not null || _game is null || _game.Status == GameStatus.Playing) return;
         if (_testRoom is not null) { StartTest(); return; }
         if (RunOver) { _ = ShowTitle(); return; }
         if (_game.Status == GameStatus.Escaped)
@@ -880,6 +930,9 @@
                 _runObjectives++;
                 _points += ObjectivePoints;
             }
+            int sizePoints = Math.Max(-_points, MoveScore.SizePoints(_game.Level, _levelNumber));
+            _runSizePoints += sizePoints;
+            _points += sizePoints;
             int movePoints = MovePoints(_game, _points);
             _runMovePoints += movePoints;
             _points += movePoints;
@@ -1066,13 +1119,15 @@
     private int _runClean;
     /// <summary>Move points added or taken in the levels already cleared this run.</summary>
     private int _runMovePoints;
+    /// <summary>Size points added or taken in the levels already cleared this run.</summary>
+    private int _runSizePoints;
     /// <summary>Points a coin is worth.</summary>
     private const int CoinPoints = 10;
     /// <summary>Points for clearing a level with its objective done.</summary>
     private const int ObjectivePoints = 50;
 
     /// <summary>The snake died, or cleared the last level: the run's score shows. There is no retrying a level.</summary>
-    private bool RunOver => _testRoom is null && !_shopOpen && _game is { Status: not GameStatus.Playing } game
+    private bool RunOver => _testRoom is null && !_shopOpen && _choices is null && _game is { Status: not GameStatus.Playing } game
         && (game.Status != GameStatus.Escaped || _levelNumber >= RunLevels);
 
     /// <summary>Back to level 1 with the starting snake and no points, rooms or score.</summary>
@@ -1090,16 +1145,17 @@
         _runCoins = 0;
         _runObjectives = 0;
         _runMovePoints = 0;
+        _runSizePoints = 0;
         _runClean = 0;
+        _choices = null;
     }
 
-    /// <summary>The Start button: a new run of <see cref="RunLevels"/> levels, from level 1.</summary>
+    /// <summary>A new run of <see cref="RunLevels"/> levels: the choice of level 1.</summary>
     private async Task StartRun()
     {
-        _titleOpen = false;
         _menuOpen = false;
         ResetRun();
-        Regenerate();
+        OfferLevels();
         await _root.FocusAsync();
     }
 
@@ -1108,7 +1164,8 @@
     {
         _titleOpen = true;
         _menuOpen = false;
-        CancelHold();
+        ResetRun();
+        OfferLevels();
         await _root.FocusAsync();
     }
 
@@ -1127,12 +1184,16 @@
         _ => game.Alerted ? "No alerts ✗" : "No alerts",
     };
 
+    /// <summary>What the level's size adds to the points held once it is cleared: a penalty never takes them below zero.</summary>
+    private int SizePoints(Game game) => Math.Max(-HeldBeforeSize(game), MoveScore.SizePoints(game.Level, _levelNumber));
+
+    private int HeldBeforeSize(Game game) => _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0);
+
     /// <summary>What the level's move count adds to <paramref name="held"/> points: a penalty never takes them below zero.</summary>
     private static int MovePoints(Game game, int held) => Math.Max(-held, MoveScore.Points(game.Moves, MoveScore.Par(game.Level)));
 
     /// <summary>The same for the level just cleared, before its points are banked.</summary>
-    private int MovePoints(Game game) =>
-        MovePoints(game, _points + game.CoinsCollected * CoinPoints + (game.ObjectiveDone ? ObjectivePoints : 0));
+    private int MovePoints(Game game) => MovePoints(game, HeldBeforeSize(game) + SizePoints(game));
 
     private static string Signed(int points) => points > 0 ? $"+{points}" : points.ToString();
 
@@ -1150,8 +1211,10 @@
         int objectives = _runObjectives + (cleared && game.ObjectiveDone ? 1 : 0);
         int levelMoves = cleared ? MovePoints(game) : 0;
         int moves = _runMovePoints + levelMoves;
-        int held = _points + game.CoinsCollected * CoinPoints + (cleared && game.ObjectiveDone ? ObjectivePoints : 0) + levelMoves;
-        int earned = coins * CoinPoints + objectives * ObjectivePoints + moves;
+        int levelSize = cleared ? SizePoints(game) : 0;
+        int size = _runSizePoints + levelSize;
+        int held = _points + game.CoinsCollected * CoinPoints + (cleared && game.ObjectiveDone ? ObjectivePoints : 0) + levelSize + levelMoves;
+        int earned = coins * CoinPoints + objectives * ObjectivePoints + size + moves;
         int clean = _runClean + (cleared && !game.Alerted ? 1 : 0);
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -1159,6 +1222,7 @@
         {
             new("Coins collected", $"{coins} × {CoinPoints}", (coins * CoinPoints).ToString()),
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString()),
+            new("Level size", "", Signed(size)),
             new("Move bonus", "", Signed(moves)),
         };
         if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString()));
@@ -1239,9 +1303,10 @@
             _skipRender = true;
             return;
         }
-        if (_titleOpen)
+        if (_choices is { } choices)
         {
-            if (e.Key is "Enter" or " ") _ = StartRun();
+            // 1, 2 and 3 pick a card; Tab and Enter work on the cards themselves.
+            if (int.TryParse(e.Key, out int n) && n >= 1 && n <= choices.Count) _ = Choose(choices[n - 1]);
             else _skipRender = true;
             return;
         }
@@ -1473,7 +1538,7 @@
         _shopOpen = false;
         _dragKind = null;
         _levelNumber = Math.Min(_levelNumber + 1, RunLevels);
-        Regenerate();
+        OfferLevels();
         // The shop's button goes with it: keys go back to the game.
         await _root.FocusAsync();
     }
@@ -1838,7 +1903,7 @@
         _remoteSelected = false;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolSourceStorageKey, "local"); } catch { }
         ResetRun();
-        Regenerate();
+        OfferLevels();
         await CloseRooms();
     }
 
@@ -1850,7 +1915,7 @@
         _remoteSelected = false;
         try { await JS.InvokeVoidAsync("localStorage.setItem", PoolSourceStorageKey, "local"); } catch { }
         ResetRun();
-        Regenerate();
+        OfferLevels();
         await CloseRooms();
     }
 

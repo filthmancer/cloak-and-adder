@@ -10,9 +10,24 @@ namespace CloakAndAdder.Core;
 /// </summary>
 public static class LevelGenerator
 {
+    /// <summary>The number of rooms a level of a run is expected to have; choices vary by up to level + 1 either way.</summary>
+    public static int StandardRooms(int levelNumber) => 4 * levelNumber;
+
+    /// <summary>A level of exactly <paramref name="rooms"/> rooms (2 or more), a quarter of them on side branches.</summary>
+    public static Level GenerateSized(RoomPool pool, int seed, int rooms, int coins = 0, IReadOnlyCollection<string>? avoid = null) =>
+        Generate(pool, seed, rooms - rooms / 4, coins, avoid, rooms / 4);
+
+    /// <summary>The levels offered as level <paramref name="levelNumber"/> of a run, each with a different number of rooms.</summary>
+    public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int coins = 0, IReadOnlyCollection<string>? avoid = null)
+    {
+        int standard = StandardRooms(levelNumber), spread = levelNumber + 1;
+        return Enumerable.Range(standard - spread, 2 * spread + 1).OrderBy(_ => rng.Next()).Take(3).Order()
+            .Select(rooms => GenerateSized(pool, rng.Next(), rooms, coins, avoid)).ToList();
+    }
+
     /// <param name="coins">How many coins the level holds: reward spots first, then topped up at random.</param>
     /// <param name="avoid">Room ids to leave out where another room fits, such as those earlier levels of a run used.</param>
-    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int coins = 0, IReadOnlyCollection<string>? avoid = null)
+    public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int coins = 0, IReadOnlyCollection<string>? avoid = null, int? branches = null)
     {
         avoid ??= Array.Empty<string>();
         var rng = new Random(seed);
@@ -33,15 +48,15 @@ public static class LevelGenerator
         var needs = new Dictionary<Cell, char> { [path[0]] = 'S', [path[^1]] = 'X' };
         for (int i = 0; i + 1 < path.Count; i++) Connect(doors, path[i], path[i + 1]);
 
-        int branches = path.Count > 2 ? mainPathRooms / 3 : 0;
-        for (int i = 0; i < branches; i++)
+        for (int i = 0; i < (branches ?? mainPathRooms / 3); i++)
         {
-            var from = path[rng.Next(1, path.Count - 1)];
-            var free = DirExtensions.All.Select(from.Step).Where(n => !doors.ContainsKey(n)).ToList();
-            if (free.Count == 0) continue;
-            var side = free[rng.Next(free.Count)];
+            // Off any path room but the two ends that still has a free side, so the level gets every room asked for.
+            var free = path.Skip(1).SkipLast(1).SelectMany(from => DirExtensions.All.Select(d => (From: from, Side: from.Step(d))))
+                .Where(b => !doors.ContainsKey(b.Side)).ToList();
+            if (free.Count == 0) break;
+            var (at, side) = free[rng.Next(free.Count)];
             doors[side] = new();
-            Connect(doors, from, side);
+            Connect(doors, at, side);
         }
 
         // 2. Pick a room template for every slot and stamp it.

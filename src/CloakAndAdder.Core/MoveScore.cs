@@ -19,4 +19,7 @@ public static class MoveScore
     private const int MovesPerRoom = 50;
 
     public static int Par(Level level) => MovesPerRoom * level.Rooms.Count;
+
+    /// <summary>Points for clearing a level with more rooms than is standard for it, or against it for fewer.</summary>
+    public static int SizePoints(Level level, int levelNumber) => 10 * (level.Rooms.Count - LevelGenerator.StandardRooms(levelNumber));
 }

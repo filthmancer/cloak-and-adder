@@ -339,6 +339,15 @@ textarea {
 .shop-card.poor { opacity: .45; cursor: default; }
 .shop-card.selected { border-color: var(--text); }
 .shop-next { align-self: stretch; padding: 12px; font-weight: 700; background: var(--exit); border-color: var(--exit); }
+/* The three levels to choose the next one from. */
+.choice-head { margin: 0; font-size: 18px; text-align: center; }
+.level-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: baseline; padding: 12px; background: #232a31; border: 1px solid #36404a; border-radius: 8px; text-align: left; }
+.level-card:hover, .level-card:focus-visible { border-color: var(--text); }
+.level-rooms { font-weight: 700; font-size: 18px; }
+.level-max { font: 600 16px ui-monospace, Menlo, Consolas, monospace; }
+.level-objective, .level-parts { grid-column: 1 / -1; }
+.level-objective { font-size: 14px; }
+.level-parts { font-size: 12px; color: #9aa6b2; }
 .shop-ghost { position: fixed; z-index: 20; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 6px; box-sizing: border-box; border-radius: 10px; background: #232a31; border: 1px solid #fde047; pointer-events: none; }
 .shop-ghost svg { width: 100%; height: 100%; display: block; }
 
@@ -359,8 +368,7 @@ input, textarea, select, [contenteditable], .rooms-panel { -webkit-user-select: 
 
 /* Title screen: under the info button and help panel (z-index 4), which stay usable. */
 .overlay.title-screen { z-index: 3; background: var(--void); }
-.title-box { display: grid; gap: 28px; justify-items: center; width: min(360px, 100%); }
-.title { margin: 0; font-size: clamp(40px, 12vw, 64px); line-height: 1; text-align: center; letter-spacing: .02em; color: var(--snake); }
+.title { margin: 8px 0; font-size: clamp(40px, 12vw, 64px); line-height: 1; text-align: center; letter-spacing: .02em; color: var(--snake); }
 .title span { display: block; margin: 6px 0; font-size: .45em; color: var(--text); font-weight: 400; letter-spacing: .2em; text-transform: uppercase; }
 .start-btn { width: 100%; padding: 14px 0; font: 600 20px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .08em; color: var(--void); background: var(--snake); border: 0; border-radius: 12px; cursor: pointer; }
 .start-btn:hover, .start-btn:focus-visible { background: #5ee396; }

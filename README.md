@@ -74,9 +74,13 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
   clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings change without closing the menu and, like the step length and
   motion time, are saved on the device.
-- **Runs:** the page opens on a title screen (the **i** button works there too). **Start** begins a
-  run of 4 levels from level 1 with the starting snake and no points. Rooms used in earlier levels of
+- **Runs:** the page opens on a title screen (the **i** button works there too). Choosing a level there
+  begins a run of 4 levels with the starting snake and no points. Rooms used in earlier levels of
   the run are left out of later ones wherever another room fits.
+- **Choosing a level:** before each level (after the shop) you pick one of three, shown with their room
+  count, objective and the most they can score (keys 1 to 3 work too). Level N has 4 × N rooms as
+  standard, and the choices vary by up to N + 1 either way. Clearing a level scores 10 points for each
+  room over the standard, and takes 10 for each room under it (never below zero points).
 - **Objectives and points:** each level gets one objective, picked at random from those it allows:
   **eat every guard** (only in levels with guards and no tanks), **collect every coin** (levels with
   coins), or **no alerts** (reach the exit with no guard ever alerted; sussing is fine). Clearing the
