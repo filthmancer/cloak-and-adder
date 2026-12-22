@@ -60,6 +60,10 @@ public sealed class GameConfig
     /// again once it is there, one cell short of it and looking at it, before it heads back to its route.
     /// </summary>
     public int SussPauseSteps { get; set; } = 1;
+    /// <summary>A guard that sees a tail segment goes suss and looks over there. The tail never alerts it.</summary>
+    public bool TailSuss { get; set; }
+    /// <summary>Once the head has left a sussing guard's sight, later sightings in its outer sight no longer move its target.</summary>
+    public bool HoldSussTarget { get; set; }
     /// <summary>Steps a chasing guard stands still after running into the snake's head.</summary>
     public int HitWaitSteps { get; set; } = 3;
     /// <summary>Steps the head must stay out of a chasing guard's sight before the guard gives up.</summary>
@@ -115,6 +119,8 @@ public sealed class Guard
     internal int Unseen;
     /// <summary>A sussing guard has got where it was going and stands looking, before it heads back to its route.</summary>
     internal bool SussArrived;
+    /// <summary>Its target stays where it is: see <see cref="GameConfig.HoldSussTarget"/>.</summary>
+    internal bool TargetHeld;
     /// <summary>Set the step a guard spots the head: it keeps its facing until its next world step, then turns.</summary>
     internal bool HoldFacing;
     /// <summary>Whether the guard saw the head last step, so it notices the step the head slips out of view.</summary>
@@ -1482,7 +1488,7 @@ public sealed class Game
     /// The guard sees the head in its outer sight: it susses, standing for its pause before it walks over to
     /// look. It turns to face the head on its next step.
     /// </summary>
-    private void Spot(Guard g)
+    private void Spot(Guard g, Cell at)
     {
         StopWalk(g);
         EndRattle(g);
@@ -1492,7 +1498,8 @@ public sealed class Game
         g.HoldFacing = true;
         g.ModeClock = Math.Max(1, Config.SussPauseSteps);
         g.Unseen = 0;
-        g.LastSeen = Head;
+        g.TargetHeld = false;
+        g.LastSeen = at;
         g.LastHeading = Heading;
     }
 
@@ -1507,7 +1514,7 @@ public sealed class Game
         bool wasAlerted = Alerted;
         Alerted = true;
         g.Mode = GuardMode.Chase;
-        g.SussArrived = false;
+        g.SussArrived = g.TargetHeld = false;
         g.HoldFacing = true;
         g.ModeClock = 0;
         g.Unseen = 0;
@@ -1909,6 +1916,16 @@ public sealed class Game
             }
     }
 
+    /// <summary>The segment nearest the head that the guard can see, the head aside. None while the snake is hidden.</summary>
+    private Cell? TailSeenBy(Guard g)
+    {
+        if (Hidden) return null;
+        var seen = VisibleCells(g).ToHashSet();
+        foreach (var c in _snake)
+            if (c != Head && seen.Contains(c)) return c;
+        return null;
+    }
+
     /// <summary>
     /// Guards that see the head in their inner sight are alerted and chase it; in their outer sight they suss.
     /// Sussing and chasing guards turn to keep it in view. A chasing guard that has not seen the head for
@@ -1929,7 +1946,12 @@ public sealed class Game
             }
             else if (sees && g.Mode is GuardMode.Patrol or GuardMode.Search or GuardMode.Return)
             {
-                Spot(g);
+                Spot(g, Head);
+                turned = true;
+            }
+            else if (!sees && !g.IsAlerted && Config.TailSuss && TailSeenBy(g) is { } tail)
+            {
+                Spot(g, tail);
                 turned = true;
             }
             else if (g.IsAlerted)
@@ -1945,6 +1967,7 @@ public sealed class Game
                     aim = g.LastSeen = Head;
                     g.LastHeading = Heading;
                 }
+                if (!sees && g.SawHead && g.Mode == GuardMode.Suss && Config.HoldSussTarget) g.TargetHeld = true;
                 // A guard that has just spotted the head turns on its next world step, not before.
                 if (g.HoldFacing && worldStepped) g.HoldFacing = false;
                 if (!g.HoldFacing && (g.StepClock == 0 || slipped) && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
@@ -1959,7 +1982,7 @@ public sealed class Game
                     Alert(g);
                     sees = true;
                 }
-                else if (sees)
+                else if (sees && !(g.Mode == GuardMode.Suss && g.TargetHeld && Config.HoldSussTarget))
                 {
                     // A sussing guard that sees the head somewhere new goes to look there instead.
                     if (g.Mode == GuardMode.Suss && g.SussArrived && Head != g.LastSeen)

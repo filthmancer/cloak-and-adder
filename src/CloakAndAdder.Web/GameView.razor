@@ -499,6 +499,13 @@
         new(OtherSection, "Level intel multiplier", c => c.LevelIntelMultiplier, (c, v) => c.LevelIntelMultiplier = v, 0, 20, 1),
     };
 
+    /// <summary>Every on/off value in <see cref="GameConfig"/> but <see cref="GameConfig.TurnBased"/>.</summary>
+    private static readonly (string Section, string Label, Func<GameConfig, bool> Get, Action<GameConfig, bool> Set)[] Toggles =
+    {
+        (AlertSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
+        (AlertSection, "Hold suss target", c => c.HoldSussTarget, (c, v) => c.HoldSussTarget = v),
+    };
+
     private RenderFragment MenuList => __builder =>
     {
         <div class="menu-list" role="menu">
@@ -515,6 +522,11 @@
                         @foreach (var setting in Settings.Where(s => s.Section == group))
                         {
                             @Num(setting.Label, setting.Get(_config), setting.Min, setting.Max, by => ChangeSetting(setting, by * setting.Step))
+                        }
+                        @foreach (var toggle in Toggles.Where(t => t.Section == group))
+                        {
+                            bool on = toggle.Get(_config);
+                            <button role="menuitemcheckbox" aria-checked="@(on ? "true" : "false")" @onclick="() => { toggle.Set(_config, !on); return SaveSettings(); }">@toggle.Label: @(on ? "On" : "Off")</button>
                         }
                         @if (group == AlertSection)
                         {
@@ -758,7 +770,10 @@
         {
             var json = await JS.InvokeAsync<string?>("localStorage.getItem", ConfigStorageKey);
             if (!string.IsNullOrWhiteSpace(json) && System.Text.Json.JsonSerializer.Deserialize<GameConfig>(json) is { } saved)
+            {
                 foreach (var s in Settings) s.Set(_config, Math.Clamp(s.Get(saved), s.Min, s.Max));
+                foreach (var t in Toggles) t.Set(_config, t.Get(saved));
+            }
             else if (!string.IsNullOrWhiteSpace(oldConfig) && System.Text.Json.JsonSerializer.Deserialize<GameConfig>(oldConfig) is { } old)
             {
                 // Times saved in steps of half a move (or whatever the snake's speed was) become snake moves, rounded up.
@@ -902,6 +917,7 @@
     {
         var defaults = new GameConfig();
         foreach (var s in Settings) s.Set(_config, s.Get(defaults));
+        foreach (var t in Toggles) t.Set(_config, t.Get(defaults));
         await SaveSettings();
     }
 
