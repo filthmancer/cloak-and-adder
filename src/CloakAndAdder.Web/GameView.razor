@@ -261,7 +261,7 @@
                     <span class="hud-room">@RoomName(game)</span>
                     <span class="hud-pool" title="@(_testRoom is null ? "The room pool this level was built from, as selected in the editor" : "Trying a room from the editor: the pencil goes back to it")">@(_testRoom is not null ? $"Testing {_testRoom.Id}" : _remoteSelected ? "Remote pool" : "Local pool")</span>
                 </span>
-                <button class="icon" @onclick="Regenerate" aria-label="New layout for this level" title="New layout for this level">
+                <button class="icon" @onclick="RestartRoomButton" disabled="@(!game.CanRestartRoom)" aria-label="Restart room, costs a tail segment" title="Restart room (R): costs a tail segment">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                 </button>
                 <span class="menu">
@@ -326,7 +326,19 @@
                             <br />Coins: @game.CoinsCollected × @CoinPoints = +@(game.CoinsCollected * CoinPoints)
                         </p>
                     }
-                    <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the shop and the next level" : "Tap or press Enter to retry")</p>
+                    @if (game.Status == GameStatus.Trapped && game.CanRestartRoom)
+                    {
+                        <p>You will lose a tail segment and restart the room.</p>
+                        <button class="start-btn">Restart room</button>
+                    }
+                    else
+                    {
+                        @if (game.Status == GameStatus.Trapped)
+                        {
+                            <p>No tail segment left to restart the room with.</p>
+                        }
+                        <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : game.Status == GameStatus.Escaped ? "Tap or press Enter for the shop and the next level" : "Tap or press Enter to retry")</p>
+                    }
                 </div>
             </div>
         }
@@ -507,6 +519,7 @@
                             @* The game in play, changed at once; not saved. *@
                             @Num("Tail segments", debugGame.Length - 1, 0, MaxDebugTail, by => { debugGame.SetTailSegments(debugGame.Length - 1 + by); return Task.CompletedTask; })
                             <button role="menuitem" @onclick="DebugShop">Show shop</button>
+                            <button role="menuitem" @onclick="() => { _menuOpen = false; Regenerate(); }">New layout</button>
                         }
                         @if (group == OtherSection)
                         {
@@ -614,7 +627,7 @@
     private static readonly string[] KeyColors = { "#f5c542", "#22d3ee", "#e879f9", "#fb923c" };
 
     private readonly GameConfig _config = new() { TurnBased = true };
-    /// <summary>Seed of the current layout. A retry after failing keeps it; the restart button rolls a new one.</summary>
+    /// <summary>Seed of the current layout. A retry after failing keeps it; "New layout" (Debug menu) rolls a new one.</summary>
     private int _levelSeed = Random.Shared.Next();
     private readonly CancellationTokenSource _cts = new();
 
@@ -842,6 +855,24 @@
         try { await JS.InvokeVoidAsync("localStorage.setItem", TargetsStorageKey, _showTargets ? "1" : "0"); } catch { }
     }
 
+    /// <summary>Puts the room back as the snake came into it, for a tail segment.</summary>
+    private void RestartRoom()
+    {
+        if (_game?.RestartRoom() != true) return;
+        CancelHold();
+        // Jump there, as at a level start: no pan, glide or sight sweep.
+        _cameraGame = null;
+        _sweptStep = null;
+        _heldWorld = null;
+    }
+
+    private async Task RestartRoomButton()
+    {
+        RestartRoom();
+        // Keep the keys working, and Enter off this button.
+        await _root.FocusAsync();
+    }
+
     /// <summary>Plays the same layout again from the start.</summary>
     private void Restart()
     {
@@ -852,6 +883,7 @@
     private void Continue()
     {
         if (_shopOpen || _game is null || _game.Status == GameStatus.Playing) return;
+        if (_game.Status == GameStatus.Trapped && _game.CanRestartRoom) { RestartRoom(); return; }
         if (_testRoom is not null) { StartTest(); return; }
         if (RunOver) { _ = ShowTitle(); return; }
         if (_game.Status == GameStatus.Escaped)
@@ -1216,7 +1248,7 @@
             StartHold(d);
         }
         else if (e.Key is "Enter" or " ") Continue();
-        else if (e.Key is "r" or "R") Regenerate();
+        else if (e.Key is "r" or "R") RestartRoom();
         else _skipRender = true;
     }
 

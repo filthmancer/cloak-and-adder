@@ -297,9 +297,80 @@ public sealed class Game
         _coins.UnionWith(level.Coins);
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
+        _restoreRoom = RememberRoom();
         UpdateGates();
         UpdateVision();
         UpdateAlerts(false);
+    }
+
+    /// <summary>Puts the game back as it was when the snake entered the room it is in (the spawn, in the first).</summary>
+    private Action _restoreRoom;
+
+    /// <summary>
+    /// Everything a room restart undoes. Only the room the snake is in changes, so this takes the whole game.
+    /// What has happened stays happened: alerts, burns, moves and the clocks that animations run on.
+    /// </summary>
+    private Action RememberRoom()
+    {
+        var (snake, heading, moved, room) = (_snake.ToArray(), Heading, HasMoved, ActiveRoom);
+        var (length, food, growPops, eaten, coinsCollected) = (Length, Food, _growPops, GuardsEaten, CoinsCollected);
+        var (ouroboros, sentry, roomTurn) = (_ouroborosUsed, _sentryUsed, RoomTurn(ActiveRoom));
+        var guards = Guards.Select(g => g.Copy()).ToList();
+        var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
+        var (crates, coins, shut, held) = (_crates.ToArray(), _coins.ToArray(), _shut.ToArray(), _held.ToArray());
+        var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
+        var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
+
+        static void Fill<T>(ICollection<T> into, IEnumerable<T> from)
+        {
+            into.Clear();
+            foreach (var item in from) into.Add(item);
+        }
+        return () =>
+        {
+            Fill(_snake, snake);
+            (Heading, HasMoved, ActiveRoom, Length, Food, _growPops) = (heading, moved, room, length, food, growPops);
+            (GuardsEaten, CoinsCollected, _ouroborosUsed, _sentryUsed, _roomTurns[room]) = (eaten, coinsCollected, ouroboros, sentry, roomTurn);
+            // Copies again, so the room can be restarted more than once.
+            Fill(Guards, guards.Select(g => g.Copy()));
+            Fill(Keycards, keycards);
+            Fill(LockedDoors, doors);
+            Fill(KeysHeld, keys);
+            Fill(_crates, crates);
+            Fill(_coins, coins);
+            Fill(_shut, shut);
+            Fill(_held, held);
+            Fill(_broken, broken);
+            Fill(_splatters, splatters);
+            Fill(_digests, digests);
+            Fill(_rattlesUsed, rattles);
+            Fill(_heatShieldsUsed, shields);
+            _worldWait = 0;
+        };
+    }
+
+    /// <summary>Whether the room can be restarted: it takes a tail segment, so there must be one.</summary>
+    public bool CanRestartRoom => Status is GameStatus.Playing or GameStatus.Trapped && Length > 1;
+
+    /// <summary>
+    /// Puts the room back as it was when the snake came in, at the cost of the last tail segment (with any
+    /// powerup on it; Body Armour does not take it). Tail and armour lost in the room stay lost. False if it cannot.
+    /// </summary>
+    public bool RestartRoom()
+    {
+        if (!CanRestartRoom) return false;
+        int length = Length;
+        var powerups = _powerups.ToArray();
+        _restoreRoom();
+        _powerups.Clear();
+        foreach (var (slot, kind) in powerups) _powerups[slot] = kind;
+        // Back down to the length it had before restarting, unseen: those segments were already lost.
+        if (Length > length) LoseTail(Length - length);
+        _effects.Clear();
+        LoseTail(1);
+        Status = GameStatus.Playing;
+        AfterAbility();
+        return true;
     }
 
     /// <summary>The snake, crates and button doors as they are now.</summary>
@@ -447,7 +518,7 @@ public sealed class Game
         return true;
     }
 
-    /// <summary>After an ability: the guards look again, and the snake may have reached the exit or be stuck.</summary>
+    /// <summary>After an ability or a room restart: the guards look again, and the snake may have reached the exit or be stuck.</summary>
     private void AfterAbility()
     {
         // Ouroboros can change rooms, which sends guards back to their posts, on or off buttons.
@@ -465,6 +536,7 @@ public sealed class Game
         foreach (var g in Guards)
             if (g.Room == ActiveRoom) g.Reset(FreePost(g));
         ActiveRoom = Level.RoomOriginOf(Head);
+        _restoreRoom = RememberRoom();
     }
 
     /// <summary>The first cell of a guard's route with no crate on it and no other guard's post: where it can be put back.</summary>
@@ -581,7 +653,7 @@ public sealed class Game
 
     /// <summary>
     /// The snake is trapped when no neighbouring cell will ever let it in, and no ability would change that.
-    /// What being trapped costs is decided here.
+    /// It costs a room restart (<see cref="RestartRoom"/>), or the run with no tail segment left to pay with.
     /// </summary>
     private void CheckTrapped()
     {
@@ -712,10 +784,6 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
-        // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
-        // back where they started.
-        EnterRoomOfHead();
-
         if (_coins.Remove(Head)) CoinsCollected++;
         if (Keycards.Remove(Head, out int color))
         {
@@ -724,6 +792,9 @@ public sealed class Game
             foreach (var door in LockedDoors.Where(d => d.Value == color).Select(d => d.Key).ToList())
                 LockedDoors.Remove(door);
         }
+        // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
+        // back where they started. After the pickups, so a restart keeps what the way in picked up.
+        EnterRoomOfHead();
         return true;
     }
 
