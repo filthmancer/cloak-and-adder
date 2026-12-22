@@ -189,6 +189,7 @@ html, body {
 /* The header's buttons match the room editor's: 34px squares on the panel colour. */
 .hud button.icon { width: 34px; height: 34px; background: #232a31; border-color: #36404a; }
 .hud button.icon:hover { border-color: #9aa6b2; }
+.hud button.icon:disabled { opacity: .4; cursor: default; border-color: #36404a; }
 .hud button.icon[aria-expanded="true"] { background: #e8edf2; color: #0d1014; border-color: #e8edf2; }
 .editor-frame { position: absolute; inset: env(safe-area-inset-top) 0 0 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #0d1014; touch-action: auto; }
 button.icon { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; }

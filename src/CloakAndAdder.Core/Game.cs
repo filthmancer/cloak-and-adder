@@ -304,9 +304,80 @@ public sealed class Game
         _coins.UnionWith(level.Coins);
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
+        _restoreRoom = RememberRoom();
         UpdateGates();
         UpdateVision();
         UpdateAlerts(false);
+    }
+
+    /// <summary>Puts the game back as it was when the snake entered the room it is in (the spawn, in the first).</summary>
+    private Action _restoreRoom;
+
+    /// <summary>
+    /// Everything a room restart undoes. Only the room the snake is in changes, so this takes the whole game.
+    /// What has happened stays happened: alerts, burns, moves and the clocks that animations run on.
+    /// </summary>
+    private Action RememberRoom()
+    {
+        var (snake, heading, moved, room) = (_snake.ToArray(), Heading, HasMoved, ActiveRoom);
+        var (length, food, growPops, eaten, coinsCollected) = (Length, Food, _growPops, GuardsEaten, CoinsCollected);
+        var (ouroboros, sentry, roomTurn) = (_ouroborosUsed, _sentryUsed, RoomTurn(ActiveRoom));
+        var guards = Guards.Select(g => g.Copy()).ToList();
+        var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
+        var (crates, coins, shut, held) = (_crates.ToArray(), _coins.ToArray(), _shut.ToArray(), _held.ToArray());
+        var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
+        var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
+
+        static void Fill<T>(ICollection<T> into, IEnumerable<T> from)
+        {
+            into.Clear();
+            foreach (var item in from) into.Add(item);
+        }
+        return () =>
+        {
+            Fill(_snake, snake);
+            (Heading, HasMoved, ActiveRoom, Length, Food, _growPops) = (heading, moved, room, length, food, growPops);
+            (GuardsEaten, CoinsCollected, _ouroborosUsed, _sentryUsed, _roomTurns[room]) = (eaten, coinsCollected, ouroboros, sentry, roomTurn);
+            // Copies again, so the room can be restarted more than once.
+            Fill(Guards, guards.Select(g => g.Copy()));
+            Fill(Keycards, keycards);
+            Fill(LockedDoors, doors);
+            Fill(KeysHeld, keys);
+            Fill(_crates, crates);
+            Fill(_coins, coins);
+            Fill(_shut, shut);
+            Fill(_held, held);
+            Fill(_broken, broken);
+            Fill(_splatters, splatters);
+            Fill(_digests, digests);
+            Fill(_rattlesUsed, rattles);
+            Fill(_heatShieldsUsed, shields);
+            _worldWait = 0;
+        };
+    }
+
+    /// <summary>Whether the room can be restarted: it takes a tail segment, so there must be one.</summary>
+    public bool CanRestartRoom => Status is GameStatus.Playing or GameStatus.Trapped && Length > 1;
+
+    /// <summary>
+    /// Puts the room back as it was when the snake came in, at the cost of the last tail segment (with any
+    /// powerup on it; Body Armour does not take it). Tail and armour lost in the room stay lost. False if it cannot.
+    /// </summary>
+    public bool RestartRoom()
+    {
+        if (!CanRestartRoom) return false;
+        int length = Length;
+        var powerups = _powerups.ToArray();
+        _restoreRoom();
+        _powerups.Clear();
+        foreach (var (slot, kind) in powerups) _powerups[slot] = kind;
+        // Back down to the length it had before restarting, unseen: those segments were already lost.
+        if (Length > length) LoseTail(Length - length);
+        _effects.Clear();
+        LoseTail(1);
+        Status = GameStatus.Playing;
+        AfterAbility();
+        return true;
     }
 
     /// <summary>The snake, crates and button doors as they are now.</summary>
@@ -412,16 +483,35 @@ public sealed class Game
     /// </summary>
     public bool UseOuroboros()
     {
-        // Not while a guard is on the tail tip: the head cannot stand where a guard does.
-        if (Status != GameStatus.Playing || UsesLeft(PowerupKind.Ouroboros) == 0 || _snake.Count < 2 || Guards.Any(g => g.Position == _snake[^1])) return false;
+        if (!CanUseOuroboros) return false;
         _ouroborosUsed++;
+        SwapEnds();
+        EnterRoomOfHead();
+        AfterAbility();
+        return true;
+    }
+
+    /// <summary>Not while a guard is on the tail tip: the head cannot stand where a guard does.</summary>
+    private bool CanUseOuroboros => Status == GameStatus.Playing && UsesLeft(PowerupKind.Ouroboros) > 0 && _snake.Count >= 2
+        && !Guards.Any(g => g.Position == _snake[^1]);
+
+    private void SwapEnds()
+    {
         _snake.Reverse();
         var d = Head - _snake[1];
         Heading = DirExtensions.All.First(x => x.Dx() == d.X && x.Dy() == d.Y);
         HasMoved = true;
-        EnterRoomOfHead();
-        AfterAbility();
-        return true;
+    }
+
+    private bool OuroborosFrees()
+    {
+        if (!CanUseOuroboros) return false;
+        var (heading, moved) = (Heading, HasMoved);
+        SwapEnds();
+        bool frees = DirExtensions.All.Any(d => CanMove(d, stayersOnly: true));
+        _snake.Reverse();
+        (Heading, HasMoved) = (heading, moved);
+        return frees;
     }
 
     /// <summary>Rattle: every awake guard in the room turns to face <paramref name="dir"/>. Takes no step. False if it cannot.</summary>
@@ -435,7 +525,7 @@ public sealed class Game
         return true;
     }
 
-    /// <summary>After an ability: the guards look again, and the snake may have reached the exit or be stuck.</summary>
+    /// <summary>After an ability or a room restart: the guards look again, and the snake may have reached the exit or be stuck.</summary>
     private void AfterAbility()
     {
         // Ouroboros can change rooms, which sends guards back to their posts, on or off buttons.
@@ -443,7 +533,7 @@ public sealed class Game
         UpdateVision();
         if (Level[Head] == Tile.Exit) { Status = GameStatus.Escaped; return; }
         UpdateAlerts(false);
-        if (Status == GameStatus.Playing && !DirExtensions.All.Any(d => CanMove(d, guardsBlock: false))) Status = GameStatus.Trapped;
+        CheckTrapped();
     }
 
     /// <summary>Entering a room wakes it; the room left behind goes to sleep, its living guards back where they started.</summary>
@@ -453,6 +543,7 @@ public sealed class Game
         foreach (var g in Guards)
             if (g.Room == ActiveRoom) g.Reset(FreePost(g));
         ActiveRoom = Level.RoomOriginOf(Head);
+        _restoreRoom = RememberRoom();
     }
 
     /// <summary>The first cell of a guard's route with no crate on it and no other guard's post: where it can be put back.</summary>
@@ -493,12 +584,12 @@ public sealed class Game
     /// open floor cell of the same room (never a doorway or the next room), clear of guards, the snake,
     /// keycards and the exit.
     /// </summary>
-    private bool CanPush(Cell crate, Dir dir)
+    private bool CanPush(Cell crate, Dir dir, bool stayersOnly = false)
     {
         var to = crate.Step(dir);
         return IsOpen(to) && !Level.IsOnRoomBorder(to) && Level.RoomOriginOf(to) == Level.RoomOriginOf(crate)
             && Level[to] != Tile.Exit && !Keycards.ContainsKey(to) && !_snake.Contains(to)
-            && !Guards.Any(g => g.Position == to || g.WalkTo == to);
+            && !Guards.Any(g => (g.Position == to || g.WalkTo == to) && (!stayersOnly || Stays(g)));
     }
 
     private readonly HashSet<Cell> _shut = new(), _pressed = new(), _held = new();
@@ -535,7 +626,7 @@ public sealed class Game
     }
 
     /// <summary>Whether the snake can move this way on its next step.</summary>
-    public bool CanMove(Dir dir) => CanMove(dir, guardsBlock: true);
+    public bool CanMove(Dir dir) => CanMove(dir, stayersOnly: false);
 
     /// <summary>Whether moving this way would bite an alerted guard rather than move into a new cell.</summary>
     public bool WouldBite(Dir dir)
@@ -544,20 +635,40 @@ public sealed class Game
         return Guards.Any(g => g.Position == target && CanHit(g));
     }
 
-    /// <param name="guardsBlock">False to ignore guards in the way: they move, so they never trap the snake.</param>
-    private bool CanMove(Dir dir, bool guardsBlock)
+    /// <param name="stayersOnly">True to count only the guards in the way that will never move off (<see cref="Stays"/>).</param>
+    private bool CanMove(Dir dir, bool stayersOnly)
     {
         if (Status != GameStatus.Playing) return false;
         var body = _snake;
         if (HasMoved && dir == Heading.Opposite()) return false;
         var target = body[0].Step(dir);
-        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir)) && !CanBreak(target)) return false;
-        if (guardsBlock && Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir))) return false;
+        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)) return false;
+        if (Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir) && (!stayersOnly || Stays(g)))) return false;
         // The tail tip moves out of the way unless the snake is still growing.
         int solid = body.Count < Length ? body.Count : body.Count - 1;
         for (int i = 0; i < solid; i++)
             if (body[i] == target) return false;
         return true;
+    }
+
+    /// <summary>
+    /// Whether a guard in the way is there for good. In turn-based play the world only steps when the snake
+    /// moves, so a snake that cannot move leaves every guard where it is. In real time guards walk on (or
+    /// attack), so only a tank posted on one cell stays.
+    /// </summary>
+    private bool Stays(Guard g) => Config.TurnBased || (g.IsTank && g.Mode == GuardMode.Patrol && g.Route.All(c => c == g.Position));
+
+    /// <summary>
+    /// The snake is trapped when no neighbouring cell will ever let it in, and no ability would change that.
+    /// It costs a room restart (<see cref="RestartRoom"/>), or the run with no tail segment left to pay with.
+    /// </summary>
+    private void CheckTrapped()
+    {
+        if (Status != GameStatus.Playing || DirExtensions.All.Any(d => CanMove(d, stayersOnly: true))) return;
+        // Ouroboros moves the head to the other end; Rattle can turn a guard's back to the snake, to be eaten.
+        if (OuroborosFrees() || (UsesLeft(PowerupKind.Rattle) > 0 && DirExtensions.All.Any(d => !(HasMoved && d == Heading.Opposite())
+            && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && IsAwake(g) && !g.IsStunned)))) return;
+        Status = GameStatus.Trapped;
     }
 
     /// <summary>Whether the snake moved into a new cell on this step.</summary>
@@ -619,7 +730,7 @@ public sealed class Game
         if (Status != GameStatus.Playing) return;
         UpdateAlerts(world);
         ApplyGrates();
-        if (Status == GameStatus.Playing && !DirExtensions.All.Any(d => CanMove(d, guardsBlock: false))) Status = GameStatus.Trapped;
+        CheckTrapped();
     }
 
     /// <summary>Biting a guard from its side or back eats it. From in front, or into a tank, the way is blocked.</summary>
@@ -680,10 +791,6 @@ public sealed class Game
         Heading = dir;
         HasMoved = true;
         Moves++;
-        // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
-        // back where they started.
-        EnterRoomOfHead();
-
         if (_coins.Remove(Head)) CoinsCollected++;
         if (Keycards.Remove(Head, out int color))
         {
@@ -692,6 +799,9 @@ public sealed class Game
             foreach (var door in LockedDoors.Where(d => d.Value == color).Select(d => d.Key).ToList())
                 LockedDoors.Remove(door);
         }
+        // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
+        // back where they started. After the pickups, so a restart keeps what the way in picked up.
+        EnterRoomOfHead();
         return true;
     }
 
