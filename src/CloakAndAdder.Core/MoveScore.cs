@@ -16,9 +16,11 @@ public static class MoveScore
     }
 
     /// <summary>Moves par allows for each room of the level. Tune this first.</summary>
-    private const int MovesPerRoom = 40;
+    private const int MovesPerRoom = 50;
+    /// <summary>Moves par allows on top of the rooms' share.</summary>
+    private const int BaseMoves = 25;
 
-    public static int Par(Level level) => MovesPerRoom * level.Rooms.Count;
+    public static int Par(Level level) => BaseMoves + MovesPerRoom * level.Rooms.Count;
 
     /// <summary>Points for clearing a level with more rooms than is standard for it, or against it for fewer.</summary>
     public static int SizePoints(Level level, int levelNumber) => 20 * (level.Rooms.Count - LevelGenerator.StandardRooms(levelNumber));

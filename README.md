@@ -67,7 +67,7 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   length times the steps it needs). At 1 the snake glides for its whole move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
 - Dying ends the run: the score shows and there is no retrying the level. A snake folded right up with
-  no move passes turns (tap its head) until something lets it out; if nothing ever could, the run ends.
+  no move passes turns (tap the hourglass) until something lets it out; if nothing ever could, the run ends.
   While trying a room from the editor, the restart button (or R) puts it back for one tail segment.
 - **Held step time change** (menu section): while a movement input is held, each step shortens the step
   time by "Decrease amount" (default 10 ms; 0 turns this off), once every "Decrease step interval" steps
@@ -85,13 +85,13 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 40 moves a room, waits counted. Clearing a level within 60% of par scores 100 points,
+- **Moves:** par is 25 moves plus 50 a room, waits counted. Clearing a level within 60% of par scores 100 points,
   within 70% 75, within 80% 50 and within 90% 25. Slower scores nothing and never takes points away.
 - **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
   the briefcase** (levels with a reward spot to put it on: walk your head over it and reach the exit
-  with it on a tail segment that has no powerup or food; with none free you cannot pick it up, tapping
+  with it on a tail segment that has no powerup (one holding food will do); with none free you cannot pick it up, tapping
   it drops it where that segment is, and losing the segment destroys it). Clearing the
   level scores 100 points for each one done; each piece of intel collected is 10 points. The header shows both
   objectives and how far along they are, and the level-clear panel what it earned. Points are what the shop takes.
@@ -100,7 +100,8 @@ see your **head**, never your tail. Reach the exit of each level before the guar
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
 - The header shows the level of the run and the moves made against par (for example 2/4 - 37 / 160), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
-  button at the bottom left shows and hides how to play.
+  button at the bottom left shows and hides how to play. At the bottom right, the hourglass button waits a
+  turn (Space too), and the backpack button shows your tail and what it carries until you press **Close**.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled

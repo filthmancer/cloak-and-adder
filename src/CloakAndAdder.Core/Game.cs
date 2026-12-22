@@ -855,11 +855,11 @@ public sealed class Game
     /// <summary>The <see cref="StepCount"/> the head last walked over the briefcase with no empty segment to take it.</summary>
     public int BriefcaseRefusedStep { get; private set; } = int.MinValue / 2;
 
-    /// <summary>Takes the briefcase onto the empty segment nearest the head: one with no powerup and no food.</summary>
+    /// <summary>Takes the briefcase onto the empty segment nearest the head: one with no powerup. Food on it does not count.</summary>
     private void PickUpBriefcase()
     {
         if (Head != Briefcase) return;
-        for (int slot = 1; slot < Length - Food; slot++)
+        for (int slot = 1; slot < Length; slot++)
             if (!_powerups.ContainsKey(slot))
             {
                 (Briefcase, BriefcaseSlot) = (null, slot);
