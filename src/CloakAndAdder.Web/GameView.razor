@@ -186,6 +186,8 @@
                             <rect x="@(seen.X).126" y="@(seen.Y).126" width=".748" height=".748" rx=".238" class="last-seen" />
                         }
                     }
+                    @* Worked out before the loop: looking ahead swaps the guard list out while it runs. *@
+                    @{ var turns = holdWorld || game.Status != GameStatus.Playing ? null : game.NextTurns(); }
                     @foreach (var guard in game.Guards)
                     {
                         <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor), WorldDelayMs))">
@@ -196,6 +198,11 @@
                                     <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
                                 </g>
                             </g>
+                            @if (turns is not null && turns.TryGetValue(guard, out int turnTo))
+                            {
+                                @* It turns on the next step: a chevron on the side it will face. *@
+                                <path d="M.34 .06L.5 -.1L.66 .06" class="turn-mark" transform="rotate(@turnTo .5 .5)" />
+                            }
                             @if (guard.IsStunned)
                             {
                                 @* Stunned by venom: a ring of dots over its head, and it neither moves nor sees. *@
@@ -212,16 +219,6 @@
                                 {
                                     <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark chase" /><circle cx=".5" cy=".03" r=".07" class="alert-mark chase" />
                                 }
-                            }
-                            else if (game.WaitDots(guard) is var dots and > 0)
-                            {
-                                @* Standing out a wait: gone on the last step, before it moves or turns. *@
-                                <g class="wait-dots">
-                                    @for (int d = 0; d < dots; d++)
-                                    {
-                                        <circle cx="@FormattableString.Invariant($"{.5 + (d - (dots - 1) / 2.0) * .22}")" cy="-.1" r=".08" />
-                                    }
-                                </g>
                             }
                         </g>
                     }
