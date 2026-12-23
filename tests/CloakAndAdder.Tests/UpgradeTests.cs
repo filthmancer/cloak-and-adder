@@ -37,13 +37,14 @@ public class UpgradeTests
     }
 
     [Fact]
-    public void ColdBloodHidesAWaitingSnakeAndAMoveMoreUpgraded()
+    public void ColdBloodHidesACoiledSnakeAndAMoveMoreUpgraded()
     {
-        var game = new Game(OpenRoom(), length: 4, powerups: On(PowerupKind.ColdBlood), upgrades: At(PowerupKind.ColdBlood, 1));
+        var game = new Game(OpenRoom(), length: 4, powerups: On(PowerupKind.ColdBlood, 3), upgrades: At(PowerupKind.ColdBlood, 1));
+        game.Step(Dir.E);
         game.Step(Dir.E);
         game.Step(Dir.E);
         Assert.False(game.Hidden);
-        game.Step(null, wait: true);
+        game.Step(null, coil: true);
         Assert.True(game.Hidden);
         game.Step(Dir.N);
         Assert.True(game.Hidden);
@@ -52,15 +53,15 @@ public class UpgradeTests
     }
 
     [Fact]
-    public void FoldingColdBloodInEndsItsStealthForTheNextMoveToo()
+    public void CoilingColdBloodInEndsItsStealthForTheNextMoveToo()
     {
-        var game = new Game(OpenRoom(), length: 3, powerups: On(PowerupKind.ColdBlood), upgrades: At(PowerupKind.ColdBlood, 1));
+        var game = new Game(OpenRoom(), length: 3, powerups: On(PowerupKind.ColdBlood, 2), upgrades: At(PowerupKind.ColdBlood, 1));
         game.Step(Dir.E);
         game.Step(Dir.E);
-        // The first wait folds in the segment behind Cold Blood's, the second its own.
-        game.Step(null, wait: true);
+        // The first coil takes in the segment ahead of Cold Blood's, the second its own.
+        game.Step(null, coil: true);
         Assert.True(game.Hidden);
-        game.Step(null, wait: true);
+        game.Step(null, coil: true);
         Assert.False(game.Hidden);
         game.Step(Dir.N);
         Assert.False(game.Hidden);

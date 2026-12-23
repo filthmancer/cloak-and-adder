@@ -1,8 +1,11 @@
 namespace CloakAndAdder.Core;
 
-/// <summary>Points for clearing a level quickly: moves (waits included) against par.</summary>
+/// <summary>Points for clearing a level quickly: moves (coils included) against par.</summary>
 public static class MoveScore
 {
+    /// <summary>How many moves one coil counts as.</summary>
+    public const int CoilMoves = 3;
+
     /// <summary>
     /// The most moves, as a percentage of par, that earn +100, +75, +50 and +25.
     /// Anything slower earns nothing, and no count loses points. These are the numbers to tune.

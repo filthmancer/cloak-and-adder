@@ -33,13 +33,13 @@ public class TrappedTests
         Assert.Equal(GameStatus.Playing, MoveUpToAGuard(tank: false, turnBased: false, top: 3).Status);
 
     [Fact]
-    public void ASnakeInADeadEndCanWaitItsTailInAndTurnBack()
+    public void ASnakeInADeadEndCanCoilItsTailInAndTurnBack()
     {
         var game = MoveUpToAGuard(tank: true, turnBased: true);
         Assert.Equal(GameStatus.Playing, game.Status);
         Assert.False(game.CanMove(Dir.N));
-        game.Step(null, wait: true);
-        game.Step(null, wait: true);
+        game.Step(null, coil: true);
+        game.Step(null, coil: true);
         Assert.Equal(GameStatus.Playing, game.Status);
         game.Step(Dir.N);
         Assert.Equal(new Cell(5, 2), game.Head);

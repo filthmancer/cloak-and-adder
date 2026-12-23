@@ -15,7 +15,7 @@ public class MoveScoreTests
     public void FallsInStepsOfTwentyFive(int moves, int points) => Assert.Equal(points, MoveScore.Points(moves, 40));
 
     [Fact]
-    public void ParGoesByTheRoomsAndWaitsCountAsMoves()
+    public void ParGoesByTheRoomsAndACoilCountsAsThreeMoves()
     {
         var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(1, 1) };
         for (int x = 1; x < level.Width - 1; x++)
@@ -26,7 +26,7 @@ public class MoveScoreTests
 
         var game = new Game(level, length: 3);
         game.Step(Dir.S);
-        game.Step(null, wait: true);
-        Assert.Equal(2, game.Moves);
+        game.Step(null, coil: true);
+        Assert.Equal(1 + MoveScore.CoilMoves, game.Moves);
     }
 }

@@ -1,7 +1,7 @@
 using CloakAndAdder.Core;
 using Xunit;
 
-public class WaitTests
+public class CoilTests
 {
     private static Game Walked()
     {
@@ -15,18 +15,18 @@ public class WaitTests
     }
 
     [Fact]
-    public void EachWaitFoldsASegmentInUntilNoneAreOut()
+    public void EachCoilPullsASegmentInUntilNoneAreOut()
     {
         var game = Walked();
         int turn = game.Turn;
         for (int left = 3; left >= 1; left--)
         {
-            Assert.True(game.CanWait);
-            game.Step(null, wait: true);
+            Assert.True(game.CanCoil);
+            game.Step(null, coil: true);
             Assert.Equal(left, game.Snake.Count);
         }
-        Assert.Equal((false, 4, turn + 3, 1), (game.CanWait, game.Length, game.Turn, game.Powerups.Count));
-        game.Step(null, wait: true);
+        Assert.Equal((false, 4, turn + 3, 1), (game.CanCoil, game.Length, game.Turn, game.Powerups.Count));
+        game.Step(null, coil: true);
         Assert.Equal(turn + 3, game.Turn);
 
         // No neck: it may turn back, and the tail comes out again.
@@ -35,12 +35,12 @@ public class WaitTests
     }
 
     [Fact]
-    public void ASegmentLostWhileFoldedIsGoneWithItsPowerup()
+    public void ASegmentLostWhileCoiledIsGoneWithItsPowerup()
     {
         var game = Walked();
-        game.Step(null, wait: true);
+        game.Step(null, coil: true);
         game.SetTailSegments(2);
-        Assert.Equal((3, 3, 0), (game.Length, game.Snake.Count, game.Powerups.Count));
+        Assert.Equal((3, 2, 0), (game.Length, game.Snake.Count, game.Powerups.Count));
         Assert.Single(game.Effects);
     }
 }
