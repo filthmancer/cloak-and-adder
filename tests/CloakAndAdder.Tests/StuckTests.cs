@@ -21,7 +21,7 @@ public class StuckTests
         game.Step(Dir.S);
         game.Step(Dir.S);
         int burns = game.TimesBurned;
-        for (int i = 0; i < 3 && game.Status == GameStatus.Playing; i++) game.Step(null, wait: true);
+        for (int i = 0; i < 3 && game.Status == GameStatus.Playing; i++) game.Step(null, coil: true);
         Assert.True(game.TimesBurned > burns);
     }
 
@@ -34,8 +34,8 @@ public class StuckTests
         level.Guards.Add(new GuardSpawn(new[] { at, at }, new[] { 3, 3 }, new[] { new Cell(0, -1), new Cell(0, 1) }, false));
         var game = new Game(level, new GameConfig { GuardAlertSight = 0, GuardSussSight = 0 }, length: 3);
         game.Step(Dir.S);
-        Assert.Equal((GameStatus.Playing, true, true), (game.Status, game.IsStuck, game.CanWait));
-        for (int i = 0; i < 10 && game.IsStuck; i++) game.Step(null, wait: true);
+        Assert.Equal((GameStatus.Playing, true, true), (game.Status, game.IsStuck, game.CanCoil));
+        for (int i = 0; i < 10 && game.IsStuck; i++) game.Step(null, coil: true);
         Assert.Equal((false, true), (game.IsStuck, game.CanMove(Dir.S)));
     }
 }

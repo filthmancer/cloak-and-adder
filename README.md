@@ -69,7 +69,11 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   guards take to glide into the cell they count as being in, as a share of the time that move takes (step
   length times the steps it needs). At 1 the snake glides for its whole move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
-- Dying ends the run: the score shows and there is no retrying the level. A snake folded right up with
+- **Coil** (the hourglass button, or Space): a turn without moving that pulls the segment behind your head
+  into it. The rest of the tail slides up, and coiled segments come back out as you move, the last one in
+  first. A coil counts as 3 moves against par, burns any food in the segment, and disables its powerup for as
+  long as it is coiled. With the whole tail coiled you may turn right round.
+- Dying ends the run: the score shows and there is no retrying the level. A snake coiled right up with
   no move passes turns (tap the hourglass) until something lets it out; if nothing ever could, the run ends.
   While trying a room from the editor, the restart button (or R) puts it back for one tail segment.
 - **Held step time change** (menu section): while a movement input is held, each step shortens the step
@@ -88,7 +92,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 25 moves plus 50 a room, waits counted. Clearing a level within 60% of par scores 100 points,
+- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Clearing a level within 60% of par scores 100 points,
   within 70% 75, within 80% 50 and within 90% 25. Slower scores nothing and never takes points away.
 - **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
@@ -103,8 +107,8 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
 - The header shows the level of the run and the moves made against par (for example 2/4 - 37 / 160), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
-  button at the bottom left shows and hides how to play. At the bottom right, the hourglass button waits a
-  turn (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
+  button at the bottom left shows and hides how to play. At the bottom right, the hourglass button coils
+  (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
   left is a button for each powerup you carry: it does what tapping that powerup's segment does.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
   entered it with.
@@ -135,8 +139,8 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
     Upgrades (250 each): a second shot; a shot guard does not count as an alert; a third shot.
   - **Gorge** (300): a guard you eat is worth 2 food. Upgrade (300): guards that see you eat another are
     stunned for 3 steps.
-  - **Cold Blood** (200): after you wait, guards cannot see you while its segment is still out. Upgrade
-    (200): for 1 move after waiting too, unless the wait folded its segment in.
+  - **Cold Blood** (200): after you coil, guards cannot see you while its segment is still out. Upgrade
+    (200): for 1 move after coiling too, unless the coil took its segment in.
   - **Ouroboros** (200, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your
     head, once per level. Powerups stay on their segment numbers, counted from the new head. Upgrades
     (200 each): a second and third use.

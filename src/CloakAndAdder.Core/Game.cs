@@ -240,7 +240,7 @@ public sealed class Game
     public Dir Heading { get; private set; } = Dir.N;
     public bool HasMoved { get; private set; }
     public int Length { get; private set; }
-    /// <summary>Snake moves and waits, which <see cref="MoveScore"/> judges at the exit.</summary>
+    /// <summary>Snake moves, and <see cref="MoveScore.CoilMoves"/> for each coil, which <see cref="MoveScore"/> judges at the exit.</summary>
     public int Moves { get; private set; }
     /// <summary>World steps taken in the whole level.</summary>
     public int Turn { get; private set; }
@@ -366,7 +366,7 @@ public sealed class Game
         var (length, food, growPops, eaten, intelCollected) = (Length, Food, _growPops, GuardsEaten, IntelCollected);
         var roomTurn = RoomTurn(ActiveRoom);
         var (ouroboros, sentry, smashed) = (_ouroborosUsed, _sentryUsed, _wallsSmashed);
-        var (echo, cold, dead) = (_echo, _cold, _deadGrates.ToArray());
+        var (echo, cold, coiled, dead) = (_echo, _cold, _coiled, _deadGrates.ToArray());
         var guards = Guards.Select(g => g.Copy()).ToList();
         var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
         var (crates, intel, shut, held) = (_crates.ToArray(), _intel.ToArray(), _shut.ToArray(), _held.ToArray());
@@ -386,7 +386,7 @@ public sealed class Game
             Fill(_snake, snake);
             (Heading, HasMoved, ActiveRoom, Length, Food, _growPops) = (heading, moved, room, length, food, growPops);
             (GuardsEaten, IntelCollected, _roomTurns[room]) = (eaten, intelCollected, roomTurn);
-            (_ouroborosUsed, _sentryUsed, _wallsSmashed, _echo, _cold) = (ouroboros, sentry, smashed, echo, cold);
+            (_ouroborosUsed, _sentryUsed, _wallsSmashed, _echo, _cold, _coiled) = (ouroboros, sentry, smashed, echo, cold, coiled);
             Fill(_deadGrates, dead);
             // Copies again, so the room can be restarted more than once.
             Fill(Guards, guards.Select(g => g.Copy()));
@@ -442,6 +442,7 @@ public sealed class Game
     {
         _snake.Clear();
         _snake.AddRange(state.Snake);
+        _coiled = 0;
         Heading = state.Heading;
         HasMoved = state.HasMoved;
         _crates.Clear();
@@ -462,8 +463,8 @@ public sealed class Game
     private readonly HashSet<int> _off = new();
     /// <summary>Segments whose passive powerup is switched off: it does nothing until switched back on.</summary>
     public IReadOnlySet<int> Off => _off;
-    /// <summary>The segments whose copy of this powerup is switched on, from the head end down.</summary>
-    private IEnumerable<int> SlotsOf(PowerupKind kind) => _powerups.Where(p => p.Value == kind && !_off.Contains(p.Key)).Select(p => p.Key).Order();
+    /// <summary>The segments whose copy of this powerup is working (switched on and not coiled), from the head end down.</summary>
+    private IEnumerable<int> SlotsOf(PowerupKind kind) => _powerups.Where(p => p.Value == kind && !_off.Contains(p.Key) && !IsCoiled(p.Key)).Select(p => p.Key).Order();
     private readonly Dictionary<PowerupKind, int> _upgrades = new();
     /// <summary>How many times each carried powerup has been upgraded. Lost with its segment.</summary>
     public IReadOnlyDictionary<PowerupKind, int> Upgrades => _upgrades;
@@ -534,7 +535,7 @@ public sealed class Game
     /// <summary>Switches the passive powerup on a segment off, or back on. Takes no step. False if it cannot.</summary>
     public bool Toggle(int slot)
     {
-        if (Status != GameStatus.Playing || !_powerups.TryGetValue(slot, out var kind) || Core.Powerups.Get(kind).IsActive) return false;
+        if (Status != GameStatus.Playing || IsCoiled(slot) || !_powerups.TryGetValue(slot, out var kind) || Core.Powerups.Get(kind).IsActive) return false;
         if (!_off.Remove(slot)) _off.Add(slot);
         AfterAbility();
         return true;
@@ -552,7 +553,7 @@ public sealed class Game
     {
         if (g.IsTank || ReadySlot(PowerupKind.AutoSentry) is not { } slot) return false;
         _sentryUsed++;
-        _shots.Add(new SentryShot(_shots.Count, _snake[Math.Min(slot, _snake.Count - 1)], g.Position, StepCount));
+        _shots.Add(new SentryShot(_shots.Count, CellOf(slot), g.Position, StepCount));
         _splatters.Add(g.Position);
         Guards.Remove(g);
         return true;
@@ -670,7 +671,7 @@ public sealed class Game
         slot ??= ReadySlot(PowerupKind.Rattle);
         if (Status != GameStatus.Playing || slot is not { } s || !IsReady(PowerupKind.Rattle, s)) return false;
         _rattlesUsed[ActiveRoom] = _rattlesUsed.GetValueOrDefault(ActiveRoom) + 1;
-        var at = _snake[Math.Min(s, _snake.Count - 1)];
+        var at = CellOf(s);
         Rattle(at);
         // Upgraded twice, the cell rattles again once this has worn off and five more turns have passed.
         if (LevelOf(PowerupKind.Rattle) >= 2) _echo = (at, Math.Max(0, Config.RattleSteps) + EchoDelay);
@@ -707,7 +708,7 @@ public sealed class Game
         bool frees = false;
         foreach (int slot in SlotsOf(PowerupKind.Rattle).Where(s => !IsSpent(s)))
         {
-            TurnGuardsTo(_snake[Math.Min(slot, _snake.Count - 1)]);
+            TurnGuardsTo(CellOf(slot));
             // Its back is turned, or it now sees the head, which alerts it: an alerted guard can be bitten from any side.
             frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (!Backwards(d)
                 && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position) && VisibleCells(g).Contains(Head))));
@@ -881,7 +882,7 @@ public sealed class Game
     public bool DropBriefcase()
     {
         if (Status != GameStatus.Playing || BriefcaseSlot is not { } slot) return false;
-        (Briefcase, BriefcaseSlot) = (_snake[Math.Min(slot, _snake.Count - 1)], null);
+        (Briefcase, BriefcaseSlot) = (CellOf(ShownSlot(slot)), null);
         return true;
     }
 
@@ -972,8 +973,20 @@ public sealed class Game
     /// <summary>The way back into the neck. A snake folded up into its head has none, and may turn right round.</summary>
     public bool Backwards(Dir dir) => HasMoved && _snake.Count > 1 && dir == Heading.Opposite();
 
-    /// <summary>Whether the snake can wait: there is a tail segment out to fold back in, or it is <see cref="IsStuck"/>.</summary>
-    public bool CanWait => Status == GameStatus.Playing && (_snake.Count > 1 || IsStuck);
+    /// <summary>Whether the snake can coil: there is a tail segment out to pull in, or it is <see cref="IsStuck"/>.</summary>
+    public bool CanCoil => Status == GameStatus.Playing && (_snake.Count > 1 || IsStuck);
+
+    // Coiling pulls in the segment nearest the head first; the rest of the tail slides up behind the head, and
+    // the last one pulled in is the first to come back out. CellOf, IsCoiled and Coil hold that order.
+    private int _coiled;
+    /// <summary>Whether this segment (1 is the one behind the head) is coiled into the head, its powerup disabled.</summary>
+    public bool IsCoiled(int slot) => slot >= 1 && slot <= _coiled;
+    /// <summary>Whether this segment has a cell of its own: not coiled, and not still to come out as on entering a level.</summary>
+    public bool IsSegmentOut(int slot) => slot > _coiled && slot - _coiled < _snake.Count;
+    /// <summary>The cell segment <paramref name="slot"/> is in: the head's while coiled, the tip's while still to come out.</summary>
+    public Cell CellOf(int slot) => slot <= _coiled ? Head : _snake[Math.Min(slot - _coiled, _snake.Count - 1)];
+    /// <summary>The segment that <paramref name="slot"/> is shown on: itself if out, else the nearest one that is.</summary>
+    public int ShownSlot(int slot) => _snake.Count == 1 ? slot : Math.Clamp(slot, _coiled + 1, _coiled + _snake.Count - 1);
 
     /// <summary>Folded right up with no move: it can only pass turns until the world lets it out.</summary>
     public bool IsStuck { get; private set; }
@@ -982,13 +995,18 @@ public sealed class Game
     private const int MaxStuckTurns = 50;
 
     /// <summary>
-    /// Folds the last segment out into the one ahead of it, as all are on entering a level. It is not lost:
-    /// it comes out again as the snake moves on. A meal on the cell left behind folds in with it.
+    /// Pulls the segment behind the head into it. It is not lost: it comes out again as the snake moves on. Its
+    /// food is burned, both a full segment's and a meal passing through it.
     /// </summary>
-    private void Fold()
+    private void Coil()
     {
         // A stuck snake is folded right up already: the turn just passes.
         if (_snake.Count == 1) return;
+        _coiled++;
+        // Full segments are the last ones, so this one is full if it is among them.
+        if (Food > 0 && _coiled >= Length - Food) Food--;
+        var behind = _snake[1];
+        _digests.RemoveAll(c => c == behind);
         var tip = _snake[^1];
         _snake.RemoveAt(_snake.Count - 1);
         if (_snake.Contains(tip)) return;
@@ -1012,7 +1030,7 @@ public sealed class Game
         var target = body[0].Step(dir);
         if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)
             // A Sledgehammer that is switched off can be switched on, so it does not count as trapped.
-            && !(stayersOnly && (IsCracked(target) || IsSmashable(target)) && _powerups.ContainsValue(PowerupKind.Sledgehammer))) return false;
+            && !(stayersOnly && (IsCracked(target) || IsSmashable(target)) && _powerups.Any(p => p.Value == PowerupKind.Sledgehammer && !IsCoiled(p.Key)))) return false;
         if (Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir) && (!stayersOnly || Stays(g)))) return false;
         // The tail tip moves out of the way unless the snake is still growing.
         int solid = body.Count < Length ? body.Count : body.Count - 1;
@@ -1037,7 +1055,7 @@ public sealed class Game
     {
         IsStuck = false;
         if (Status != GameStatus.Playing) return;
-        // Waiting lets guards move on and folds the tail out of the way; it runs out, and this is asked again.
+        // Coiling lets guards move on and pulls the tail out of the way; it runs out, and this is asked again.
         // Rattle can turn a guard's back to the snake, to be eaten. (Ouroboros needs a tail out.)
         if (DirExtensions.All.Any(d => CanMove(d, stayersOnly: true)) || _snake.Count > 1 || RattleFrees())
         {
@@ -1055,10 +1073,10 @@ public sealed class Game
     private static bool IsFixed(Guard g) => g.Mode == GuardMode.Patrol && !g.IsStunned && g.Rattled == 0 && g.LookBeforeRattle is null
         && g.Route.All(c => c == g.Position) && g.Looks.All(l => l == g.Look);
 
-    /// <summary>Moves' worth of Cold Blood left from the last wait.</summary>
+    /// <summary>Moves' worth of Cold Blood left from the last coil.</summary>
     private int _cold;
-    /// <summary>Cold Blood: guards cannot see the head, after a wait, while its segment is still out.</summary>
-    public bool Hidden => _cold > 0 && ReadySlot(PowerupKind.ColdBlood) is { } slot && slot < _snake.Count;
+    /// <summary>Cold Blood: guards cannot see the head, after a coil, while its segment is still out.</summary>
+    public bool Hidden => _cold > 0 && ReadySlot(PowerupKind.ColdBlood) is { } slot && IsSegmentOut(slot);
 
     /// <summary>Whether the snake moved into a new cell on this step.</summary>
     private bool _landed;
@@ -1099,7 +1117,7 @@ public sealed class Game
     /// step if it is due, and then the result is judged on the new state. In turn-based play the world only
     /// counts steps on which the snake tries to move; in real time it counts every step.
     /// </summary>
-    public void Step(Dir? dir, bool wait = false)
+    public void Step(Dir? dir, bool coil = false)
     {
         if (Status != GameStatus.Playing) return;
         StepCount++;
@@ -1122,17 +1140,17 @@ public sealed class Game
             // A bite, or a guard in the way: the snake stays where it is.
             _landed = slid = MoveSnake(d);
         }
-        // Waiting is a turn like a move: the snake's part is folding a segment in.
-        else if (wait && CanWait)
+        // Coiling is a turn like a move: the snake's part is pulling a segment in.
+        else if (coil && CanCoil)
         {
             moving = true;
-            Fold();
-            // A wait that folds Cold Blood's segment in shows the snake, and the moves after it stay seen.
-            bool foldedIn = SlotsOf(PowerupKind.ColdBlood).Any(s => s >= _snake.Count);
-            _cold = foldedIn ? 0 : 1 + LevelOf(PowerupKind.ColdBlood);
-            Moves++;
+            Coil();
+            // A coil that takes Cold Blood's segment in shows the snake, and the moves after it stay seen.
+            bool takenIn = _powerups.Any(p => p.Value == PowerupKind.ColdBlood && !_off.Contains(p.Key) && !IsSegmentOut(p.Key));
+            _cold = takenIn ? 0 : 1 + LevelOf(PowerupKind.ColdBlood);
+            Moves += MoveScore.CoilMoves;
             if (IsStuck) _stuckTurns++;
-            // Waiting on a lit grate burns, as moving onto one does.
+            // Coiling on a lit grate burns, as moving onto one does.
             _landed = true;
         }
         bool world = false;
@@ -1170,9 +1188,9 @@ public sealed class Game
     /// </summary>
     private void Pickpocket()
     {
-        // A segment still folded into the last one out has not passed anyone.
-        if (ReadySlot(PowerupKind.Pickpocket) is not { } slot || slot >= _snake.Count) return;
-        var at = _snake[slot];
+        // A segment not out has not passed anyone.
+        if (ReadySlot(PowerupKind.Pickpocket) is not { } slot || !IsSegmentOut(slot)) return;
+        var at = CellOf(slot);
         var marks = Guards.Where(g => !g.Picked && !g.IsTank && g.Mode is not (GuardMode.Chase or GuardMode.Search)
             && Math.Abs(g.Position.X - at.X) + Math.Abs(g.Position.Y - at.Y) == 1).ToList();
         if (marks.Count == 0) return;
@@ -1242,6 +1260,8 @@ public sealed class Game
         int before = _snake.Count;
         _snake.Insert(0, target);
         if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
+        // A longer snake has let a segment out: a new one, if it has just grown, or else the last one coiled.
+        if (_snake.Count > before && _growPops == 0 && _coiled > 0) _coiled--;
         if (_snake.Count > before && _growPops > 0)
         {
             // The segment a digested guard became joins the end of the tail, on the meal's cell.
@@ -1657,9 +1677,10 @@ public sealed class Game
         for (; segments > 0 && Length > 1; segments--)
         {
             Length--;
-            // One folded in pops where it is folded.
-            AddEffect(_snake[^1], grow: false);
-            if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
+            // One not out pops where it is.
+            AddEffect(CellOf(Length), grow: false);
+            _coiled = Math.Min(_coiled, Length - 1);
+            if (_snake.Count > Length - _coiled) _snake.RemoveAt(_snake.Count - 1);
             // Full segments are at the end of the tail, so they go first.
             if (Food > 0) Food--;
         }
@@ -1706,7 +1727,8 @@ public sealed class Game
         for (int i = _digests.Count - 1; i >= 0 && !full; i--)
         {
             int at = _snake.IndexOf(_digests[i]);
-            if (at >= 0 && at < Length - 1 - Food) continue;
+            // Behind the head, the cell holds a segment further down by however many are coiled.
+            if (at >= 0 && (at == 0 ? 0 : at + _coiled) < Length - 1 - Food) continue;
             _digests.RemoveAt(i);
             if (at < 0) continue;
             Food++;
