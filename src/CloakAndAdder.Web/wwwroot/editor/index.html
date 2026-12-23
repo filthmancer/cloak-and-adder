@@ -237,6 +237,10 @@ textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertic
 .m-key { fill: none; stroke: var(--keycard); stroke-width: .08; }
 .m-button { fill: var(--floor); stroke: var(--switch); stroke-width: .08; }
 .m-gate { fill: #3d5c63; }
+.m-belt-bed { fill: #1b2129; stroke: #4b5663; stroke-width: .05; pointer-events: none; }
+.m-belt-marks { fill: none; stroke: #6b7785; stroke-width: .09; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.running .m-belt-bed { stroke: #7f8fa3; }
+.running .m-belt-marks { stroke: #d9c27a; }
 .m-intel { fill: #eef2f6; stroke: #7d8894; stroke-width: .04; pointer-events: none; }
 .m-intel-lines { fill: none; stroke: #7d8894; stroke-width: .045; pointer-events: none; }
 .m-crate { fill: #8a6a3f; stroke: #5c4426; stroke-width: .07; pointer-events: none; }
@@ -478,6 +482,7 @@ const TOOLS = [
   { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".44" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
   { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><path d="M.2 .5H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
+  { id: "v", label: "Conveyor", icon: '<rect width="1" height="1" fill="#1b2129" stroke="#7f8fa3" stroke-width=".08"/><path d="M.34 .2L.62 .5L.34 .8M.56 .2L.84 .5L.56 .8" fill="none" stroke="#d9c27a" stroke-width=".1" stroke-linecap="round" stroke-linejoin="round"/>' },
   { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .24L.76 .76M.76 .24L.24 .76" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
@@ -510,9 +515,16 @@ function blankRoom() {
   const all = side => Array.from({ length: edgeLen(side) - 2 }, (_, i) => i + 1);
   let id = "new-room";
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
-  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, breakable: {}, crates: {}, startOnly: false };
+  return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, belts: {}, buttons: {}, gates: {}, rewards: {}, breakable: {}, crates: {}, startOnly: false };
 }
-const DEFAULT_GRATE = { off: 4, delay: 0 };
+const DEFAULT_GRATE = { off: 4, delay: 0, mode: "cycle", hold: false };
+const GRATE_MODES = [["cycle", "Cycle"], ["on", "On"], ["off", "Off"]];
+const grateMode = v => ["on", "off"].includes(String(v).toLowerCase()) ? String(v).toLowerCase() : "cycle";
+// A conveyor is a "v" tile while editing; its direction, whether it starts running and whether it remains activated
+// live in room.belts under "x,y".
+const DEFAULT_BELT = { dir: "E", on: true, hold: false };
+const BELT_DIRS = [["N", "Up"], ["E", "Right"], ["S", "Down"], ["W", "Left"]];
+function beltAt(room, x, y) { const key = x + "," + y; return room.belts[key] || (room.belts[key] = { ...DEFAULT_BELT }); }
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
@@ -529,10 +541,11 @@ function gateAt(room, x, y) { const key = x + "," + y; return room.gates[key] ||
 const DEFAULT_REWARD = { item: "random" };
 const REWARD_ITEMS = [["random", "Random"], ["intel", "Intel"], ["keycard", "Keycard"]];
 function rewardAt(room, x, y) { const key = x + "," + y; return room.rewards[key] || (room.rewards[key] = { ...DEFAULT_REWARD }); }
-// Buttons link only to doors: a door triggers while every button linked to it is pressed.
-const isLinkTarget = (room, x, y) => tileAt(room, x, y) === "d" && inside(x, y);
+// Buttons link to doors, fire grates and conveyors: one triggers while every button linked to it is pressed.
+const isLinkTarget = (room, x, y) => inside(x, y) && "dfv".includes(tileAt(room, x, y));
 // Mirrors GrateDef.IsActive in the game.
-const grateLit = (g, step) => step >= g.delay && (step - g.delay) % (settings.GrateLitSteps + g.off) < settings.GrateLitSteps;
+const grateLit = (g, step, triggered = false) => g.mode === "on" ? !triggered : g.mode === "off" ? triggered
+  : !triggered && step >= g.delay && (step - g.delay) % (settings.GrateLitSteps + g.off) < settings.GrateLitSteps;
 // Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
 // Before format 2, rooms were 11 rows tall and counted time in snake moves; format 2 counted ticks four to a
 // move, formats 3 to 5 ticks eight to a move, and format 6 steps of half a move. From format 7 a step is a move.
@@ -580,12 +593,13 @@ function normalizeRoom(raw) {
     tiles: tiles.map((r, y) => [...r].map((c, x) => inside(x, y) && "#.SXkf".includes(c) ? c : inside(x, y) ? "." : "#").join("")),
     guards: [],
     grates: {},
+    belts: {},
     buttons: {},
     gates: {},
     rewards: {},
     // Destructible walls, under "x,y". Mirrors RoomDef.Breakables.
     breakable: {},
-    // Crates, under "x,y": they stand on floor, a button or a grate.
+    // Crates, under "x,y": they stand on floor, a button, a grate or a conveyor.
     crates: {},
     // A start room only: it can begin a level but is never placed anywhere else. Mirrors RoomDef.StartOnly.
     startOnly: String(raw.type || "").toLowerCase() === "start",
@@ -600,7 +614,14 @@ function normalizeRoom(raw) {
     const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
     setTile(room, x, y, "f");
-    room.grates[x + "," + y] = { off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_STEPS), delay: clamp(g.delay | 0, 0, MAX_STEPS) };
+    room.grates[x + "," + y] = { off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_STEPS), delay: clamp(g.delay | 0, 0, MAX_STEPS), mode: grateMode(g.mode), hold: g.hold === true };
+  }
+  for (const c of Array.isArray(raw.conveyors) ? raw.conveyors : []) {
+    const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
+    if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
+    setTile(room, x, y, "v");
+    const dir = String(c.dir || "N")[0].toUpperCase();
+    room.belts[x + "," + y] = { dir: SIDES.includes(dir) ? dir : "N", on: c.on !== false, hold: c.hold === true };
   }
   // Buttons and doors worked by them ("gates" in room data). Mirrors RoomDef.FromJson.
   for (const g of Array.isArray(raw.gates) ? raw.gates : []) {
@@ -622,7 +643,7 @@ function normalizeRoom(raw) {
   }
   for (const c of Array.isArray(raw.crates) ? raw.crates : []) {
     const x = c && c.at ? c.at[0] | 0 : -1, y = c && c.at ? c.at[1] | 0 : -1;
-    if (inside(x, y) && ".fb".includes(tileAt(room, x, y))) room.crates[x + "," + y] = true;
+    if (inside(x, y) && ".fbv".includes(tileAt(room, x, y))) room.crates[x + "," + y] = true;
   }
   // Rewards. Rooms from before rewards had items ("coins"), which become intel rewards, and "k" keycard spot tiles,
   // which become keycard rewards. Mirrors RoomDef.FromJson.
@@ -739,8 +760,8 @@ const tileAt = (room, x, y) => room.tiles[y][x];
 const walkable = (room, x, y) => inside(x, y) && tileAt(room, x, y) !== "#" && !room.crates[x + "," + y];
 function setTile(room, x, y, ch) {
   delete room.breakable[x + "," + y];
-  // A crate stays over floor, a button or a grate; anything else takes its place.
-  if (!".fb".includes(ch)) delete room.crates[x + "," + y];
+  // A crate stays over floor, a button, a grate or a conveyor; anything else takes its place.
+  if (!".fbv".includes(ch)) delete room.crates[x + "," + y];
   const row = room.tiles[y];
   room.tiles[y] = row.slice(0, x) + ch + row.slice(x + 1);
 }
@@ -794,26 +815,34 @@ function buildRoute(room, g) {
   return { cells: cells.map(c => c.slice(0, 2)), waits, looks, isNode };
 }
 const between = (a, b) => b[0] > a[0] ? "E" : b[0] < a[0] ? "W" : b[1] > a[1] ? "S" : "N";
-// Mirrors Game's steps with no snake: the buttons work the doors, each guard takes its step, and the buttons
-// work the doors again. A guard stands for its cell's wait, then takes `speed` steps to walk a cell, and holds
+// Mirrors Game's steps with no snake: the buttons work what they are linked to, each guard takes its step, the
+// running conveyors carry guards and crates, and the buttons are read again. A guard stands for its cell's wait, then takes `speed` steps to walk a cell, and holds
 // while a shut door or another guard is in the way, turning back along its route (and then looking where it walks)
 // if that guard would never move. It turns to a cell's look one step after it walks onto it (or as it leaves,
 // if sooner) and keeps it through the wait and the walk on. When the next cell is the same cell it turns there
 // at once, without a step. It starts on its first node, facing its look, and leaves it without waiting there.
 // With its way shut it walks to the next node in its list that it can get to, and patrols on from there.
-// Returns each guard's pos and look (null for one with no route), and the doors now shut.
-function simulate(room, step) {
+// A guard carried off its route walks back to the closest cell of it and patrols on.
+// Returns each guard's pos and look (null for one with no route), the doors now shut, the cells now triggered and
+// the room as it now is (its crates may have been carried).
+function simulate(original, step) {
+  const room = { ...original, crates: { ...original.crates } };
   const routes = room.guards.map(g => buildRoute(room, g));
   const live = routes.map(r => r && { pos: r.cells[0], look: r.looks[0], walkTo: r.cells[0], i: 0,
-    clock: r.cells[1 % r.cells.length].join() === r.cells[0].join() ? 0 : r.waits[0], crossed: false, turnDue: false, rev: false, det: -1 });
+    clock: r.cells[1 % r.cells.length].join() === r.cells[0].join() ? 0 : r.waits[0], crossed: false, turnDue: false, rev: false, det: -1, ret: null });
   const buttons = findAll(room, "b").map(c => { const b = buttonAt(room, c[0], c[1]); return { key: c.join(), links: b.links.map(t => t.join()), timer: b.timer }; });
   const gates = findAll(room, "d").map(c => ({ key: c.join(), ...gateAt(room, c[0], c[1]) }));
   const crates = new Set(findAll(room, "c").map(c => c.join()));
+  const belts = findAll(room, "v").map(c => ({ key: c.join(), at: c, ...beltAt(room, c[0], c[1]) }));
+  // What remains activated once triggered: doors, grates and conveyors alike.
+  const holds = new Set([...gates, ...belts, ...findAll(room, "f").map(c => ({ key: c.join(), ...grateAt(room, c[0], c[1]) }))].filter(e => e.hold).map(e => e.key));
+  const targets = new Set(buttons.flatMap(b => b.links));
+  const triggered = new Set();
   const shut = new Set(gates.filter(g => !g.open).map(g => g.key)), held = new Set();
   const same = (a, b) => a[0] === b[0] && a[1] === b[1];
-  // Mirrors Game.UpdateGates.
+  // Mirrors Game.UpdateLinks.
   const timers = new Map();
-  const updateGates = tick => {
+  const updateLinks = tick => {
     const pressed = new Set();
     for (const b of buttons) {
       if (crates.has(b.key) || live.some(s => s && s.pos.join() === b.key)) {
@@ -827,11 +856,12 @@ function simulate(room, step) {
     }
     const feeds = key => buttons.filter(b => b.links.includes(key));
     const all = key => { const f = feeds(key); return f.length > 0 && f.every(b => pressed.has(b.key)); };
-    for (const g of gates) if (g.hold && all(g.key)) held.add(g.key);
+    for (const key of targets) if (holds.has(key) && all(key)) held.add(key);
     for (const key of held) for (const b of feeds(key)) pressed.add(b.key);
+    triggered.clear();
+    for (const key of targets) if (held.has(key) || all(key)) triggered.add(key);
     for (const g of gates) {
-      const triggered = held.has(g.key) || all(g.key);
-      const close = g.open === triggered && !crates.has(g.key) && !live.some(s => s && s.pos.join() === g.key);
+      const close = g.open === triggered.has(g.key) && !crates.has(g.key) && !live.some(s => s && s.pos.join() === g.key);
       if (close) shut.add(g.key); else shut.delete(g.key);
     }
   };
@@ -890,6 +920,7 @@ function simulate(room, step) {
   // Mirrors Game.Patrol.
   const patrol = (g, s, route, index) => {
     const { cells, waits, looks } = route, n = cells.length, speed = speedOf(g), next = () => nextCell(s, route);
+    if (s.ret != null) return walkBack(g, s, route, index);
     if (n < 2) return;
     if (s.turnDue) { s.look = looks[s.i]; s.turnDue = false; }
     let wait = s.det >= 0 ? 0 : s.crossed ? waits[routeAt(s, n, -1)] : waits[s.i];
@@ -917,13 +948,77 @@ function simulate(room, step) {
     }
     for (let k = 0; s.det < 0 && k < n && !s.crossed && s.clock >= waits[s.i] && same(next(), s.pos); k++) { s.i = routeAt(s, n, 1); s.look = looks[s.i]; s.clock = 0; }
   };
-  updateGates();
+  // Mirrors Game.ReturnStep and WalkToward (taking the first of equally short ways).
+  const walkBack = (g, s, { cells, looks }, index) => {
+    const speed = speedOf(g), target = cells[s.ret], others = () => live.some((o, j) => o && j !== index && same(o.pos, s.walkTo));
+    if (s.clock === 0 && !same(s.pos, target)) {
+      const dist = distances(s.pos, target), d = dist.get(s.pos.join());
+      if (d === undefined) return;
+      s.walkTo = SIDES.split("").map(side => [s.pos[0] + DELTA[side][0], s.pos[1] + DELTA[side][1]]).find(n => dist.get(n.join()) === d - 1);
+    }
+    if (!same(s.pos, target) || s.crossed) {
+      const walked = ++s.clock;
+      if (!s.crossed && walked * 2 >= speed) {
+        if (closed(s.walkTo) || others()) { s.clock = 0; s.walkTo = s.pos; return; }
+        s.look = [s.walkTo[0] - s.pos[0], s.walkTo[1] - s.pos[1]]; s.pos = s.walkTo; s.crossed = true;
+      }
+      if (walked >= speed) { s.clock = 0; s.crossed = false; s.walkTo = s.pos; }
+    }
+    if (s.clock === 0 && same(s.pos, target)) { s.i = s.ret; s.ret = null; s.rev = false; s.det = -1; s.look = looks[s.i]; s.turnDue = false; }
+  };
+  // Where a belt can put something: floor inside the room with no shut door, crate or guard on it.
+  const free = c => walkable(room, c[0], c[1]) && !closed(c) && !live.some(s => s && same(s.pos, c));
+  const ahead = b => [b.at[0] + DELTA[b.dir][0], b.at[1] + DELTA[b.dir][1]];
+  // Mirrors Game.Carry.
+  const carry = (s, { cells }, to) => {
+    const n = cells.length;
+    s.pos = s.walkTo = to; s.clock = 0; s.crossed = false; s.turnDue = false;
+    if (s.ret != null) return;
+    if (s.det < 0 && n > 1 && same(to, cells[routeAt(s, n, 1)])) { s.i = routeAt(s, n, 1); s.turnDue = !s.rev; return; }
+    s.det = -1;
+    const all = new Map([[to.join(), 0]]), queue = [to];
+    while (queue.length) {
+      const c = queue.shift();
+      for (const side of SIDES) {
+        const nx = [c[0] + DELTA[side][0], c[1] + DELTA[side][1]];
+        if (all.has(nx.join()) || !walkable(room, nx[0], nx[1]) || closed(nx)) continue;
+        all.set(nx.join(), all.get(c.join()) + 1);
+        queue.push(nx);
+      }
+    }
+    const far = i => all.get(cells[i].join()) ?? Infinity, line = i => Math.hypot(cells[i][0] - to[0], cells[i][1] - to[1]);
+    s.ret = [...cells.keys()].sort((a, b) => far(a) - far(b) || line(a) - line(b))[0];
+  };
+  // Mirrors Game.RunConveyors, with no snake. A crate here is a "x,y" key in room.crates and in `crates`.
+  const runBelts = () => {
+    const running = belts.filter(b => b.on !== triggered.has(b.key));
+    const boxes = running.filter(b => crates.has(b.key));
+    const riders = running.map(b => ({ b, i: live.findIndex(s => s && same(s.pos, b.at) && same(s.walkTo, s.pos)) })).filter(r => r.i >= 0);
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let k = boxes.length - 1; k >= 0; k--) {
+        const to = ahead(boxes[k]);
+        if (!free(to) || tileAt(room, to[0], to[1]) === "X") continue;
+        crates.delete(boxes[k].key); delete room.crates[boxes[k].key];
+        crates.add(to.join()); room.crates[to.join()] = true;
+        boxes.splice(k, 1); moved = true;
+      }
+      for (let k = riders.length - 1; k >= 0; k--) {
+        const to = ahead(riders[k].b);
+        if (!free(to)) continue;
+        carry(live[riders[k].i], routes[riders[k].i], to);
+        riders.splice(k, 1); moved = true;
+      }
+    }
+  };
+  updateLinks();
   for (let t = 0; t < worldStep(step); t++) {
-    updateGates();
+    updateLinks();
     live.forEach((s, i) => s && patrol(room.guards[i], s, routes[i], i));
-    updateGates(true);
+    if (belts.length) { updateLinks(); runBelts(); }
+    updateLinks(true);
   }
-  return { guards: live, shut };
+  return { guards: live, shut, triggered, room };
 }
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to the guards' sight,
 // and no further to the side than half the distance ahead.
@@ -990,7 +1085,7 @@ function validate(room, pool) {
     for (let j = 1; j < g.path.length; j++) if (!bfs(room, g.path[j - 1], g.path[j])) errs.push(`${label} cannot walk from node ${j} to ${j + 1}.`);
     const at0 = spawns.length && simulate(room, 0), start = at0 && at0.guards[i];
     if (start) {
-      const seen = visionCells(room, start.pos, start.look, at0.shut).concat([start.pos]);
+      const seen = visionCells(at0.room, start.pos, start.look, at0.shut).concat([start.pos]);
       for (const sp of spawns) if (seen.some(c => c[0] === sp[0] && c[1] === sp[1]))
         errs.push(`${label} sees the start tile at ${sp[0]},${sp[1]} on the first turn.`);
     }
@@ -1007,15 +1102,18 @@ function validate(room, pool) {
   for (const c of findAll(room, "d")) if (!linked.has(c.join()) && !gateAt(room, c[0], c[1]).open) warns.push(`The door at ${c[0]},${c[1]} starts shut and no button opens it.`);
   for (const c of findAll(room, "b")) if (!buttonAt(room, c[0], c[1]).links.length) warns.push(`The button at ${c[0]},${c[1]} is not linked to anything.`);
   if (pool && pool.some(r => r.id === room.id) && state.loadedId !== room.id) warns.push(`Saving will replace the pool room with id "${room.id}".`);
+  for (const c of findAll(room, "f")) if (grateAt(room, c[0], c[1]).mode === "off" && !linked.has(c.join())) warns.push(`The fire grate at ${c[0]},${c[1]} is off and no button lights it.`);
+  for (const c of findAll(room, "v")) if (!beltAt(room, c[0], c[1]).on && !linked.has(c.join())) warns.push(`The conveyor at ${c[0]},${c[1]} is stopped and no button starts it.`);
   return { errs, warns };
 }
 function exportRoom(room) {
   syncLooks(room);
-  const grates = findAll(room, "f").map(c => ({ at: c, ...grateAt(room, c[0], c[1]) }));
+  const grates = findAll(room, "f").map(c => { const g = grateAt(room, c[0], c[1]); return { at: c, off: g.off, delay: g.delay, ...(g.mode !== "cycle" ? { mode: g.mode } : {}), ...(g.hold ? { hold: true } : {}) }; });
+  const conveyors = findAll(room, "v").map(c => { const b = beltAt(room, c[0], c[1]); return { at: c, dir: b.dir, ...(b.on ? {} : { on: false }), ...(b.hold ? { hold: true } : {}) }; });
   const gates = findAll(room, "d").map(c => { const g = gateAt(room, c[0], c[1]); return { at: c, ...(g.open ? { open: true } : {}), ...(g.hold ? { hold: true } : {}) }; });
   const buttons = findAll(room, "b").map(c => { const b = buttonAt(room, c[0], c[1]); return { at: c, links: b.links.map(t => t.slice()), ...(b.timer ? { timer: b.timer } : {}) }; });
   const rewards = findAll(room, "k").map(c => ({ at: c, item: rewardAt(room, c[0], c[1]).item }));
-  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdck]/g, ".")), grates, gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), breakable: findAll(room, "#").filter(c => room.breakable[c.join()]).map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[7] != null ? [p[0], p[1], p[2], p[7]] : p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
+  return { id: room.id, v: FORMAT, ...(room.startOnly ? { type: "start" } : {}), doors: room.doors, doorCells: { N: room.doorCells.N.slice(), E: room.doorCells.E.slice(), S: room.doorCells.S.slice(), W: room.doorCells.W.slice() }, tiles: room.tiles.map(t => t.replace(/[fbdckv]/g, ".")), grates, ...(conveyors.length ? { conveyors } : {}), gates, buttons, crates: findAll(room, "c").map(c => ({ at: c })), breakable: findAll(room, "#").filter(c => room.breakable[c.join()]).map(c => ({ at: c })), rewards, guards: room.guards.filter(g => g.path.length).map(g => ({ path: g.path.map(p => p[7] != null ? [p[0], p[1], p[2], p[7]] : p.slice(0, 5)), ...(g.tank ? { tank: true } : {}) })) };
 }
 function roomJson(room, indent) {
   const r = exportRoom(room), q = JSON.stringify, p = indent;
@@ -1023,6 +1121,7 @@ function roomJson(room, indent) {
     ([...SIDES].every(side => r.doorCells[side].length <= 1 && (r.doorCells[side].length ? r.doorCells[side][0] : mid(side)) === mid(side)) ? "" : `${p}  "doorCells": ${q(r.doorCells)},\n`) + `${p}  "tiles": [\n` +
     r.tiles.map(t => `${p}    ${q(t)}`).join(",\n") + `\n${p}  ],\n` +
     (r.grates.length ? `${p}  "grates": [${r.grates.map(g => q(g)).join(", ")}],\n` : "") +
+    (r.conveyors ? `${p}  "conveyors": [${r.conveyors.map(c => q(c)).join(", ")}],\n` : "") +
     (r.gates.length ? `${p}  "gates": [${r.gates.map(g => q(g)).join(", ")}],\n` : "") +
     (r.buttons.length ? `${p}  "buttons": [${r.buttons.map(b => q(b)).join(", ")}],\n` : "") +
     (r.crates.length ? `${p}  "crates": [${r.crates.map(c => q(c)).join(", ")}],\n` : "") +
@@ -1038,7 +1137,7 @@ let pool = [], poolLoaded = false;
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
 // New guards and tanks face north.
-const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, d: { ...DEFAULT_GATE }, b: { timer: 0 }, k: { ...DEFAULT_REWARD } };
+const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, v: { ...DEFAULT_BELT }, d: { ...DEFAULT_GATE }, b: { timer: 0 }, k: { ...DEFAULT_REWARD } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -1051,16 +1150,17 @@ const SOURCE_KEY = "cloak-and-adder.pool-source";
 const savedSource = (() => { try { return localStorage.getItem(SOURCE_KEY) === "remote" ? "remote" : "local"; } catch { return "local"; } })();
 const state = { source: savedSource, roomSource: savedSource, poolOpen: false, settingsOpen: false, brushOpen: true, room: blankRoom(), tool: null, sel: null, loadedId: null, dirty: false, view: "list", toolsHidden: false };
 const preview = { step: 0 };
-const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Reward", f: "Fire grate", b: "Button", d: "Door", c: "Crate" };
+const TILE_NAME = { "#": "Wall", S: "Start", X: "Exit", k: "Reward", f: "Fire grate", v: "Conveyor", b: "Button", d: "Door", c: "Crate" };
 
 function touch() {
   const r = state.room;
   for (const key of Object.keys(r.grates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "f") delete r.grates[key]; }
+  for (const key of Object.keys(r.belts)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "v") delete r.belts[key]; }
   for (const key of Object.keys(r.rewards)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "k") delete r.rewards[key]; }
   pruneLinks(r);
   state.dirty = true; preview.step = 0; render();
 }
-// Drops button and door data whose tile has gone, and links that no longer point at a door or another button.
+// Drops button and door data whose tile has gone, and links that no longer point at a door, grate or conveyor.
 function pruneLinks(r) {
   for (const key of Object.keys(r.gates)) { const [x, y] = key.split(",").map(Number); if (tileAt(r, x, y) !== "d") delete r.gates[key]; }
   for (const key of Object.keys(r.buttons)) {
@@ -1246,6 +1346,7 @@ function settingsFor() {
     return { guard: g, cell: [n[0], n[1]] };
   }
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "f") return { grate: grateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
+  if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "v") return { belt: beltAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "d") return { gate: gateAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "b") return { button: buttonAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   if (!tool && sel && sel.kind === "tile" && tileAt(room, sel.x, sel.y) === "k") return { reward: rewardAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
@@ -1255,15 +1356,25 @@ function settingsFor() {
   if (!tool && sel && sel.kind === "tile" && "SX".includes(tileAt(room, sel.x, sel.y))) return { tile: tileAt(room, sel.x, sel.y), cell: [sel.x, sel.y] };
   return null;
 }
-const toolHasSettings = id => id === "f" || id === "b" || id === "d" || id === "k";
+const toolHasSettings = id => id === "f" || id === "v" || id === "b" || id === "d" || id === "k";
 function rewardFields(prefix, r, commit = touch) {
   return [pick(prefix + "-item", "Holds", r.item, REWARD_ITEMS, v => r.item = v, commit),
     el("p", { class: "hint", text: r.item === "random" ? "Intel or a keycard, picked when the level is built, or nothing once the level has all it can hold." : r.item === "intel" ? "Intel, or nothing once the level has all the intel it can hold." : "A keycard, or nothing once the level has all the keycards it can hold." })];
 }
 function gateFields(prefix, g, commit = touch) {
   return [pick(prefix + "-open", "Starts", g.open ? 1 : 0, [[0, "Shut"], [1, "Open"]], v => g.open = v === "1", commit),
-    pick(prefix + "-hold", "Keep state when triggered", g.hold ? 1 : 0, [[0, "No"], [1, "Yes"]], v => g.hold = v === "1", commit),
+    holdField(prefix, g, commit),
     el("p", { class: "hint", text: g.hold ? "Turns the other way once every button linked to it is pressed, and stays that way, holding its buttons down." : "Turns the other way while every button linked to it is pressed." })];
+}
+// The same for everything buttons work.
+function holdField(prefix, e, commit) {
+  return pick(prefix + "-hold", "Remain activated", e.hold ? 1 : 0, [[0, "No"], [1, "Yes"]], v => e.hold = v === "1", commit);
+}
+function beltFields(prefix, b, commit = touch) {
+  return [pick(prefix + "-dir", "Carries", b.dir, BELT_DIRS, v => b.dir = v, commit),
+    pick(prefix + "-on", "Starts", b.on ? 1 : 0, [[1, "Running"], [0, "Stopped"]], v => b.on = v === "1", commit),
+    holdField(prefix, b, commit),
+    el("p", { class: "hint", text: `Carries guards, crates and the snake's head one cell a step. ${b.hold ? "Once every button linked to it is pressed it swaps between running and stopped for good." : "While every button linked to it is pressed it swaps between running and stopped."}` })];
 }
 function timerField(prefix, b, commit = touch) {
   return number(prefix + "-timer", "Stays on (steps)", b.timer, 0, MAX_TIMER, v => b.timer = v, commit);
@@ -1272,13 +1383,17 @@ function buttonFields(b) {
   const n = b.links.length;
   return [timerField("b", b),
     el("p", { class: "hint", text: "How long it stays pressed after whatever is on it leaves. 0 releases it at once." }),
-    el("p", { class: "hint", text: "Drag from the button onto a door to link it; drag onto a linked one again to unlink. A door needs every button linked to it pressed at once." }),
+    el("p", { class: "hint", text: "Drag from the button onto a door, fire grate or conveyor to link it; drag onto a linked one again to unlink. Each needs every button linked to it pressed at once." }),
     el("p", { class: "hint", text: n ? `${n} link${n > 1 ? "s" : ""}.` : "No links yet." }),
     el("button", { type: "button", class: "add-node", text: "Clear links", disabled: !n, onclick: () => { b.links = []; touch(); } })];
 }
-function grateFields(prefix, g, commit) {
-  return [number(prefix + "-off", "Off (steps)", g.off, 1, MAX_STEPS, v => g.off = v, commit, true),
-    number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_STEPS, v => g.delay = v, commit, true)];
+function grateFields(prefix, g, commit = touch) {
+  const HINTS = { cycle: "Lit and out in turn. Its button puts it out.", on: "Always lit. Its button puts it out.", off: "Out until its button lights it." };
+  return [pick(prefix + "-mode", "Behaviour", g.mode, GRATE_MODES, v => g.mode = v, commit),
+    ...(g.mode === "cycle" ? [number(prefix + "-off", "Off (steps)", g.off, 1, MAX_STEPS, v => g.off = v, commit, true),
+      number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_STEPS, v => g.delay = v, commit, true)] : []),
+    holdField(prefix, g, commit),
+    el("p", { class: "hint", text: HINTS[g.mode] })];
 }
 // Quick paths, below the path list.
 function guardFields(g) {
@@ -1336,7 +1451,9 @@ function renderSettings() {
   else {
     const body = entity ? box.appendChild(el("div", { class: "pop-body" })) : box;
     if (what.brush === "f") body.append(...grateFields("bf", brush.f, render));
+    else if (what.brush === "v") body.append(...beltFields("bv", brush.v, render));
     else if (what.brush === "b") body.append(timerField("bb", brush.b, render));
+    else if (what.belt) body.append(...beltFields("v", what.belt));
     else if (what.brush === "d") body.append(...gateFields("bd", brush.d, render));
     else if (what.brush === "k") body.append(...rewardFields("bk", brush.k, render));
     else if (what.reward) body.append(...rewardFields("k", what.reward));
@@ -1347,8 +1464,8 @@ function renderSettings() {
       el("p", { class: "hint", text: "A snake with a Sledgehammer can smash a destructible wall." }));
     else body.append(nodeList(what.guard), ...guardFields(what.guard));
   }
-  const NAMES = { f: "fire grate", b: "button", d: "door", k: "reward" };
-  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : what.wall ? "Wall settings" : "Fire grate settings");
+  const NAMES = { f: "fire grate", v: "conveyor", b: "button", d: "door", k: "reward" };
+  box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.belt ? "Conveyor settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : what.wall ? "Wall settings" : "Fire grate settings");
   placeSettings(what);
   box.scrollTop = scroll;
 }
@@ -1395,6 +1512,7 @@ function copySelection() {
     tool = sel.kind === "crate" ? "c" : tileAt(room, sel.x, sel.y);
     const key = sel.x + "," + sel.y;
     if (tool === "f") brush.f = { ...room.grates[key] };
+    if (tool === "v") brush.v = { ...room.belts[key] };
     if (tool === "b") brush.b = { timer: room.buttons[key].timer };
     if (tool === "d") brush.d = { ...room.gates[key] };
     if (tool === "k") brush.k = { ...room.rewards[key] };
@@ -1541,8 +1659,13 @@ function renderBoard() {
     svg.append(sv("rect", { x, y, width: 1, height: 1, class: cls }));
     if (!inside(x, y)) continue;
     if (ch === "S") svg.append(sv("rect", { x: x + .126, y: y + .126, width: .748, height: .748, rx: .238, class: "m-spawn" }));
+    if (ch === "v") {
+      const b = beltAt(room, x, y), g = sv("g", { class: b.on !== now.triggered.has(x + "," + y) ? "running" : "", transform: `translate(${x} ${y}) rotate(${SIDES.indexOf(b.dir) * 90} .5 .5)` });
+      g.append(sv("rect", { x: .04, y: .04, width: .92, height: .92, rx: .06, class: "m-belt-bed" }), sv("path", { d: "M.28 .42L.5 .22L.72 .42M.28 .76L.5 .56L.72 .76", class: "m-belt-marks" }));
+      svg.append(g);
+    }
     if (ch === "f") {
-      const gr = grateAt(room, x, y), lit = grateLit(gr, worldStep(preview.step)) ? " lit" : grateLit(gr, worldStep(preview.step + 1)) ? " warm" : "";
+      const gr = grateAt(room, x, y), on = now.triggered.has(x + "," + y), lit = grateLit(gr, worldStep(preview.step), on) ? " lit" : grateLit(gr, worldStep(preview.step + 1), on) ? " warm" : "";
       svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
       svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
@@ -1562,7 +1685,7 @@ function renderBoard() {
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
     if (ch === "#" && room.breakable[x + "," + y]) svg.append(sv("path", { d: `M${x + .5} ${y}l-.14 .34 .22 .2-.18 .46M${x + .36} ${y + .34}l-.36 .14M${x + .58} ${y + .54}l.42 .12`, class: "m-crack" }));
-    if (room.crates[x + "," + y]) {
+    if (now.room.crates[x + "," + y]) {
       svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
       svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));
     }
@@ -1589,7 +1712,7 @@ function renderBoard() {
     const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
     const near = new Set(cone(guard.look, Math.min(settings.GuardAlertSight, guardSight())).map(([dx, dy]) => `${guard.pos[0] + dx},${guard.pos[1] + dy}`));
-    for (const c of visionCells(room, guard.pos, guard.look, now.shut))
+    for (const c of visionCells(now.room, guard.pos, guard.look, now.shut))
       svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: near.has(`${c[0]},${c[1]}`) ? "vision near" : "vision" }));
     live.push({ guard, on: on + (g.tank ? " tank" : "") });
   });
@@ -1650,6 +1773,7 @@ function thumb(room) {
   for (const c of findAll(room, "X")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--exit)" }));
   for (const c of findAll(room, "k")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--keycard)" }));
   for (const c of findAll(room, "f")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "var(--fire)" }));
+  for (const c of findAll(room, "v")) svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, fill: "#7f8fa3" }));
   for (const g of room.guards) if (g.path.length) svg.append(sv("circle", { cx: g.path[0][0] + .5, cy: g.path[0][1] + .5, r: .5, fill: "var(--guard)" }));
   return svg;
 }
@@ -1753,7 +1877,7 @@ function paint(e, first) {
   if (!first && linkDrag) {
     const t = tileAt(room, x, y), [fx, fy] = linkDrag.from;
     linkDrag.cell = [x, y];
-    linkDrag.ok = (x !== fx || y !== fy) && (t === "d" || t === ".");
+    linkDrag.ok = (x !== fx || y !== fy) && "dfv.".includes(t);
     pendingCycle = null;
     return renderBoard();
   }
@@ -1767,23 +1891,24 @@ function moveSelection(x, y) {
   const sel = state.sel, room = state.room, at = p => p[0] === x && p[1] === y;
   if (!sel) return;
   if (sel.kind === "crate") {
-    if (!".fb".includes(tileAt(room, x, y)) || room.crates[x + "," + y]) return;
+    if (!".fbv".includes(tileAt(room, x, y)) || room.crates[x + "," + y]) return;
     delete room.crates[sel.x + "," + sel.y];
     room.crates[x + "," + y] = true;
     sel.x = x; sel.y = y;
   } else if (sel.kind === "tile") {
     const ch = tileAt(room, sel.x, sel.y);
-    if (tileAt(room, x, y) !== "." || (!"fb".includes(ch) && room.crates[x + "," + y]) || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
+    if (tileAt(room, x, y) !== "." || (!"fbv".includes(ch) && room.crates[x + "," + y]) || (ch === "#" && room.guards.some(g => g.path.some(at)))) return;
     const breakable = room.breakable[sel.x + "," + sel.y];
     setTile(room, sel.x, sel.y, ".");
     setTile(room, x, y, ch);
     if (breakable) room.breakable[x + "," + y] = true;
     if (ch === "f") { room.grates[x + "," + y] = grateAt(room, sel.x, sel.y); delete room.grates[sel.x + "," + sel.y]; }
+    if (ch === "v") { room.belts[x + "," + y] = beltAt(room, sel.x, sel.y); delete room.belts[sel.x + "," + sel.y]; }
     if (ch === "d") { room.gates[x + "," + y] = gateAt(room, sel.x, sel.y); delete room.gates[sel.x + "," + sel.y]; }
     if (ch === "b") { room.buttons[x + "," + y] = buttonAt(room, sel.x, sel.y); delete room.buttons[sel.x + "," + sel.y]; }
     if (ch === "k") { room.rewards[x + "," + y] = rewardAt(room, sel.x, sel.y); delete room.rewards[sel.x + "," + sel.y]; }
-    // Links to a moved door or button follow it.
-    if ("bd".includes(ch)) for (const [, t] of allLinks(room)) if (t[0] === sel.x && t[1] === sel.y) { t[0] = x; t[1] = y; }
+    // Links to a moved button, or to what it works, follow it.
+    if ("bdfv".includes(ch)) for (const [, t] of allLinks(room)) if (t[0] === sel.x && t[1] === sel.y) { t[0] = x; t[1] = y; }
     sel.x = x; sel.y = y;
   } else {
     const g = selGuard();
@@ -1812,7 +1937,7 @@ function removeAt(tool, x, y) {
     if (state.sel && state.sel.kind === "crate" && at([state.sel.x, state.sel.y])) state.sel = null;
     return true;
   }
-  if ("#SXkfbd".includes(tool)) {
+  if ("#SXkfbdv".includes(tool)) {
     if (tileAt(room, x, y) !== tool) return false;
     setTile(room, x, y, ".");
     if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
@@ -1886,11 +2011,12 @@ function applyAt(tool, x, y, first, dropped) {
     // Placed by pressing on the grid: keep dragging and its first node's look node follows the cursor.
     if (first && !dropped) { state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 }; lookDrag = 3; }
   } else if (tool === "c") {
-    if (!".fb".includes(tileAt(room, x, y))) setTile(room, x, y, ".");
+    if (!".fbv".includes(tileAt(room, x, y))) setTile(room, x, y, ".");
     room.crates[x + "," + y] = true;
     if (dropped) state.sel = { kind: "crate", x, y };
   } else {
     if (tool === "f") room.grates[x + "," + y] = { ...brush.f };
+    if (tool === "v") room.belts[x + "," + y] = { ...brush.v };
     if (tool === "d") room.gates[x + "," + y] = { ...brush.d };
     if (tool === "b") room.buttons[x + "," + y] = { links: [], ...brush.b };
     if (tool === "k") room.rewards[x + "," + y] = { ...brush.k };

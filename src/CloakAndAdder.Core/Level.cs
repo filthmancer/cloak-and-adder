@@ -42,14 +42,16 @@ public sealed class Level
     public List<GuardSpawn> Guards { get; } = new();
     /// <summary>Fire grates, with cells in level coordinates.</summary>
     public List<GrateDef> Grates { get; } = new();
-    /// <summary>Floor buttons, by cell, with the doors they help trigger.</summary>
+    /// <summary>Floor buttons, by cell, with the doors, grates and conveyors they help trigger.</summary>
     public Dictionary<Cell, IReadOnlyList<Cell>> Buttons { get; } = new();
     /// <summary>World steps each timed button stays pressed after it is left. Untimed buttons are not listed.</summary>
     public Dictionary<Cell, int> ButtonTimers { get; } = new();
     /// <summary>Doors worked by buttons, by cell, with whether each starts open.</summary>
     public Dictionary<Cell, bool> Gates { get; } = new();
-    /// <summary>Doors that keep their triggered state once triggered (and keep their buttons pressed).</summary>
-    public HashSet<Cell> HoldGates { get; } = new();
+    /// <summary>Cells of the doors, grates and conveyors that remain activated once triggered (and keep their buttons pressed).</summary>
+    public HashSet<Cell> Holds { get; } = new();
+    /// <summary>Conveyor belts, by cell, with cells in level coordinates.</summary>
+    public Dictionary<Cell, ConveyorDef> Conveyors { get; } = new();
     /// <summary>Where the pushable crates start.</summary>
     public HashSet<Cell> Crates { get; } = new();
     /// <summary>Wall tiles a snake with a Sledgehammer can smash.</summary>

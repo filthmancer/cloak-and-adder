@@ -257,7 +257,7 @@ public class GuardAlertTests
         level.Buttons[a] = new[] { door };
         level.Buttons[b] = new[] { door };
         level.Gates[door] = false;
-        if (hold) level.HoldGates.Add(door);
+        if (hold) level.Holds.Add(door);
         var game = new Game(level, new GameConfig { TurnBased = false }, length: 5);
         void Move(Dir d) => game.Step(d);
 
@@ -574,7 +574,7 @@ public class GuardButtonTests
         Cell button = new(6, 2), gate = new(8, 8), a = new(5, 2), c = new(7, 2);
         level.Buttons[button] = new[] { gate };
         level.Gates[gate] = false;
-        if (hold) level.HoldGates.Add(gate);
+        if (hold) level.Holds.Add(gate);
         var north = new Cell(0, -1);
         level.Guards.Add(new GuardSpawn(new[] { a, button, c, button }, new[] { 1, 1, 1, 1 }, new[] { north, north, north, north }, false));
         var game = new Game(level, new GameConfig { TurnBased = false });

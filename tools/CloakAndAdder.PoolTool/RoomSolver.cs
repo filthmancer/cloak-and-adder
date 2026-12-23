@@ -3,9 +3,10 @@ using CloakAndAdder.Core;
 namespace CloakAndAdder.PoolTool;
 
 /// <summary>
-/// Plays one room through every move the snake can make, using the game's own rules for buttons, button doors
-/// and crates, to show that wherever a level can put the snake and send it, it can get there. Guards and fire
-/// grates are left out (they move or go out), so this says nothing about getting past them unseen. The snake
+/// Plays one room through every move the snake can make, using the game's own rules for buttons, button doors,
+/// conveyors and crates, to show that wherever a level can put the snake and send it, it can get there. Guards and fire
+/// grates are left out (they move or go out, though one that is always lit does neither: it only costs tail), so
+/// this says nothing about getting past them unseen or unburnt. The snake
 /// has its starting length.
 ///
 /// No floor cell may have only one way in: that is a dead end, and the snake cannot back out of one.
@@ -35,10 +36,14 @@ public static class RoomSolver
     public static string? Problem(RoomDef room)
     {
         // A tile holds one ground entity (button or grate) and one standing one (crate, guard, shut door) at most.
-        if (Twice(room.Buttons.Select(b => b.At).Concat(room.Grates.Select(g => g.At))) is { } ground)
-            return $"Room \"{room.Id}\": two ground entities (buttons or grates) at [{ground.X}, {ground.Y}].";
+        if (Twice(room.Buttons.Select(b => b.At).Concat(room.Grates.Select(g => g.At)).Concat(room.Conveyors.Select(c => c.At))) is { } ground)
+            return $"Room \"{room.Id}\": two ground entities (buttons, grates or conveyors) at [{ground.X}, {ground.Y}].";
         if (Twice(room.Crates.Concat(room.Guards.Select(g => g.Path[0])).Concat(room.Gates.Where(g => !g.Open).Select(g => g.At))) is { } standing)
             return $"Room \"{room.Id}\": two standing entities (crates, guards or shut doors) at [{standing.X}, {standing.Y}].";
+
+        // A door belongs with what stands on the floor, but buttons find what they work by its cell.
+        if (Twice(room.Linked.Select(l => l.At)) is { } shared)
+            return $"Room \"{room.Id}\": a door shares [{shared.X}, {shared.Y}] with a grate or conveyor.";
 
         var doors = DirExtensions.All
             .SelectMany(side => room.SlotsOn(side).Select(i => new Way($"the {side} door at {i}", Origin + RoomDef.EdgeCell(side, i), side)))
@@ -96,8 +101,10 @@ public static class RoomSolver
         foreach (var g in room.Gates)
         {
             level.Gates[Origin + g.At] = g.Open;
-            if (g.Hold) level.HoldGates.Add(Origin + g.At);
         }
+        // Grates are left out, so belts and doors are what there is to hold.
+        foreach (var c in room.Conveyors) level.Conveyors[Origin + c.At] = c with { At = Origin + c.At };
+        foreach (var l in room.Gates.Concat<LinkedDef>(room.Conveyors).Where(l => l.Hold)) level.Holds.Add(Origin + l.At);
         foreach (var c in room.Crates) level.Crates.Add(Origin + c);
         level.Spawn = way.At;
         if (way.Side is { } side)

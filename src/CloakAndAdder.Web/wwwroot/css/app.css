@@ -80,6 +80,11 @@ html, body {
 .shop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .shop-owned { color: #fde047; }
 .grate-bars { fill: none; stroke: #0d1014; stroke-width: .07; opacity: .7; }
+.belt-bed { fill: #1b2129; stroke: #4b5663; stroke-width: .05; }
+.belt-marks { fill: none; stroke: #6b7785; stroke-width: .09; stroke-linecap: round; stroke-linejoin: round; }
+.belt.running .belt-bed { stroke: #7f8fa3; }
+.belt.running .belt-marks { stroke: #d9c27a; animation: belt-run .7s linear infinite; }
+@keyframes belt-run { to { transform: translateY(-.34px); } }
 .lock-body { fill: #0d1014; }
 .lock-shackle { fill: none; stroke: #0d1014; stroke-width: .07; }
 .snake-head { fill: var(--snake); }

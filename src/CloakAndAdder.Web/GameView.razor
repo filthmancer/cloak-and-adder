@@ -53,6 +53,16 @@
                     {
                         <rect @key="(cell, style, true)" x="@cell.X" y="@cell.Y" width="1" height="1" style="@style" class="@(near ? "vision near sweep-out" : "vision sweep-out")" />
                     }
+                    @* Conveyors: chevrons the way they carry, sliding while they run. *@
+                    @foreach (var belt in game.Level.Conveyors.Values)
+                    {
+                        <g class="@(game.IsRunning(belt) ? "belt running" : "belt")" transform="translate(@belt.At.X @belt.At.Y) rotate(@((int)belt.Dir * 90) .5 .5)">
+                            <rect x=".04" y=".04" width=".92" height=".92" rx=".06" class="belt-bed" />
+                            <svg x=".04" y=".04" width=".92" height=".92" viewBox="0 0 1 1">
+                                <path d="M.28 .38L.5 .18L.72 .38M.28 .72L.5 .52L.72 .72M.28 1.06L.5 .86L.72 1.06M.28 1.4L.5 1.2L.72 1.4" class="belt-marks" />
+                            </svg>
+                        </g>
+                    }
                     @foreach (var grate in game.Level.Grates)
                     {
                         var c = grate.At;
@@ -486,7 +496,7 @@
                         <li>Swipe or use the arrow keys to move, and hold to keep going. The hourglass coils, pulling in the segment behind your head: it costs 3 moves, burns its food and disables its powerup until you move it back out. The backpack shows your tail.</li>
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it (from any side, twice, if it shows <b>?</b> or <b>!</b>; never tanks). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
-                        <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
+                        <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run. Belts carry guards, crates and your head; buttons switch them, and grates too.</li>
                         <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on a tail segment with no powerup, tap it to drop it, and is worth @BriefcasePoints at the exit even if not an objective). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
                     </ul>
                 </div>
