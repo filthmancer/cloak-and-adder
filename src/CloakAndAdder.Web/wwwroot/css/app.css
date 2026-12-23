@@ -358,7 +358,9 @@ textarea {
 .shop-info-name { font-weight: 700; }
 .shop-info .tag { font: 11px ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; border: 1px solid #47525e; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .shop-hint { color: #9aa6b2; }
-.shop-info .sell { display: inline-flex; gap: 6px; align-items: center; }
+.shop-info .sell, .shop-info .buy { display: inline-flex; gap: 6px; align-items: center; }
+.shop-info .buy { font-weight: 700; background: var(--exit); border-color: var(--exit); }
+.shop-info .buy .pts-unit { color: inherit; }
 .shop-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 4px; border-radius: 10px; border: 1px dashed transparent; }
 .shop-cards.can-drop { border-color: #9aa6b2; }
 .shop-cards.over { border-color: #fde047; background: rgba(253, 224, 71, .08); }
