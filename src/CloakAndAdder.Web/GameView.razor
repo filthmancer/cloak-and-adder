@@ -1793,6 +1793,9 @@
     private bool CanBuy(PowerupDef p) => _points >= p.Cost && !Carried(p);
     private bool IsOpenSlot(int k) => k >= 1 && k < ShopLength && !_startPowerups.ContainsKey(k);
 
+    /// <summary>The empty tail segment nearest the head, where the buy button puts a powerup.</summary>
+    private int? FirstOpenSlot => Enumerable.Range(1, ShopLength - 1).Where(IsOpenSlot).Select(k => (int?)k).FirstOrDefault();
+
     private void StartDrag(PointerEventArgs e, PowerupKind kind, int? from)
     {
         _dragKind = kind;
@@ -1886,12 +1889,21 @@
         }
         else
         {
-            var def = Powerups.Get(kind);
-            if (!CanBuy(def)) return;
-            _points -= def.Cost;
-            _startOff.Remove(k);
-            _startPowerups[k] = kind;
+            Buy(kind, k);
+            return;
         }
+        _shopSlot = k;
+        _shopInfo = kind;
+    }
+
+    /// <summary>Buys <paramref name="kind"/> onto the empty segment <paramref name="k"/> and selects it.</summary>
+    private void Buy(PowerupKind kind, int k)
+    {
+        var def = Powerups.Get(kind);
+        if (!CanBuy(def) || !IsOpenSlot(k)) return;
+        _points -= def.Cost;
+        _startOff.Remove(k);
+        _startPowerups[k] = kind;
         _shopSlot = k;
         _shopInfo = kind;
     }
@@ -2020,7 +2032,8 @@
                         {
                             <p class="shop-owned">✓ @owned.Effect</p>
                         }
-                        @if (next is not null)
+                        @* Upgrades are only offered once it is on the tail. *@
+                        @if (next is not null && Carried(info))
                         {
                             <p class="shop-hint">Upgrade @(level + 1) of @info.Upgrades.Length: @next.Effect</p>
                         }
@@ -2042,9 +2055,15 @@
                         {
                             <p class="shop-hint">Not enough points.</p>
                         }
+                        else if (FirstOpenSlot is { } free)
+                        {
+                            <div class="shop-actions">
+                                <button class="buy" @onclick="() => Buy(info.Kind, free)">Buy for @info.Cost<span class="pts-unit">pts</span></button>
+                            </div>
+                        }
                         else
                         {
-                            <p class="shop-hint">Drag it onto an empty tail segment to buy it.</p>
+                            <p class="shop-hint">No empty tail segment. Sell a powerup to make room.</p>
                         }
                     }
                     else if (length < 2)
@@ -2053,7 +2072,7 @@
                     }
                     else
                     {
-                        <p class="shop-hint">Drag a powerup onto an empty tail segment to buy it. Tap one on your tail to upgrade or sell it.</p>
+                        <p class="shop-hint">Tap a powerup to buy it, or drag it onto an empty tail segment. Tap one on your tail to upgrade or sell it.</p>
                     }
                 </div>
                 <div class="shop-cards @(_dragging && IsDropTarget("sell") ? "can-drop" : null) @(_dragging && _dragOver == "sell" && IsDropTarget("sell") ? "over" : null)" data-drop="sell">
