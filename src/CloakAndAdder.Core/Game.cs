@@ -42,6 +42,8 @@ public sealed class GameConfig
     /// than everything else.
     /// </summary>
     public int EnvironmentFactor { get; set; } = 1;
+    /// <summary>World steps every fire grate stays lit in each of its cycles.</summary>
+    public int GrateLitSteps { get; set; } = 1;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
     /// <summary>Intel every level holds at least, before the per-level intel.</summary>
@@ -1916,9 +1918,9 @@ public sealed class Game
     public bool IsOut(GrateDef grate) => _deadGrates.Contains(grate.At);
 
     /// <summary>Whether the grate is lit this turn.</summary>
-    public bool IsLit(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)));
+    public bool IsLit(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)), Config.GrateLitSteps);
     /// <summary>Whether the grate will be lit after the snake's next move.</summary>
-    public bool IsLitNext(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + (WorldStepsNext ? 1 : 0));
+    public bool IsLitNext(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + (WorldStepsNext ? 1 : 0), Config.GrateLitSteps);
 
     /// <summary>
     /// A grate burns once per move, and only the head: when the head moves onto a grate, it burns if the

@@ -29,11 +29,12 @@ public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits
 
 /// <summary>
 /// A fire grate in a room template. It is floor that burns in a repeating cycle: lit for
-/// <see cref="On"/> turns, then cold for <see cref="Off"/> turns, starting after <see cref="Delay"/> turns.
+/// <see cref="GameConfig.GrateLitSteps"/> turns (the same for every grate), then cold for <see cref="Off"/> turns, starting
+/// after <see cref="Delay"/> turns.
 /// </summary>
-public sealed record GrateDef(Cell At, int On, int Off, int Delay)
+public sealed record GrateDef(Cell At, int Off, int Delay)
 {
-    public bool IsActive(int turn) => turn >= Delay && (turn - Delay) % (On + Off) < On;
+    public bool IsActive(int turn, int litSteps) => turn >= Delay && (turn - Delay) % (litSteps + Off) < litSteps;
 }
 
 /// <summary>
@@ -314,12 +315,15 @@ public sealed class RoomDef
                     throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
                 int Num(string name, int fallback, int min) =>
                     g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Time(v.GetInt32(), min) : fallback;
-                // A grate keeps its cycle's length when its times are scaled: off is what is left of the cycle.
-                int on = Num("on", 1, 1), off = Num("off", 4, 1);
-                if (g.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.Number
-                    && g.TryGetProperty("off", out var offEl) && offEl.ValueKind == JsonValueKind.Number)
-                    off = Math.Max(1, Time(onEl.GetInt32() + offEl.GetInt32(), 2) - on);
-                grates.Add(new GrateDef(c, on, off, Num("delay", 0, 0)));
+                // Rooms from before the lit time was one global setting say how long each grate is lit ("on"). Such a grate
+                // keeps its cycle's length at 1 step lit: the rest of the cycle is off.
+                int off = Num("off", 4, 1);
+                if (g.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.Number)
+                {
+                    int rawOff = g.TryGetProperty("off", out var offEl) && offEl.ValueKind == JsonValueKind.Number ? offEl.GetInt32() : 0;
+                    off = Math.Max(1, (rawOff > 0 ? Time(onEl.GetInt32() + rawOff, 2) : Time(onEl.GetInt32(), 1) + off) - 1);
+                }
+                grates.Add(new GrateDef(c, off, Num("delay", 0, 0)));
             }
         }
 

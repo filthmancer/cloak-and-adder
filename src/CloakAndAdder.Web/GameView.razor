@@ -571,8 +571,9 @@
     /// <summary>One <see cref="GameConfig"/> value in the menu, with its section and the range and step of its stepper.</summary>
     private sealed record Setting(string Section, string Label, Func<GameConfig, int> Get, Action<GameConfig, int> Set, int Min, int Max, int Step);
 
-    private const string SnakeSection = "Snake", PatrolSection = "Enemy patrol", AlertSection = "Enemy alert", HeldSection = "Held step time change", OtherSection = "Other", DebugSection = "Debug";
-    private static readonly string[] Sections = { SnakeSection, PatrolSection, AlertSection, HeldSection, OtherSection, DebugSection };
+    private const string SpeedSection = "Game speed", HeldSection = "Held step time change", PatrolSection = "Guard patrol", SightSection = "Guard sight",
+        AlertSection = "Guard alert", CombatSection = "Guard combat", GrateSection = "Environment", LevelSection = "Level setup", DisplaySection = "Display", DebugSection = "Debug";
+    private static readonly string[] Sections = { SpeedSection, HeldSection, PatrolSection, SightSection, AlertSection, CombatSection, GrateSection, LevelSection, DisplaySection, DebugSection };
     private const int MaxDebugTail = 60;
     /// <summary>Menu sections the player has opened. All start closed.</summary>
     private readonly HashSet<string> _openSections = new();
@@ -580,32 +581,33 @@
     /// <summary>Every number in <see cref="GameConfig"/>. Update (real-time or step) is its own menu item (<see cref="GameConfig.TurnBased"/>).</summary>
     private static readonly Setting[] Settings =
     {
-        new(SnakeSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
-        new(PatrolSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
-        new(PatrolSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
-        new(PatrolSection, "Alert sight, cells", c => c.GuardAlertSight, (c, v) => c.GuardAlertSight = v, 0, 10, 1),
-        new(PatrolSection, "Suss sight, added cells", c => c.GuardSussSight, (c, v) => c.GuardSussSight = v, 0, 10, 1),
-        new(AlertSection, "Suss pause, steps", c => c.SussPauseSteps, (c, v) => c.SussPauseSteps = v, 1, 20, 1),
-        new(AlertSection, "Hit wait, steps", c => c.HitWaitSteps, (c, v) => c.HitWaitSteps = v, 1, 20, 1),
-        new(AlertSection, "Lose sight, steps", c => c.LoseSightSteps, (c, v) => c.LoseSightSteps = v, 1, 40, 1),
-        new(AlertSection, "Search, steps", c => c.SearchSteps, (c, v) => c.SearchSteps = v, 1, 40, 1),
-        new(AlertSection, "Hits to kill", c => c.GuardHitPoints, (c, v) => c.GuardHitPoints = v, 1, 10, 1),
-        new(AlertSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
+        new(SpeedSection, "Environment factor", c => c.EnvironmentFactor, (c, v) => c.EnvironmentFactor = v, 1, 8, 1),
         new(HeldSection, "Decrease amount, ms", c => c.HeldDecreaseMs, (c, v) => c.HeldDecreaseMs = v, 0, 100, 5),
         new(HeldSection, "Step time threshold, ms", c => c.HeldMinStepMs, (c, v) => c.HeldMinStepMs = v, 10, 1000, 5),
         new(HeldSection, "Decrease step interval", c => c.HeldDecreaseEvery, (c, v) => c.HeldDecreaseEvery = v, 1, 50, 1),
-        new(OtherSection, "World delay, ms", c => c.WorldDelayMs, (c, v) => c.WorldDelayMs = v, 0, 100, 10),
-        new(OtherSection, "Environment speed factor", c => c.EnvironmentFactor, (c, v) => c.EnvironmentFactor = v, 1, 8, 1),
-        new(OtherSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
-        new(OtherSection, "Intel base", c => c.IntelBase, (c, v) => c.IntelBase = v, 0, 50, 1),
-        new(OtherSection, "Level intel multiplier", c => c.LevelIntelMultiplier, (c, v) => c.LevelIntelMultiplier = v, 0, 20, 1),
+        new(PatrolSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
+        new(PatrolSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
+        new(SightSection, "Alert sight, cells", c => c.GuardAlertSight, (c, v) => c.GuardAlertSight = v, 0, 10, 1),
+        new(SightSection, "Suss sight, added cells", c => c.GuardSussSight, (c, v) => c.GuardSussSight = v, 0, 10, 1),
+        new(AlertSection, "Suss pause, steps", c => c.SussPauseSteps, (c, v) => c.SussPauseSteps = v, 1, 20, 1),
+        new(AlertSection, "Lose sight, steps", c => c.LoseSightSteps, (c, v) => c.LoseSightSteps = v, 1, 40, 1),
+        new(AlertSection, "Search, steps", c => c.SearchSteps, (c, v) => c.SearchSteps = v, 1, 40, 1),
+        new(CombatSection, "Hit wait, steps", c => c.HitWaitSteps, (c, v) => c.HitWaitSteps = v, 1, 20, 1),
+        new(CombatSection, "Hits to kill", c => c.GuardHitPoints, (c, v) => c.GuardHitPoints = v, 1, 10, 1),
+        new(CombatSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
+        new(GrateSection, "Grate lit, steps", c => c.GrateLitSteps, (c, v) => c.GrateLitSteps = v, 1, 20, 1),
+        new(GrateSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
+        new(LevelSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
+        new(LevelSection, "Intel base", c => c.IntelBase, (c, v) => c.IntelBase = v, 0, 50, 1),
+        new(LevelSection, "Level intel multiplier", c => c.LevelIntelMultiplier, (c, v) => c.LevelIntelMultiplier = v, 0, 20, 1),
+        new(DisplaySection, "World delay, ms", c => c.WorldDelayMs, (c, v) => c.WorldDelayMs = v, 0, 100, 10),
     };
 
     /// <summary>Every on/off value in <see cref="GameConfig"/> but <see cref="GameConfig.TurnBased"/>.</summary>
     private static readonly (string Section, string Label, Func<GameConfig, bool> Get, Action<GameConfig, bool> Set)[] Toggles =
     {
-        (AlertSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
-        (AlertSection, "Hold suss target", c => c.HoldSussTarget, (c, v) => c.HoldSussTarget = v),
+        (SightSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
+        (SightSection, "Hold suss target", c => c.HoldSussTarget, (c, v) => c.HoldSussTarget = v),
     };
 
     private RenderFragment MenuList => __builder =>
@@ -621,6 +623,11 @@
                 @if (open)
                 {
                     <div class="menu-section-body">
+                        @if (group == SpeedSection)
+                        {
+                            <button role="menuitem" @onclick="ToggleMovement">Update: @(_autoRun ? "Real-time" : "Step")</button>
+                            @Num("Step, ms", _stepMs, MinStepMs, MaxStepMs, by => ChangeStepMs(by * StepMsStride))
+                        }
                         @foreach (var setting in Settings.Where(s => s.Section == group))
                         {
                             @Num(setting.Label, setting.Get(_config), setting.Min, setting.Max, by => ChangeSetting(setting, by * setting.Step))
@@ -630,8 +637,10 @@
                             bool on = toggle.Get(_config);
                             <button role="menuitemcheckbox" aria-checked="@(on ? "true" : "false")" @onclick="() => { toggle.Set(_config, !on); return SaveSettings(); }">@toggle.Label: @(on ? "On" : "Off")</button>
                         }
-                        @if (group == AlertSection)
+                        @if (group == DisplaySection)
                         {
+                            @Num("Motion time", _motionTenths, 0, 10, ChangeMotion, FormattableString.Invariant($"{_motionTenths / 10.0:0.0}"))
+                            <button role="menuitem" @onclick="CycleTailSight">Tail in guard sight: @_tailSight</button>
                             <button role="menuitemcheckbox" aria-checked="@(_showTargets ? "true" : "false")" @onclick="ToggleTargets">Show targets: @(_showTargets ? "On" : "Off")</button>
                         }
                         @if (group == DebugSection && _game is { } debugGame)
@@ -640,13 +649,6 @@
                             @Num("Tail segments", debugGame.Length - 1, 0, MaxDebugTail, by => { debugGame.SetTailSegments(debugGame.Length - 1 + by); return Task.CompletedTask; })
                             <button role="menuitem" @onclick="DebugShop">Show shop</button>
                             <button role="menuitem" @onclick="() => { _menuOpen = false; Regenerate(); }">New layout</button>
-                        }
-                        @if (group == OtherSection)
-                        {
-                            <button role="menuitem" @onclick="CycleTailSight">Tail in guard sight: @_tailSight</button>
-                            <button role="menuitem" @onclick="ToggleMovement">Update: @(_autoRun ? "Real-time" : "Step")</button>
-                            @Num("Step, ms", _stepMs, MinStepMs, MaxStepMs, by => ChangeStepMs(by * StepMsStride))
-                            @Num("Motion time", _motionTenths, 0, 10, ChangeMotion, FormattableString.Invariant($"{_motionTenths / 10.0:0.0}"))
                         }
                     </div>
                 }
@@ -1062,6 +1064,7 @@
             [nameof(GameConfig.GuardSpeed)] = _config.GuardSpeed,
             [nameof(GameConfig.TankSpeed)] = _config.TankSpeed,
             [nameof(GameConfig.EnvironmentFactor)] = _config.EnvironmentFactor,
+            [nameof(GameConfig.GrateLitSteps)] = _config.GrateLitSteps,
             ["MoveMs"] = _stepMs,
         };
         try { await JS.InvokeVoidAsync("localStorage.setItem", LiveSettingsStorageKey, System.Text.Json.JsonSerializer.Serialize(live)); } catch { }

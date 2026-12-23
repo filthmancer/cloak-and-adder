@@ -436,7 +436,7 @@ const W = 11, H = 17;
 // and whenever one changes; the defaults here are for a browser it has never run in (a test holds them to
 // GameConfig's).
 const LIVE_KEY = "cloak-and-adder.live-settings";
-const DEFAULT_SETTINGS = { "GuardAlertSight": 2, "GuardSussSight": 2, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "MoveMs": 180 };
+const DEFAULT_SETTINGS = { "GuardAlertSight": 2, "GuardSussSight": 2, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "GrateLitSteps": 1, "MoveMs": 180 };
 const readSettings = () => { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(LIVE_KEY) || "{}") }; } catch { return { ...DEFAULT_SETTINGS }; } };
 let settings = readSettings();
 const guardSight = () => settings.GuardAlertSight + settings.GuardSussSight;
@@ -512,7 +512,7 @@ function blankRoom() {
   for (let n = 2; pool.some(r => r.id === id); n++) id = "new-room-" + n;
   return { id, name: id, doors: "NESW", doorCells: { N: all("N"), E: all("E"), S: all("S"), W: all("W") }, tiles, guards: [], grates: {}, buttons: {}, gates: {}, rewards: {}, breakable: {}, crates: {}, startOnly: false };
 }
-const DEFAULT_GRATE = { on: 1, off: 4, delay: 0 };
+const DEFAULT_GRATE = { off: 4, delay: 0 };
 // A fire grate is an "f" tile while editing; its timing lives in room.grates under "x,y".
 function grateAt(room, x, y) {
   const key = x + "," + y;
@@ -532,7 +532,7 @@ function rewardAt(room, x, y) { const key = x + "," + y; return room.rewards[key
 // Buttons link only to doors: a door triggers while every button linked to it is pressed.
 const isLinkTarget = (room, x, y) => tileAt(room, x, y) === "d" && inside(x, y);
 // Mirrors GrateDef.IsActive in the game.
-const grateLit = (g, step) => step >= g.delay && (step - g.delay) % (g.on + g.off) < g.on;
+const grateLit = (g, step) => step >= g.delay && (step - g.delay) % (settings.GrateLitSteps + g.off) < settings.GrateLitSteps;
 // Brings a room saved in an older format up to date. Mirrors RoomDef.FromJson in the game.
 // Before format 2, rooms were 11 rows tall and counted time in snake moves; format 2 counted ticks four to a
 // move, formats 3 to 5 ticks eight to a move, and format 6 steps of half a move. From format 7 a step is a move.
@@ -549,9 +549,13 @@ function upgradeRoom(raw) {
   }
   for (const g of Array.isArray(out.grates) ? out.grates : []) {
     if (g && Array.isArray(g.at)) g.at = [g.at[0], (g.at[1] | 0) + shift];
-    // A grate keeps its cycle's length: off is what is left of the scaled cycle. Mirrors RoomDef.FromJson.
-    if (g && g.on != null && g.off != null) { const on = Math.max(1, T(g.on)); g.off = Math.max(1, Math.max(2, T((g.on | 0) + (g.off | 0))) - on); g.on = on; }
-    else for (const k of ["on", "off"]) if (g && g[k] != null) g[k] = T(g[k]);
+    // A grate from before the lit time was one global setting says how long it is lit ("on"). It keeps its cycle's length
+    // at 1 step lit: the rest of the cycle is off. Mirrors RoomDef.FromJson.
+    if (g && g.on != null) {
+      const off = g.off != null ? Math.max(1, T(g.off)) : DEFAULT_GRATE.off;
+      g.off = Math.max(1, ((g.off | 0) > 0 ? Math.max(2, T((g.on | 0) + (g.off | 0))) : Math.max(1, T(g.on)) + off) - 1);
+      delete g.on;
+    } else if (g && g.off != null) g.off = Math.max(1, T(g.off));
     if (g && g.delay != null) g.delay = T(g.delay);
   }
   for (const g of Array.isArray(out.guards) ? out.guards : []) {
@@ -596,7 +600,7 @@ function normalizeRoom(raw) {
     const x = g && g.at ? g.at[0] | 0 : -1, y = g && g.at ? g.at[1] | 0 : -1;
     if (!inside(x, y) || tileAt(room, x, y) !== ".") continue;
     setTile(room, x, y, "f");
-    room.grates[x + "," + y] = { on: clamp(g.on == null ? DEFAULT_GRATE.on : g.on | 0, 1, MAX_STEPS), off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_STEPS), delay: clamp(g.delay | 0, 0, MAX_STEPS) };
+    room.grates[x + "," + y] = { off: clamp(g.off == null ? DEFAULT_GRATE.off : g.off | 0, 1, MAX_STEPS), delay: clamp(g.delay | 0, 0, MAX_STEPS) };
   }
   // Buttons and doors worked by them ("gates" in room data). Mirrors RoomDef.FromJson.
   for (const g of Array.isArray(raw.gates) ? raw.gates : []) {
@@ -1273,9 +1277,7 @@ function buttonFields(b) {
     el("button", { type: "button", class: "add-node", text: "Clear links", disabled: !n, onclick: () => { b.links = []; touch(); } })];
 }
 function grateFields(prefix, g, commit) {
-  return [el("div", { class: "row" },
-      number(prefix + "-on", "Lit (steps)", g.on, 1, MAX_STEPS, v => g.on = v, commit, true),
-      number(prefix + "-off", "Off (steps)", g.off, 1, MAX_STEPS, v => g.off = v, commit, true)),
+  return [number(prefix + "-off", "Off (steps)", g.off, 1, MAX_STEPS, v => g.off = v, commit, true),
     number(prefix + "-delay", "First lit after (steps)", g.delay, 0, MAX_STEPS, v => g.delay = v, commit, true)];
 }
 // Quick paths, below the path list.
