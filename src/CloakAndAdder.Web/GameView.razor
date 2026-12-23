@@ -410,34 +410,26 @@
         }
         else if (game.Status != GameStatus.Playing)
         {
-            <div class="overlay" @onclick="Continue">
-                <div class="panel">
+            <div class="overlay score" @onpointerdown:stopPropagation>
+                <div class="panel score-panel">
                     <h1>@Headline(game.Status)</h1>
                     @if (game.Status == GameStatus.Escaped && _testRoom is null)
                     {
+                        var level = LevelScore(game);
                         <p class="medal-award">
                             @MedalIcon(MedalNow(game))
-                            <span>@(MedalNow(game)) medal @Signed(MovePoints(game))</span>
+                            <span>@(MedalNow(game)) medal</span>
                         </p>
-                        <p class="level-result">
-                            @foreach (var o in game.Level.Objectives)
+                        <p class="medal-limits">@game.Moves moves (gold @MoveScore.GoldLimit(game.Level), silver @MoveScore.SilverLimit(game.Level))</p>
+                        <p class="score-total">@Signed(level.Total)<span> points</span></p>
+                        <ul class="score-list">
+                            @foreach (var line in level.Lines)
                             {
-                                @(game.IsDone(o) ? $"Objective done: {ObjectiveName(o)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(o)}")<br />
+                                <li><span class="what">@line.What</span><span class="count">@line.Count</span><span class="pts">@line.Points</span></li>
                             }
-                            @if (game.BonusBriefcase)
-                            {
-                                @($"Briefcase recovered +{BriefcasePoints}")<br />
-                            }
-                            Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
-                            <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
-                            <br />Moves: @game.Moves (gold @MoveScore.GoldLimit(game.Level), silver @MoveScore.SilverLimit(game.Level))
-                            @if (game.GhostBonus)
-                            {
-                                <br />@("Ghost bonus: +1 tail segment")
-                            }
-                        </p>
+                        </ul>
                     }
-                    <p>@(_testRoom is not null ? "Tap or press Enter to try the room again" : "Tap or press Enter for the shop and the next level")</p>
+                    <button class="start-btn" @onclick="ContinueButton">@(_testRoom is not null ? "Try again" : "To shop")</button>
                 </div>
             </div>
         }
@@ -1110,6 +1102,13 @@
         await _root.FocusAsync();
     }
 
+    private async Task ContinueButton()
+    {
+        Continue();
+        // The button goes with its window: keys go back to the game.
+        await _root.FocusAsync();
+    }
+
     private void Continue()
     {
         if (_shopOpen || _choices is not null || _game is null || _game.Status == GameStatus.Playing) return;
@@ -1419,6 +1418,26 @@
     private int _revealed;
     private Game? _revealGame;
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
+
+    /// <summary>What clearing this level adds to the points held, line by line, as <see cref="Continue"/> adds it.</summary>
+    private Score LevelScore(Game game)
+    {
+        int intel = game.IntelCollected * IntelPoints, size = SizePoints(game), moves = MovePoints(game);
+        var lines = new List<ScoreLine> { new("Intel collected", $"{game.IntelCollected} × {IntelPoints}", Signed(intel), intel) };
+        foreach (var o in game.Level.Objectives)
+        {
+            bool done = game.IsDone(o);
+            int points = done ? ObjectivePoints : 0;
+            string name = ObjectiveName(o);
+            lines.Add(new(char.ToUpperInvariant(name[0]) + name[1..], done ? "done" : "missed", Signed(points), points));
+        }
+        if (game.BonusBriefcase) lines.Add(new("Briefcase recovered", "", Signed(BriefcasePoints), BriefcasePoints));
+        lines.Add(new("Level size", $"{game.Level.Rooms.Count} rooms, standard {LevelGenerator.StandardRooms(_levelNumber)}", Signed(size), size));
+        lines.Add(new("Medal", MedalName(MedalNow(game)), Signed(moves), moves));
+        int total = lines.Sum(l => l.Value);
+        if (game.GhostBonus) lines.Add(new("Ghost bonus", "+1 tail segment", "", 0));
+        return new Score(total, lines);
+    }
 
     /// <summary>
     /// The run's score: the points held (intel, objectives, briefcases and medals, less what the shop took; powerups
