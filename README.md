@@ -93,10 +93,12 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
 - **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
-  the briefcase** (levels with a reward spot to put it on: walk your head over it and reach the exit
+  the briefcase** (levels with a briefcase: walk your head over it and reach the exit
   with it on a tail segment that has no powerup (one holding food will do); with none free you cannot pick it up, tapping
   it drops it where that segment is, and losing the segment destroys it). Clearing the
-  level scores 100 points for each one done; each piece of intel collected is 10 points. The header shows both
+  level scores 100 points for each one done, and each piece of intel collected is 10 points. Every level with a
+  reward spot to put a briefcase on has one: where retrieving it is not an objective, carrying it to the exit
+  scores 50, and losing it costs nothing. The header shows both
   objectives and how far along they are, and the level-clear panel what it earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your
   tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten

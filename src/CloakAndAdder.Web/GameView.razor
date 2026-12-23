@@ -420,6 +420,10 @@
                             {
                                 @(game.IsDone(o) ? $"Objective done: {ObjectiveName(o)} +{ObjectivePoints}" : $"Objective missed: {ObjectiveName(o)}")<br />
                             }
+                            @if (game.BonusBriefcase)
+                            {
+                                @($"Briefcase recovered +{BriefcasePoints}")<br />
+                            }
                             Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
                             <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
                             <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
@@ -483,7 +487,7 @@
                         <li>Guards only see your head. <b>?</b> means one is coming to look, <b>!</b> means it's chasing. Get out of sight to lose it.</li>
                         <li>Bite a guard from the side or behind to eat it (from any side, twice, if it shows <b>?</b> or <b>!</b>; never tanks). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run.</li>
-                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on a tail segment with no powerup; tap it to drop it). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points (a briefcase rides on a tail segment with no powerup, tap it to drop it, and is worth @BriefcasePoints at the exit even if not an objective). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -983,7 +987,7 @@
         await _root.FocusAsync();
     }
 
-    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every intel and the best move bonus.</summary>
+    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every intel, the best move bonus and a briefcase that is not an objective.</summary>
     private RenderFragment ChoicePanel => __builder =>
     {
         <div class="overlay shop @(_titleOpen ? "title-screen" : null)" @onpointerdown:stopPropagation>
@@ -997,12 +1001,13 @@
                 {
                     int size = MoveScore.SizePoints(level, _levelNumber), intel = level.Intel.Count * IntelPoints;
                     int moves = MoveScore.Points(0, MoveScore.Par(level)), objectives = level.Objectives.Count * ObjectivePoints;
+                    int briefcase = level.Briefcase != null && !level.Objectives.Contains(Objective.RetrieveBriefcase) ? BriefcasePoints : 0;
                     <button class="level-card" @onclick="() => Choose(level)">
                         <span class="level-name">@level.Name</span>
                         <span class="level-rooms">@level.Rooms.Count rooms</span>
-                        <span class="level-max">up to @(objectives + size + intel + moves)<span class="pts-unit">pts</span></span>
+                        <span class="level-max">up to @(objectives + size + intel + moves + briefcase)<span class="pts-unit">pts</span></span>
                         <span class="level-objective">Objectives: @string.Join(" and ", level.Objectives.Select(ObjectiveName))</span>
-                        <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · moves +@moves</span>
+                        <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · moves +@moves@(briefcase > 0 ? $" · briefcase +{briefcase}" : "")</span>
                     </button>
                 }
             </div>
@@ -1113,6 +1118,8 @@
             _points += _game.IntelCollected * IntelPoints;
             _runObjectives += _game.ObjectivesDone;
             _points += _game.ObjectivesDone * ObjectivePoints;
+            if (_game.BonusBriefcase) _runBriefcases++;
+            _points += BriefcaseBonus(_game);
             int sizePoints = Math.Max(-_points, MoveScore.SizePoints(_game.Level, _levelNumber));
             _runSizePoints += sizePoints;
             _points += sizePoints;
@@ -1319,6 +1326,11 @@
     private const int IntelPoints = 10;
     /// <summary>Points for clearing a level with its objective done.</summary>
     private const int ObjectivePoints = 100;
+    /// <summary>Points for reaching the exit with a briefcase that was not an objective.</summary>
+    private const int BriefcasePoints = 50;
+    private static int BriefcaseBonus(Game game) => game.BonusBriefcase ? BriefcasePoints : 0;
+    /// <summary>Briefcases brought out for the bonus in the levels already cleared this run.</summary>
+    private int _runBriefcases;
 
     /// <summary>The snake died, or cleared the last level: the run's score shows. There is no retrying a level.</summary>
     private bool RunOver => _testRoom is null && !_shopOpen && _choices is null && _game is { Status: not GameStatus.Playing } game
@@ -1340,6 +1352,7 @@
         _runRooms.Clear();
         _runIntel = 0;
         _runObjectives = 0;
+        _runBriefcases = 0;
         _runMovePoints = 0;
         _runSizePoints = 0;
         _runClean = 0;
@@ -1385,7 +1398,7 @@
     /// <summary>What the level's size adds to the points held once it is cleared: a penalty never takes them below zero.</summary>
     private int SizePoints(Game game) => Math.Max(-HeldBeforeSize(game), MoveScore.SizePoints(game.Level, _levelNumber));
 
-    private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + game.ObjectivesDone * ObjectivePoints;
+    private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + game.ObjectivesDone * ObjectivePoints + BriefcaseBonus(game);
 
     /// <summary>What the level's move count adds to the points held.</summary>
     private static int MovePoints(Game game) => MoveScore.Points(game.Moves, MoveScore.Par(game.Level));
@@ -1401,7 +1414,7 @@
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
     /// <summary>
-    /// The run's score: the points held (intel, objectives and move points, less what the shop took; powerups
+    /// The run's score: the points held (intel, objectives, briefcases and move points, less what the shop took; powerups
     /// add nothing), then ×1.1 for each level cleared with no guard alerted. A level died in adds only its intel.
     /// </summary>
     private Score RunScore(Game game)
@@ -1409,12 +1422,13 @@
         bool cleared = game.Status == GameStatus.Escaped;
         int intel = _runIntel + game.IntelCollected;
         int objectives = _runObjectives + (cleared ? game.ObjectivesDone : 0);
+        int briefcases = _runBriefcases + (cleared && game.BonusBriefcase ? 1 : 0);
         int levelMoves = cleared ? MovePoints(game) : 0;
         int moves = _runMovePoints + levelMoves;
         int levelSize = cleared ? SizePoints(game) : 0;
         int size = _runSizePoints + levelSize;
-        int held = _points + game.IntelCollected * IntelPoints + (cleared ? game.ObjectivesDone * ObjectivePoints : 0) + levelSize + levelMoves;
-        int earned = intel * IntelPoints + objectives * ObjectivePoints + size + moves;
+        int held = _points + game.IntelCollected * IntelPoints + (cleared ? game.ObjectivesDone * ObjectivePoints + BriefcaseBonus(game) : 0) + levelSize + levelMoves;
+        int earned = intel * IntelPoints + objectives * ObjectivePoints + briefcases * BriefcasePoints + size + moves;
         int clean = _runClean + (cleared && !game.Alerted ? 1 : 0);
         double multiplier = Math.Pow(1.1, clean);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -1422,6 +1436,7 @@
         {
             new("Intel collected", $"{intel} × {IntelPoints}", (intel * IntelPoints).ToString(), intel * IntelPoints),
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString(), objectives * ObjectivePoints),
+            new("Briefcases recovered", $"{briefcases} × {BriefcasePoints}", (briefcases * BriefcasePoints).ToString(), briefcases * BriefcasePoints),
             new("Level size", "", Signed(size), size),
             new("Move bonus", "", Signed(moves), moves),
         };

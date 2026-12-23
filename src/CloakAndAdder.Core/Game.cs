@@ -272,6 +272,8 @@ public sealed class Game
     private readonly HashSet<Cell> _alertVision = new();
     /// <summary>How many of the level's objectives are met so far.</summary>
     public int ObjectivesDone => Level.Objectives.Count(IsDone);
+    /// <summary>Whether the briefcase is carried in a level that did not ask for it, which earns a bonus at the exit.</summary>
+    public bool BonusBriefcase => BriefcaseSlot is not null && !Level.Objectives.Contains(Objective.RetrieveBriefcase);
     /// <summary>Whether an objective is met so far (no alerts: none yet; at the exit, met for good).</summary>
     public bool IsDone(Objective objective) => objective switch
     {

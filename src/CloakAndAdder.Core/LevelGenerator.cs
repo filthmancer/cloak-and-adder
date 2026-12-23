@@ -145,14 +145,11 @@ public static class LevelGenerator
         // 5. Scatter intel on free floor until there are as many as asked for.
         TopUpIntel(level, rng, intel);
 
-        // 6. The objectives: two of those the level allows, each equally likely.
+        // 6. A briefcase wherever one fits, making up for any intel it took the spot of. Then the objectives:
+        // two of those the level allows, each equally likely.
+        PlaceBriefcase(level, rng);
+        TopUpIntel(level, rng, intel);
         level.Objectives = ChooseObjectives(level, rng);
-        if (level.Objectives.Contains(Objective.RetrieveBriefcase))
-        {
-            PlaceBriefcase(level, rng);
-            // Make up for any intel it took the spot of.
-            TopUpIntel(level, rng, intel);
-        }
 
         // 7. Rations in the reward spots left over, once intel, keycards and the briefcase have theirs.
         PlaceRations(level);
@@ -174,10 +171,11 @@ public static class LevelGenerator
             .Where(c => c != level.Spawn && reach.Contains(c) && !level.Keycards.ContainsKey(c) && !level.Crates.Contains(c)).ToList();
     }
 
-    /// <summary>Puts the briefcase on a reward spot, an empty one if there is one, else in place of its intel.</summary>
+    /// <summary>Puts the briefcase on a reward spot, if it has one for it: an empty one if there is one, else in place of its intel.</summary>
     private static void PlaceBriefcase(Level level, Random rng)
     {
         var spots = BriefcaseSpots(level);
+        if (spots.Count == 0) return;
         var empty = spots.Where(c => !level.Intel.Contains(c)).ToList();
         if (empty.Count > 0) spots = empty;
         var at = spots[rng.Next(spots.Count)];
@@ -188,7 +186,7 @@ public static class LevelGenerator
     /// <summary>
     /// Two objectives the level can be cleared with: eating every guard needs guards and no tanks (which
     /// cannot be eaten), collecting every intel needs intel, no alerts needs guards to avoid, and the
-    /// briefcase needs a reward spot to lie on. No alerts makes up the pair if fewer than two fit.
+    /// briefcase needs the level to have one. No alerts makes up the pair if fewer than two fit.
     /// </summary>
     internal static List<Objective> ChooseObjectives(Level level, Random rng)
     {
@@ -196,7 +194,7 @@ public static class LevelGenerator
         if (level.Guards.Count > 0 && level.Guards.All(g => !g.IsTank)) options.Add(Objective.EatAllGuards);
         if (level.Intel.Count > 0) options.Add(Objective.CollectAllIntel);
         if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
-        if (BriefcaseSpots(level).Count > 0) options.Add(Objective.RetrieveBriefcase);
+        if (level.Briefcase != null) options.Add(Objective.RetrieveBriefcase);
         if (options.Count < 2 && !options.Contains(Objective.NoAlerts)) options.Add(Objective.NoAlerts);
         var order = options.OrderBy(_ => rng.Next()).ToList();
         var first = order[0];
@@ -256,8 +254,8 @@ public static class LevelGenerator
         WallUnusedExits(level, marks);
         foreach (var def in room.Guards)
             if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
+        PlaceBriefcase(level, rng);
         level.Objectives = ChooseObjectives(level, rng);
-        if (level.Objectives.Contains(Objective.RetrieveBriefcase)) PlaceBriefcase(level, rng);
         return level;
     }
 
