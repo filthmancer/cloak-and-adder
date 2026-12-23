@@ -320,7 +320,7 @@
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
-                <span class="hud-line" aria-label="@HudLabel(game)">@HudLine(game)</span>
+                <span class="hud-line" aria-label="@HudLabel(game)">@if (_testRoom is null) {<text>@_levelNumber/@RunLevels - </text>}@MedalIcon(MedalNow(game)) @HudMoves(game)</span>
                 <span class="hud-items">
                     <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
                     @if (game.Level.LockedDoors.Count > 0)
@@ -415,6 +415,10 @@
                     <h1>@Headline(game.Status)</h1>
                     @if (game.Status == GameStatus.Escaped && _testRoom is null)
                     {
+                        <p class="medal-award">
+                            @MedalIcon(MedalNow(game))
+                            <span>@(MedalNow(game)) medal @Signed(MovePoints(game))</span>
+                        </p>
                         <p class="level-result">
                             @foreach (var o in game.Level.Objectives)
                             {
@@ -426,7 +430,7 @@
                             }
                             Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
                             <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
-                            <br />Moves: @game.Moves (par @MoveScore.Par(game.Level)) = @Signed(MovePoints(game))
+                            <br />Moves: @game.Moves (gold @MoveScore.GoldLimit(MoveScore.Par(game.Level)), silver @MoveScore.SilverLimit(MoveScore.Par(game.Level)))
                             @if (game.GhostBonus)
                             {
                                 <br />@("Ghost bonus: +1 tail segment")
@@ -987,7 +991,7 @@
         await _root.FocusAsync();
     }
 
-    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every intel, the best move bonus and a briefcase that is not an objective.</summary>
+    /// <summary>A card per level. "Up to" is the most clearing it can add: objective, size, every intel, a gold medal and a briefcase that is not an objective.</summary>
     private RenderFragment ChoicePanel => __builder =>
     {
         <div class="overlay shop @(_titleOpen ? "title-screen" : null)" @onpointerdown:stopPropagation>
@@ -1000,14 +1004,15 @@
                 @foreach (var level in _choices!)
                 {
                     int size = MoveScore.SizePoints(level, _levelNumber), intel = level.Intel.Count * IntelPoints;
-                    int moves = MoveScore.Points(0, MoveScore.Par(level)), objectives = level.Objectives.Count * ObjectivePoints;
+                    int par = MoveScore.Par(level), moves = MoveScore.Points(Medal.Gold), objectives = level.Objectives.Count * ObjectivePoints;
                     int briefcase = level.Briefcase != null && !level.Objectives.Contains(Objective.RetrieveBriefcase) ? BriefcasePoints : 0;
                     <button class="level-card" @onclick="() => Choose(level)">
                         <span class="level-name">@level.Name</span>
                         <span class="level-rooms">@level.Rooms.Count rooms</span>
                         <span class="level-max">up to @(objectives + size + intel + moves + briefcase)<span class="pts-unit">pts</span></span>
                         <span class="level-objective">Objectives: @string.Join(" and ", level.Objectives.Select(ObjectiveName))</span>
-                        <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · moves +@moves@(briefcase > 0 ? $" · briefcase +{briefcase}" : "")</span>
+                        <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · gold +@moves@(briefcase > 0 ? $" · briefcase +{briefcase}" : "")</span>
+                        <span class="level-medals">@MedalIcon(Medal.Gold) ≤ @MoveScore.GoldLimit(par) moves +@MoveScore.Points(Medal.Gold) @MedalIcon(Medal.Silver) ≤ @MoveScore.SilverLimit(par) +@MoveScore.Points(Medal.Silver)</span>
                     </button>
                 }
             </div>
@@ -1123,9 +1128,10 @@
             int sizePoints = Math.Max(-_points, MoveScore.SizePoints(_game.Level, _levelNumber));
             _runSizePoints += sizePoints;
             _points += sizePoints;
-            int movePoints = MovePoints(_game);
-            _runMovePoints += movePoints;
-            _points += movePoints;
+            var medal = MedalNow(_game);
+            if (medal == Medal.Gold) _runGold++;
+            if (medal == Medal.Silver) _runSilver++;
+            _points += MoveScore.Points(medal);
             if (!_game.Alerted) _runClean++;
             // The tail carries over to the next level.
             _startLength = _game.CarriedLength;
@@ -1318,8 +1324,8 @@
     private int _runObjectives;
     /// <summary>Levels already cleared this run with no guard alerted.</summary>
     private int _runClean;
-    /// <summary>Move points added or taken in the levels already cleared this run.</summary>
-    private int _runMovePoints;
+    /// <summary>Gold and silver medals won in the levels already cleared this run.</summary>
+    private int _runGold, _runSilver;
     /// <summary>Size points added or taken in the levels already cleared this run.</summary>
     private int _runSizePoints;
     /// <summary>Points a piece of intel is worth.</summary>
@@ -1353,7 +1359,8 @@
         _runIntel = 0;
         _runObjectives = 0;
         _runBriefcases = 0;
-        _runMovePoints = 0;
+        _runGold = 0;
+        _runSilver = 0;
         _runSizePoints = 0;
         _runClean = 0;
         _choices = null;
@@ -1414,8 +1421,8 @@
     private sealed record Score(int Total, IReadOnlyList<ScoreLine> Lines);
 
     /// <summary>
-    /// The run's score: the points held (intel, objectives, briefcases and move points, less what the shop took; powerups
-    /// add nothing), then ×1.1 for each level cleared with no guard alerted. A level died in adds only its intel.
+    /// The run's score: the points held (intel, objectives, briefcases and medals, less what the shop took; powerups
+    /// add nothing; moves earn medals), then ×1.1 for each level cleared with no guard alerted. A level died in adds only its intel.
     /// </summary>
     private Score RunScore(Game game)
     {
@@ -1424,7 +1431,9 @@
         int objectives = _runObjectives + (cleared ? game.ObjectivesDone : 0);
         int briefcases = _runBriefcases + (cleared && game.BonusBriefcase ? 1 : 0);
         int levelMoves = cleared ? MovePoints(game) : 0;
-        int moves = _runMovePoints + levelMoves;
+        int gold = _runGold + (cleared && MedalNow(game) == Medal.Gold ? 1 : 0);
+        int silver = _runSilver + (cleared && MedalNow(game) == Medal.Silver ? 1 : 0);
+        int moves = gold * MoveScore.Points(Medal.Gold) + silver * MoveScore.Points(Medal.Silver);
         int levelSize = cleared ? SizePoints(game) : 0;
         int size = _runSizePoints + levelSize;
         int held = _points + game.IntelCollected * IntelPoints + (cleared ? game.ObjectivesDone * ObjectivePoints + BriefcaseBonus(game) : 0) + levelSize + levelMoves;
@@ -1438,16 +1447,39 @@
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString(), objectives * ObjectivePoints),
             new("Briefcases recovered", $"{briefcases} × {BriefcasePoints}", (briefcases * BriefcasePoints).ToString(), briefcases * BriefcasePoints),
             new("Level size", "", Signed(size), size),
-            new("Move bonus", "", Signed(moves), moves),
+            new("Medals", $"{gold} gold · {silver} silver", Signed(moves), moves),
         };
         if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString(), held - earned));
         lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv), 0));
         return new Score((int)Math.Round(held * multiplier), lines);
     }
 
-    /// <summary>The header's top line: the level of the run, and the moves made against par, as "2/4 - 37 / 160" (no level while trying a room).</summary>
-    private string HudLine(Game game) => _testRoom is null ? $"{_levelNumber}/{RunLevels} - {game.Moves} / {MoveScore.Par(game.Level)}" : $"{game.Moves} / {MoveScore.Par(game.Level)}";
-    private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "") + $"{game.Moves} moves, par {MoveScore.Par(game.Level)}";
+    private static Medal MedalNow(Game game) => MoveScore.MedalFor(game.Moves, MoveScore.Par(game.Level));
+
+    /// <summary>The most moves that keep the medal the player is on; none for bronze, which cannot be lost.</summary>
+    private static int? MedalLimit(Game game) => MedalNow(game) switch
+    {
+        Medal.Gold => MoveScore.GoldLimit(MoveScore.Par(game.Level)),
+        Medal.Silver => MoveScore.SilverLimit(MoveScore.Par(game.Level)),
+        _ => null,
+    };
+
+    /// <summary>The header's move count against the current medal's limit, as "37 / 105".</summary>
+    private static string HudMoves(Game game) => MedalLimit(game) is { } limit ? $"{game.Moves} / {limit}" : $"{game.Moves}";
+
+    private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "")
+        + $"{game.Moves} moves, {MedalName(MedalNow(game))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
+
+    private static string MedalName(Medal medal) => medal.ToString().ToLowerInvariant();
+
+    /// <summary>A medal on its ribbon, in the medal's colour.</summary>
+    private static RenderFragment MedalIcon(Medal medal) => __builder =>
+    {
+        <svg class="medal @MedalName(medal)" viewBox="0 0 16 16" aria-hidden="true">
+            <path class="ribbon" d="M3 0h3.6L9 5H5.4zM13 0H9.4L7 5h3.6z" />
+            <circle cx="8" cy="10.5" r="5" />
+        </svg>
+    };
 
     private static string Headline(GameStatus status) => status switch
     {

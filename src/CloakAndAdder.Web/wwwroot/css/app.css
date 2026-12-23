@@ -380,7 +380,8 @@ textarea {
 .level-name { font-weight: 700; font-size: 18px; text-transform: uppercase; letter-spacing: .08em; }
 .level-rooms { font-weight: 700; font-size: 15px; }
 .level-max { font: 600 16px ui-monospace, Menlo, Consolas, monospace; }
-.level-name, .level-objective, .level-parts { grid-column: 1 / -1; }
+.level-name, .level-objective, .level-parts, .level-medals { grid-column: 1 / -1; }
+.level-medals { font-size: 12px; color: #9aa6b2; }
 .level-objective { font-size: 14px; }
 .level-parts { font-size: 12px; color: #9aa6b2; }
 .shop-ghost { position: fixed; z-index: 20; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 6px; box-sizing: border-box; border-radius: 10px; background: #232a31; border: 1px solid #fde047; pointer-events: none; }
@@ -425,3 +426,11 @@ input, textarea, select, [contenteditable], .rooms-panel { -webkit-user-select: 
 .hud-objectives .objective.done { color: var(--snake); }
 .hud-objectives .objective.failed { color: var(--guard); text-decoration: line-through; }
 .level-result { font-size: 15px; line-height: 1.5; }
+
+/* Move medals */
+.medal { width: 1em; height: 1em; vertical-align: -.12em; fill: #c9814a; }
+.medal .ribbon { fill: #6f7b87; }
+.medal.gold { fill: #f5c542; }
+.medal.silver { fill: #cdd6e0; }
+.medal-award { display: grid; justify-items: center; gap: 6px; margin: 8px 0 12px; font: 600 18px/1.2 "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+.medal-award .medal { width: 72px; height: 72px; }

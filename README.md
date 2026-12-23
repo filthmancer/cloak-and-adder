@@ -92,8 +92,9 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Clearing a level within 60% of par scores 100 points,
-  within 70% 75, within 80% 50 and within 90% 25. Slower scores nothing and never takes points away.
+- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Clearing a level within 60% of par earns a gold
+  medal (100 points) and within 90% a silver one (50 points). Slower is bronze, which scores nothing and never takes points
+  away. Both limits are rounded down.
 - **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
@@ -108,7 +109,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
-- The header shows the level of the run and the moves made against par (for example 2/4 - 37 / 160), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
+- The header shows the level of the run, your current medal and the moves made against its limit (for example 2/4 - 37 / 105; bronze has no limit), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
   button at the bottom left shows and hides how to play. At the bottom right, the hourglass button coils
   (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
   left is a button for each powerup you carry: it does what tapping that powerup's segment does.
