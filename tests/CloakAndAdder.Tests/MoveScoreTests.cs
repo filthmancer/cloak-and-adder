@@ -10,7 +10,7 @@ public class MoveScoreTests
     [InlineData(36, 50)]
     [InlineData(37, 0)]
     [InlineData(999, 0)]
-    public void GoldSilverAndBronze(int moves, int points) => Assert.Equal(points, MoveScore.Points(moves, 40));
+    public void GoldSilverAndBronze(int moves, int points) => Assert.Equal(points, MoveScore.Points(MoveScore.MedalFor(moves, MoveScore.GoldLimit(40, null), MoveScore.SilverLimit(40, null))));
 
     [Fact]
     public void ParGoesByTheRoomsAndACoilCountsAsThreeMoves()

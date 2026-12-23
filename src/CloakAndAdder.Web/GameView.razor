@@ -430,7 +430,7 @@
                             }
                             Intel: @game.IntelCollected × @IntelPoints = +@(game.IntelCollected * IntelPoints)
                             <br />Size: @game.Level.Rooms.Count rooms (standard @LevelGenerator.StandardRooms(_levelNumber)) = @Signed(SizePoints(game))
-                            <br />Moves: @game.Moves (gold @MoveScore.GoldLimit(MoveScore.Par(game.Level)), silver @MoveScore.SilverLimit(MoveScore.Par(game.Level)))
+                            <br />Moves: @game.Moves (gold @MoveScore.GoldLimit(game.Level), silver @MoveScore.SilverLimit(game.Level))
                             @if (game.GhostBonus)
                             {
                                 <br />@("Ghost bonus: +1 tail segment")
@@ -1004,7 +1004,7 @@
                 @foreach (var level in _choices!)
                 {
                     int size = MoveScore.SizePoints(level, _levelNumber), intel = level.Intel.Count * IntelPoints;
-                    int par = MoveScore.Par(level), moves = MoveScore.Points(Medal.Gold), objectives = level.Objectives.Count * ObjectivePoints;
+                    int moves = MoveScore.Points(Medal.Gold), objectives = level.Objectives.Count * ObjectivePoints;
                     int briefcase = level.Briefcase != null && !level.Objectives.Contains(Objective.RetrieveBriefcase) ? BriefcasePoints : 0;
                     <button class="level-card" @onclick="() => Choose(level)">
                         <span class="level-name">@level.Name</span>
@@ -1012,7 +1012,7 @@
                         <span class="level-max">up to @(objectives + size + intel + moves + briefcase)<span class="pts-unit">pts</span></span>
                         <span class="level-objective">Objectives: @string.Join(" and ", level.Objectives.Select(ObjectiveName))</span>
                         <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · gold +@moves@(briefcase > 0 ? $" · briefcase +{briefcase}" : "")</span>
-                        <span class="level-medals">@MedalIcon(Medal.Gold) ≤ @MoveScore.GoldLimit(par) moves +@MoveScore.Points(Medal.Gold) @MedalIcon(Medal.Silver) ≤ @MoveScore.SilverLimit(par) +@MoveScore.Points(Medal.Silver)</span>
+                        <span class="level-medals">@MedalIcon(Medal.Gold) ≤ @MoveScore.GoldLimit(level) moves +@MoveScore.Points(Medal.Gold) @MedalIcon(Medal.Silver) ≤ @MoveScore.SilverLimit(level) +@MoveScore.Points(Medal.Silver)</span>
                     </button>
                 }
             </div>
@@ -1408,7 +1408,7 @@
     private int HeldBeforeSize(Game game) => _points + game.IntelCollected * IntelPoints + game.ObjectivesDone * ObjectivePoints + BriefcaseBonus(game);
 
     /// <summary>What the level's move count adds to the points held.</summary>
-    private static int MovePoints(Game game) => MoveScore.Points(game.Moves, MoveScore.Par(game.Level));
+    private static int MovePoints(Game game) => MoveScore.Points(MedalNow(game));
 
     private static string Signed(int points) => points > 0 ? $"+{points}" : points.ToString();
 
@@ -1454,13 +1454,13 @@
         return new Score((int)Math.Round(held * multiplier), lines);
     }
 
-    private static Medal MedalNow(Game game) => MoveScore.MedalFor(game.Moves, MoveScore.Par(game.Level));
+    private static Medal MedalNow(Game game) => MoveScore.MedalFor(game.Moves, game.Level);
 
     /// <summary>The most moves that keep the medal the player is on; none for bronze, which cannot be lost.</summary>
     private static int? MedalLimit(Game game) => MedalNow(game) switch
     {
-        Medal.Gold => MoveScore.GoldLimit(MoveScore.Par(game.Level)),
-        Medal.Silver => MoveScore.SilverLimit(MoveScore.Par(game.Level)),
+        Medal.Gold => MoveScore.GoldLimit(game.Level),
+        Medal.Silver => MoveScore.SilverLimit(game.Level),
         _ => null,
     };
 

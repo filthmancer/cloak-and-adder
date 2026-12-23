@@ -92,9 +92,10 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Clearing a level within 60% of par earns a gold
-  medal (100 points) and within 90% a silver one (50 points). Slower is bronze, which scores nothing and never takes points
-  away. Both limits are rounded down.
+- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Gold (100 points) allows 60% of par, or 120% of
+  an estimated route through the level's objectives to the exit if that is more. Silver (50 points) allows another 30% of par on
+  top of gold. Slower is bronze, which scores nothing and never takes points away. The estimate walks the tiles, visiting
+  keycards and door buttons as needed, and leaves out guards, grates, crate pushing, powerups and not turning back.
 - **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve

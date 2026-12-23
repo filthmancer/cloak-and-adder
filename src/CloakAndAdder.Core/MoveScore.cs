@@ -8,21 +8,34 @@ public static class MoveScore
     /// <summary>How many moves one coil counts as.</summary>
     public const int CoilMoves = 3;
 
-    /// <summary>The most moves, as a percentage of par, that earn gold and silver. Anything slower is bronze. Tune these.</summary>
+    /// <summary>
+    /// The most moves, as a percentage of par, that earn gold and silver before the level's route is looked at.
+    /// Anything slower than silver is bronze. Tune these.
+    /// </summary>
     private const int GoldPercent = 60, SilverPercent = 90;
+    /// <summary>Gold also allows this percentage of the level's estimated route, if that is more. Tune this too.</summary>
+    private const int RoutePercent = 120;
 
-    /// <summary>The most moves that still earn gold.</summary>
-    public static int GoldLimit(int par) => par * GoldPercent / 100;
+    /// <summary>
+    /// The most moves that still earn gold: the larger of the share of par and the estimated route with its spare,
+    /// so a level with long objectives keeps gold in reach. With no route, the share of par.
+    /// </summary>
+    public static int GoldLimit(int par, int? route) =>
+        Math.Max(par * GoldPercent / 100, route is { } moves ? (moves * RoutePercent + 99) / 100 : 0);
 
-    /// <summary>The most moves that still earn silver.</summary>
-    public static int SilverLimit(int par) => par * SilverPercent / 100;
+    /// <summary>The most moves that still earn silver: as far above gold as the two shares of par are apart.</summary>
+    public static int SilverLimit(int par, int? route) => GoldLimit(par, route) + par * SilverPercent / 100 - par * GoldPercent / 100;
 
-    public static Medal MedalFor(int moves, int par) =>
-        moves <= GoldLimit(par) ? Medal.Gold : moves <= SilverLimit(par) ? Medal.Silver : Medal.Bronze;
+    public static int GoldLimit(Level level) => GoldLimit(Par(level), level.RouteMoves);
+
+    public static int SilverLimit(Level level) => SilverLimit(Par(level), level.RouteMoves);
+
+    public static Medal MedalFor(int moves, int gold, int silver) =>
+        moves <= gold ? Medal.Gold : moves <= silver ? Medal.Silver : Medal.Bronze;
+
+    public static Medal MedalFor(int moves, Level level) => MedalFor(moves, GoldLimit(level), SilverLimit(level));
 
     public static int Points(Medal medal) => medal switch { Medal.Gold => 100, Medal.Silver => 50, _ => 0 };
-
-    public static int Points(int moves, int par) => Points(MedalFor(moves, par));
 
     /// <summary>Moves par allows for each room of the level. Tune this first.</summary>
     private const int MovesPerRoom = 50;

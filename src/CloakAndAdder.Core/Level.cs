@@ -28,6 +28,17 @@ public sealed class Level
     /// <summary>The facility name on its choice card; empty for a level not offered as a choice.</summary>
     public string Name { get; set; } = "";
     public Cell Spawn { get; set; }
+    private int? _routeMoves;
+    private bool _routed;
+    /// <summary><see cref="RouteEstimate"/> for this level, worked out when first asked for, once it is built.</summary>
+    public int? RouteMoves
+    {
+        get
+        {
+            if (!_routed) (_routeMoves, _routed) = (RouteEstimate.Moves(this), true);
+            return _routeMoves;
+        }
+    }
     /// <summary>Distance between room origins. Rooms overlap by one cell, so neighbours share a wall.</summary>
     public const int RoomStrideX = RoomDef.Width - 1;
     public const int RoomStrideY = RoomDef.Height - 1;
