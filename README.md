@@ -96,9 +96,10 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   an estimated route through the level's objectives to the exit if that is more. Silver (50 points) allows another 30% of par on
   top of gold. Slower is bronze, which scores nothing and never takes points away. The estimate walks the tiles, visiting
   keycards and door buttons as needed, and leaves out guards, grates, crate pushing, powerups and not turning back.
-- **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts):
+- **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts or no trace):
   **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
-  intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), or **retrieve
+  intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), **no trace** (levels with guards: reach the exit with no guard killed, by bite or by Auto
+  Sentry), or **retrieve
   the briefcase** (levels with a briefcase: walk your head over it and reach the exit
   with it on a tail segment that has no powerup (one holding food will do); with none free you cannot pick it up, tapping
   it drops it where that segment is, and losing the segment destroys it). Clearing the

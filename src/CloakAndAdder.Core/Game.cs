@@ -274,12 +274,14 @@ public sealed class Game
     public int ObjectivesDone => Level.Objectives.Count(IsDone);
     /// <summary>Whether the briefcase is carried in a level that did not ask for it, which earns a bonus at the exit.</summary>
     public bool BonusBriefcase => BriefcaseSlot is not null && !Level.Objectives.Contains(Objective.RetrieveBriefcase);
-    /// <summary>Whether an objective is met so far (no alerts: none yet; at the exit, met for good).</summary>
+    /// <summary>Whether an objective is met so far (no alerts, no trace: none yet; at the exit, met for good).</summary>
     public bool IsDone(Objective objective) => objective switch
     {
         Objective.EatAllGuards => Level.Guards.Count > 0 && Guards.Count == 0,
         Objective.CollectAllIntel => Level.Intel.Count > 0 && _intel.Count == 0,
         Objective.RetrieveBriefcase => BriefcaseSlot is not null,
+        // A kill however it happens: eaten, or shot by Auto Sentry.
+        Objective.NoTrace => Guards.Count == Level.Guards.Count,
         _ => !Alerted,
     };
     /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
