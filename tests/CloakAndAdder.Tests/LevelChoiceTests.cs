@@ -49,20 +49,16 @@ public class LevelChoiceTests
             var level = LevelGenerator.GenerateSized(pool, seed, 3, intel: 4);
             Assert.Equal(2, level.Objectives.Distinct().Count());
             offered.UnionWith(level.Objectives);
-            Assert.False(level.Objectives.Contains(Objective.EatAllGuards) && level.Objectives.Contains(Objective.NoAlerts), $"banned pair, seed {seed}");
-            Assert.False(level.Objectives.Contains(Objective.EatAllGuards) && level.Objectives.Contains(Objective.NoTrace), $"banned pair, seed {seed}");
             // Locked doors count as open: each has its keycard before it.
             var reach = level.Reachable(level.Spawn, _ => false);
             if (level.Objectives.Contains(Objective.CollectAllIntel))
                 Assert.True(level.Intel.Count > 0 && level.Intel.All(reach.Contains), $"intel, seed {seed}");
             if (level.Objectives.Contains(Objective.RetrieveBriefcase))
                 Assert.True(level.Briefcase is { } at && reach.Contains(at) && !level.Intel.Contains(at) && !level.Keycards.ContainsKey(at), $"briefcase, seed {seed}");
-            if (level.Objectives.Contains(Objective.NoAlerts) || level.Objectives.Contains(Objective.EatAllGuards) || level.Objectives.Contains(Objective.NoTrace))
+            if (level.Objectives.Contains(Objective.NoAlerts) || level.Objectives.Contains(Objective.NoTrace))
                 Assert.True(level.Guards.Count > 0, $"no guards, seed {seed}");
-            if (level.Objectives.Contains(Objective.EatAllGuards))
-                Assert.True(level.Guards.All(g => !g.IsTank && g.Route.Any(reach.Contains)), $"guards, seed {seed}");
         }
-        Assert.Equal(5, offered.Count);
+        Assert.Equal(4, offered.Count);
     }
 
     [Fact]

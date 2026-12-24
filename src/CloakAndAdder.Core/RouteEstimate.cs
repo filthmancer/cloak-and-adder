@@ -18,7 +18,6 @@ public static class RouteEstimate
         var targets = new List<Cell>();
         if (level.Objectives.Contains(Objective.CollectAllIntel)) targets.AddRange(level.Intel);
         if (level.Objectives.Contains(Objective.RetrieveBriefcase) && level.Briefcase is { } briefcase) targets.Add(briefcase);
-        if (level.Objectives.Contains(Objective.EatAllGuards)) targets.AddRange(level.Guards.Where(g => !g.IsTank).Select(g => g.Route[0]));
         targets = targets.Distinct().ToList();
 
         int w = level.Width, h = level.Height;

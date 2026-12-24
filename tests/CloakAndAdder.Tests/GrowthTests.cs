@@ -22,7 +22,8 @@ public class GrowthTests
     {
         var level = Open();
         level.Guards.Add(new GuardSpawn(new[] { new Cell(5, 4) }, new[] { 16 }, new[] { new Cell(0, -1) }, false));
-        var game = new Game(level, new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 }, length: 3, food: food);
+        var game = new Game(level, new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 }, length: 3, food: food,
+            powerups: new Dictionary<int, PowerupKind> { [1] = PowerupKind.Gorge });
         for (int i = 0; i < 20 && game.Guards.Count > 0; i++) game.Step(Dir.S);
         // The meal fills the tail once the snake has slid on over it.
         game.Step(Dir.E);

@@ -14,7 +14,7 @@ public class RestartRoomTests
         level.Crates.Add(new Cell(5, 3));
         level.Guards.Add(new GuardSpawn(new[] { new Cell(5, 6) }, new[] { 16 }, new[] { new Cell(0, 1) }, false));
         var config = new GameConfig { GuardAlertSight = 0, GuardSussSight = 0 };
-        return new Game(level, config, length: length, powerups: length > 1 ? new Dictionary<int, PowerupKind> { [length - 1] = PowerupKind.LowProfile } : null);
+        return new Game(level, config, length: length, powerups: length > 1 ? new Dictionary<int, PowerupKind> { [length - 1] = PowerupKind.Gorge } : null);
     }
 
     [Fact]

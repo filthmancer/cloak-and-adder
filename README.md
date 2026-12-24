@@ -25,18 +25,19 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   3 steps) stands looking for 1 step (`GameConfig.LookSteps`), a **?** over it. It is no longer alerted then,
   so this is the time to get it from the side or behind. After that it walks back to the closest point of its
   patrol route and carries on from there.
-- A sussing or chasing guard can be bitten from any side, even head-on, and is eaten at once, like a
-  patrolling one. A chasing guard hits you first (it costs you a tail segment), then your head moves
+- Guards block your way: the snake cannot eat them without **Gorge** (see the powerup shop), which eats
+  one guard in each room. A sussing or chasing guard can then be bitten from any side, even head-on, and is
+  eaten at once. A chasing guard hits you first (it costs you a tail segment), then your head moves
   into its cell and eats it; if that hit ends the run, you don't eat it. A guard standing looking is calm
   again: it is bitten like a patrolling one, with no hit. Tanks cannot be bitten.
 - Guards walk straight over your tail.
-- Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
+- With Gorge, move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
   fills the segment it is in (bigger, with a border) and stays on that cell while your tail slides over it, until it reaches the
   end of your tail (or the full segments there) and fills that segment: your food level. Once every
-  tail segment is full, they all empty and you grow one segment: a 3-segment tail takes 3 kills to
+  tail segment is full, they all empty and you grow one segment: a 3-segment tail takes 3 meals to
   grow, a 6-segment tail 6. Segments lost from the end take their food with them. Your food level,
   meals still on their way down included, carries over to the next level with your tail. Head-on
-  (or into a tank) the guard blocks your way. **Rations** left on the floor are food too: move your
+  (or into a tank, or once Gorge is used up in the room) the guard blocks your way. **Rations** left on the floor are food too: move your
   head onto one and it fills a segment the same way.
 - **Ghost bonus:** clear a level with no guard alerted and none eaten and your tail starts the next
   level a segment longer.
@@ -99,8 +100,8 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   an estimated route through the level's objectives to the exit if that is more. Silver (50 points) allows another 30% of par on
   top of gold. Slower is bronze, which scores nothing and never takes points away. The estimate walks the tiles, visiting
   keycards and door buttons as needed, and leaves out guards, grates, crate pushing, powerups and not turning back.
-- **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts or no trace):
-  **eat every guard** (only in levels with guards and no tanks), **collect all the intel** (levels with
+- **Objectives and points:** each level gets two different objectives, picked at random from those it allows:
+  **collect all the intel** (levels with
   intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), **no trace** (levels with guards: reach the exit with no guard killed, by bite or by Auto
   Sentry), or **retrieve
   the briefcase** (levels with a briefcase: walk your head over it and reach the exit
@@ -145,8 +146,8 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
     one move further; what guards will see after your next move.
   - **Auto Sentry** (250): shoots the first guard (not a tank) that starts chasing you, once per level.
     Upgrades (250 each): a second shot; a shot guard does not count as an alert; a third shot.
-  - **Gorge** (300): a guard you eat is worth 2 food. Upgrade (300): guards that see you eat another are
-    stunned for 3 steps.
+  - **Gorge** (300): eat one guard in each room, which is a meal. Upgrade (300): guards that see you eat one
+    are stunned for 3 steps.
   - **Cold Blood** (200): after you coil, guards cannot see you while its segment is still out. Upgrade
     (200): for 1 move after coiling too, unless the coil took its segment in.
   - **Ouroboros** (200, active, tap its segment or **Q**): swap ends, the tip of your tail becoming your

@@ -21,7 +21,7 @@ public class GuardAlertTests
             ? new GuardSpawn(new[] { at, at, at, at }, new[] { 16, 16, 16, 16 }, new[] { face, face.Clockwise(1), face.Clockwise(2), face.Clockwise(3) }, false)
             : new GuardSpawn(new[] { at }, new[] { 16 }, new[] { face }, false));
         config.TurnBased = false;
-        return new Game(level, config, length: length);
+        return new Game(level, config, length: length, powerups: length > 1 ? new Dictionary<int, PowerupKind> { [1] = PowerupKind.Gorge } : null);
     }
 
     [Fact]
