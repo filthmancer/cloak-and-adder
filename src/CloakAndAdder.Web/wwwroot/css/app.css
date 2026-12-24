@@ -197,12 +197,9 @@ html, body {
 .hud-stats { display: flex; flex-direction: column; min-width: 0; padding-left: 4px; }
 .hud-line, .hud-objectives { display: flex; align-items: center; height: 17px; white-space: nowrap; }
 .hud-line { gap: 8px; font: 600 14px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
-.run-name { font-size: 11px; font-weight: 400; color: #9aa6b2; text-transform: uppercase; letter-spacing: .04em; margin-left: -2px; }
+.run-name { font-size: 11px; font-weight: 400; color: #9aa6b2; text-transform: uppercase; letter-spacing: .04em; }
 .hud-objectives { gap: 10px; font: 12px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
-.hud-moves { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
-/* The room name above the pool name, right-aligned, just before the restart button. */
-.hud-where { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; margin-right: 2px; }
-.hud-room { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; }
+.hud-moves { display: inline-flex; align-items: center; gap: 3px; color: #c9d2db; }
 /* How to play: hidden behind the i button at the bottom left. */
 .info-btn { position: absolute; z-index: 4; left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); border-radius: 50%; }
 .info-btn svg { width: 20px; height: 20px; }
@@ -220,10 +217,7 @@ html, body {
 .help-panel h2 { margin: 0 0 6px; font-size: 15px; }
 .help-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .hud-buttons { display: flex; justify-self: end; min-width: 0; max-width: 100%; flex-wrap: nowrap; gap: 6px; align-items: center; }
-/* Which pool the level came from, small, just before the restart button. */
-.hud-pool { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 11px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; color: #9aa6b2; white-space: nowrap; }
-.hud-buttons > :not(.hud-where) { flex: none; }
-/* Narrow phones: a smaller level line and tighter gaps leave room for the room and pool names. */
+/* Narrow phones: a smaller level line and tighter gaps. */
 @media (max-width: 360px) {
     .hud { column-gap: 8px; }
     .hud-stats { padding-left: 0; }
@@ -231,7 +225,6 @@ html, body {
     .run-name { font-size: 10px; letter-spacing: 0; }
     .hud-objectives { gap: 7px; }
     .hud-buttons { gap: 4px; }
-    .hud-where { min-width: 52px; }
     .hud button.icon { width: 32px; height: 32px; }
 }
 /* The header's buttons match the room editor's: 34px squares on the panel colour. */
@@ -428,7 +421,7 @@ input, textarea, select, [contenteditable], .rooms-panel { -webkit-user-select: 
 .score-list .count { color: #9aa6b2; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .score-list .pts { text-align: right; font: 600 14px ui-monospace, Menlo, Consolas, monospace; }
 
-/* Points, the run's currency and score, and the level's objectives. */
+/* Points, the run's currency and score (shown in the shop), and the level's objectives. */
 .points { display: inline-flex; align-items: baseline; gap: 2px; }
 .pts-unit { font-size: .72em; font-weight: 400; color: #9aa6b2; margin-left: 2px; }
 .hud-objectives .objective { display: inline-flex; align-items: center; gap: 3px; color: #c9d2db; }

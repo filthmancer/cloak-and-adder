@@ -405,14 +405,13 @@
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
-                @* The level of the run and the facility it is in, then points and keycards. *@
+                @* The facility the run is in and the level of it, then keycards. *@
                 <span class="hud-line">
                     @if (_testRoom is null)
                     {
-                        <span aria-label="Level @_levelNumber of @RunLevels">@_levelNumber/@RunLevels</span>
                         <span class="run-name" title="@_runName">@_runName</span>
+                        <span class="run-name" aria-label="Level @_levelNumber of @RunLevels">@_levelNumber/@RunLevels</span>
                     }
-                    <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -441,11 +440,6 @@
                 </span>
             </span>
             <span class="hud-buttons">
-                @* Where you are: the room, and under it the pool the level was built from. *@
-                <span class="hud-where">
-                    <span class="hud-room">@RoomName(game)</span>
-                    <span class="hud-pool" title="@(_testRoom is null ? "The room pool this level was built from, as selected in the editor" : "Trying a room from the editor: the pencil goes back to it")">@(_testRoom is not null ? $"Testing {_testRoom.Id}" : _remoteSelected ? "Remote pool" : "Local pool")</span>
-                </span>
                 @if (_testRoom is not null)
                 {
                     <button class="icon" @onclick="RestartRoomButton" disabled="@(!game.CanRestartRoom)" aria-label="Restart room, costs a tail segment" title="Restart room (R): costs a tail segment">
@@ -1395,16 +1389,6 @@
     {
         _autoRun = realTime;
         _config.TurnBased = !realTime;
-    }
-
-    /// <summary>The name of the room the snake is in, for the header.</summary>
-    private static string RoomName(Game game)
-    {
-        var room = game.Level.Rooms.FirstOrDefault(p => p.Origin == game.ActiveRoom)?.Room;
-        if (room is null) return "";
-        // Rooms from the editor are named by their id: "server-racks" reads as "Server racks".
-        string name = room.Name != room.Id ? room.Name : room.Id.Replace('-', ' ').Replace('_', ' ').Trim();
-        return name.Length == 0 ? "" : char.ToUpperInvariant(name[0]) + name[1..];
     }
 
     /// <summary>
