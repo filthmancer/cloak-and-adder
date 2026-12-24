@@ -110,7 +110,15 @@ html, body {
 .suss-mark { fill: none; stroke: var(--keycard); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
 /* Rooms other than the snake's, hidden. */
 .fog { fill: #0d1014; opacity: .94; pointer-events: none; }
-/* A guard running into the snake's head lunges at it and springs back. */
+/* The cell a guard will strike on its next step: a red crosshair, pulsing. */
+.attack-mark { fill: none; stroke: var(--guard); stroke-width: .09; stroke-linecap: round; transform-box: fill-box; transform-origin: center; animation: attack-mark .5s var(--world-delay, 0s) ease-in-out infinite alternate both; }
+@keyframes attack-mark { from { transform: scale(1.15); } to { transform: scale(.92); } }
+.attack-aim { fill: none; stroke: var(--guard); stroke-width: .05; stroke-dasharray: .12 .12; opacity: .7; }
+/* The strike itself: a flash on the cell, and a tank's shot. */
+.strike { fill: var(--guard); opacity: 0; animation: strike .3s ease-out; }
+@keyframes strike { 30% { opacity: .75; } }
+.tank-shot { fill: none; stroke: var(--guard); stroke-width: .14; stroke-linecap: round; opacity: 0; animation: strike .3s ease-out; }
+/* A guard striking lunges and springs back. */
 .attack { animation: guard-attack .2s ease-out; }
 @keyframes guard-attack {
     40% { transform: translate(calc(var(--dx) * .45px), calc(var(--dy) * .45px)); }
@@ -390,7 +398,7 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
     .camera, .mover { transition: none; }
     .stretch-a, .stretch-b { animation: none; }
-    .attack, .snake-body { animation: none; }
+    .attack, .attack-mark, .snake-body { animation: none; }
     .pop-out, .pop-in { display: none; }
     .sweep-in { animation: none; }
     .sweep-out { display: none; }

@@ -63,7 +63,12 @@ public sealed class GameConfig
     public int SussPauseSteps { get; set; } = 1;
     /// <summary>A guard that sees a tail segment goes suss and looks over there. The tail never alerts it.</summary>
     public bool TailSuss { get; set; }
-    /// <summary>Steps a chasing guard stands still after running into the snake's head.</summary>
+    /// <summary>
+    /// World steps in a row a chasing guard must have the head beside it (a tank: in its sight) before it marks
+    /// the head's cell, to strike it on its next world step.
+    /// </summary>
+    public int AttackSteps { get; set; } = 2;
+    /// <summary>Steps a chasing guard stands still after a strike that lands.</summary>
     public int HitWaitSteps { get; set; } = 3;
     /// <summary>World steps a guard that found nothing where it last saw the head stands looking, before it walks home.</summary>
     public int LookSteps { get; set; } = 1;
@@ -133,8 +138,13 @@ public sealed class Guard
     public int Rattled { get; internal set; }
     /// <summary>Where it was looking before a Rattle, to look again once it moves on.</summary>
     internal Cell? LookBeforeRattle;
-    /// <summary>The level turn on which the guard last ran into the snake's head, for the attack animation.</summary>
-    public int HitTurn { get; internal set; } = int.MinValue / 2;
+    /// <summary>The cell the guard has marked, which it strikes on its next world step. It stands still until then.</summary>
+    public Cell? AttackAt { get; internal set; }
+    /// <summary>World steps in a row the head has been in reach of a chaser's next mark.</summary>
+    internal int Aimed;
+    /// <summary>The level turn on which the guard last struck, hit or miss, and the cell it struck, for the animation.</summary>
+    public int StrikeTurn { get; internal set; } = int.MinValue / 2;
+    public Cell StruckAt { get; internal set; }
     /// <summary>World steps an alerted guard has been held up by other guards on its way to <see cref="LastSeen"/>.</summary>
     internal int Blocked;
     /// <summary>Set the step a guard spots the head: it keeps its facing until its next world step, then turns.</summary>
@@ -212,9 +222,11 @@ public sealed class Guard
         Detour = -1;
         Rattled = 0;
         LookBeforeRattle = null;
+        AttackAt = null;
+        Aimed = 0;
         // It does not stand out its first wait: with somewhere to walk to, it sets off on its first step.
         if (Route[RouteAt(1)] != Position) StepClock = Waits[at];
-        HitTurn = int.MinValue / 2;
+        StrikeTurn = int.MinValue / 2;
     }
 }
 
@@ -226,7 +238,8 @@ public sealed class Guard
 /// the cell it walks into from halfway through.
 /// Rules: the snake moves one cell at a time, never backwards and never onto its own body.
 /// Guards only detect the head. A guard that sees it goes on alert, then runs to the last cell it saw it in,
-/// at no more than the snake's pace; one that runs into the head burns a tail segment and stands for a while,
+/// at no more than the snake's pace; a chaser that stays beside the head (a tank: that keeps it in sight) marks
+/// its cell and strikes it on the next step, burning a tail segment if the head is still there;
 /// and one that gets there and sees nothing looks around, then walks back to the closest point of its route. No two guards
 /// share a cell: a patrolling one waits for the way to clear, and turns back along its route if it never would. Guards walk
 /// over the tail, which takes up no room. With Gorge, moving the head into a guard from its side or back eats it, once in each room, and
@@ -1285,6 +1298,7 @@ public sealed class Game
         if (Status != GameStatus.Playing) return;
         UpdateAlerts(world);
         if (slid && Status == GameStatus.Playing) Pickpocket();
+        if (world) MarkAttacks();
         ApplyGrates();
         CheckTrapped();
     }
@@ -1307,8 +1321,7 @@ public sealed class Game
             g.Picked = true;
             _digests.Add(at);
             if (LevelOf(PowerupKind.Pickpocket) < 1) continue;
-            g.Stun = Math.Max(g.Stun, Math.Max(1, Config.StunSteps));
-            StopWalk(g);
+            Daze(g, Math.Max(g.Stun, Math.Max(1, Config.StunSteps)));
         }
         // Now, not on the next move: by then the tip of the tail has left its cell.
         Digest();
@@ -1401,6 +1414,12 @@ public sealed class Game
             {
                 g.Look = look;
                 g.LookBeforeRattle = null;
+            }
+            // Striking is the guard's whole step.
+            if (g.AttackAt is { } marked)
+            {
+                Strike(g, marked);
+                continue;
             }
             switch (g.Mode)
             {
@@ -1634,17 +1653,20 @@ public sealed class Game
     }
 
     /// <summary>
-    /// A guard about to cross into <paramref name="step"/>. Into the head: the snake loses tail, and the
-    /// guard stays where it is and stands, chasing. Guards walk over the tail.
+    /// A guard about to cross into <paramref name="step"/>. Into the head: it stays where it is, and is alerted
+    /// if it was not chasing already. Walking into it does no harm. Guards walk over the tail.
     /// </summary>
     private bool Bump(Guard g, Cell step)
     {
         if (step != Head) return false;
         StopWalk(g);
         if (_peeking) return true;
-        // Only a chasing guard attacks. One that walks into the head any other time is alerted.
-        if (g.Mode == GuardMode.Chase) HitSnake(g);
-        else Alert(g);
+        if (g.Mode != GuardMode.Chase) Alert(g);
+        else
+        {
+            g.LastSeen = Head;
+            Face(g, Head);
+        }
         return true;
     }
 
@@ -1665,7 +1687,7 @@ public sealed class Game
     }
 
     /// <summary>
-    /// The guard sees the head in its inner sight, or runs into it: it is alerted and gives chase from its next
+    /// The guard sees the head in its inner sight, or walks into it: it is alerted and gives chase from its next
     /// step. It turns to face the head on that step.
     /// </summary>
     private void Alert(Guard g)
@@ -1681,6 +1703,44 @@ public sealed class Game
         g.LastSeen = Head;
         // Upgraded twice, a shot guard never raised the alarm.
         if (Sentry(g) && LevelOf(PowerupKind.AutoSentry) >= 2) Alerted = wasAlerted;
+    }
+
+    /// <summary>
+    /// Counts the world steps each chasing guard has had the head in reach: beside it, or for a tank anywhere in
+    /// its sight. At <see cref="GameConfig.AttackSteps"/> in a row it marks the head's cell and stops there.
+    /// A step it struck on, or stood out after a hit, does not count.
+    /// </summary>
+    private void MarkAttacks()
+    {
+        if (Status != GameStatus.Playing) return;
+        bool marked = false;
+        foreach (var g in Guards)
+        {
+            if (!IsAwake(g) || g.AttackAt != null) continue;
+            bool inReach = g.Mode == GuardMode.Chase && !g.IsStunned && !Hidden && g.ModeClock == 0 && g.StrikeTurn != Turn
+                && (g.IsTank ? VisibleCells(g).Contains(Head) : Math.Abs(g.Position.X - Head.X) + Math.Abs(g.Position.Y - Head.Y) == 1);
+            g.Aimed = inReach ? g.Aimed + 1 : 0;
+            if (g.Aimed < Math.Max(1, Config.AttackSteps)) continue;
+            g.Aimed = 0;
+            g.AttackAt = g.LastSeen = Head;
+            StopWalk(g);
+            g.HoldFacing = false;
+            Face(g, Head);
+            marked = true;
+        }
+        if (marked) UpdateVision();
+    }
+
+    /// <summary>The guard strikes the cell it marked, which only does harm if the head is still on it.</summary>
+    private void Strike(Guard g, Cell at)
+    {
+        g.AttackAt = null;
+        g.Aimed = 0;
+        if (_peeking || Status != GameStatus.Playing) return;
+        g.StrikeTurn = Turn;
+        g.StruckAt = at;
+        Face(g, at);
+        if (at == Head) HitSnake(g);
     }
 
     /// <summary>The guard hits the snake's head: tail lost, and the guard stands facing it, chasing, for the hit wait.</summary>
@@ -1701,7 +1761,6 @@ public sealed class Game
         g.ModeClock = Math.Max(1, Config.HitWaitSteps);
         g.Blocked = 0;
         g.LastSeen = Head;
-        g.HitTurn = Turn;
         Face(g, Head);
         if (Length <= 1)
         {
@@ -1733,8 +1792,7 @@ public sealed class Game
     {
         if ((g.IsTank && LevelOf(PowerupKind.VenomScales) < 2) || CountOf(PowerupKind.VenomScales) == 0 || g.Position == Head || !_snake.Contains(g.Position)) return;
         if (_snake.Contains(g.WalkFrom)) return;
-        g.Stun = Math.Max(1, Config.StunSteps) + (LevelOf(PowerupKind.VenomScales) >= 1 ? 2 : 0);
-        StopWalk(g);
+        Daze(g, Math.Max(1, Config.StunSteps) + (LevelOf(PowerupKind.VenomScales) >= 1 ? 2 : 0));
     }
 
     /// <summary>Tail segments lost: always from the end of the tail, each one popping, with any powerups on them.</summary>
@@ -1774,8 +1832,7 @@ public sealed class Game
         if (LevelOf(PowerupKind.Gorge) < 1 || Hidden) return;
         foreach (var o in Guards.Where(o => !o.IsTank && VisibleCells(o).Contains(Head)).ToList())
         {
-            o.Stun = Math.Max(o.Stun, GorgeStun);
-            StopWalk(o);
+            Daze(o, Math.Max(o.Stun, GorgeStun));
         }
     }
 
@@ -1810,6 +1867,15 @@ public sealed class Game
     {
         _effects.RemoveAll(e => StepCount - e.Step > 8);
         _effects.Add(new TailEffect(++_effectIds, at, StepCount, grow));
+    }
+
+    /// <summary>Stuns a guard: it stops where it is, and any strike it was lining up is off.</summary>
+    private static void Daze(Guard g, int steps)
+    {
+        g.Stun = steps;
+        g.AttackAt = null;
+        g.Aimed = 0;
+        StopWalk(g);
     }
 
     /// <summary>A guard that spots the head is done with the Rattle.</summary>
@@ -2150,7 +2216,7 @@ public sealed class Game
                     g.LastSeen = Head;
                     g.Blocked = 0;
                 }
-                else if (!g.HoldFacing && g.ModeClock == 0 && g.Rattled == 0 && g.StepClock == 0 && RunIsOver(g, worldStepped))
+                else if (!g.HoldFacing && g.AttackAt == null && g.ModeClock == 0 && g.Rattled == 0 && g.StepClock == 0 && RunIsOver(g, worldStepped))
                 {
                     g.Mode = GuardMode.Search;
                     g.ModeClock = Math.Max(1, Config.LookSteps);

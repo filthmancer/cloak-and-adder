@@ -19,7 +19,13 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   **!** over it and on the mark, and it runs there at once, from its next step. A chasing guard can look
   diagonally too, and turns to keep your head in view. It keeps its facing while your head stays within its
   cone's angle, rather than snapping between two facings as it walks. A guard never chases faster than you
-  move. If it runs into your head you lose a tail segment and it stands for 3 steps, so you can get away.
+  move. Walking into your head does no harm by itself.
+- A chasing guard attacks in two parts. Once your head has been beside it (orthogonally) for 2 steps in a
+  row (`GameConfig.AttackSteps`, "Turns before attack" in the menu), it marks the cell you are in with a red
+  crosshair and stands still. On its next step it strikes that cell: you lose a tail segment only if your
+  head is still there. A chasing **tank** does the same from any distance, as long as your head is in its
+  sight. After a strike that lands the guard stands for 3 steps, so you can get away; after a miss it starts
+  counting again. Losing reach, or stunning the guard, starts the count over.
   A guard only chases inside its own room.
 - A guard that gets to the mark and cannot see you (or has no way there, or is held up by other guards for
   3 steps) stands looking for 1 step (`GameConfig.LookSteps`), a **?** over it. It is no longer alerted then,
