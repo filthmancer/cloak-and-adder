@@ -69,8 +69,6 @@ public sealed class GameConfig
     public int StunSteps { get; set; } = 3;
     /// <summary>World steps a Rattle holds a guard's attention.</summary>
     public int RattleSteps { get; set; } = 3;
-    /// <summary>Times the snake must run its head into an alerted guard (from any side) to kill it.</summary>
-    public int GuardHitPoints { get; set; } = 2;
     /// <summary>
     /// When true, the world only takes its steps while the snake is moving. When false, it runs on
     /// every <see cref="Game.Step"/> whether the snake moves or not.
@@ -109,8 +107,6 @@ public sealed class Guard
     public int Rattled { get; internal set; }
     /// <summary>Where it was looking before a Rattle, to look again once it moves on.</summary>
     internal Cell? LookBeforeRattle;
-    /// <summary>Times the snake's head has run into this guard while it was alerted.</summary>
-    public int Hits { get; internal set; }
     /// <summary>The level turn on which the guard last ran into the snake's head, for the attack animation.</summary>
     public int HitTurn { get; internal set; } = int.MinValue / 2;
     /// <summary>World steps an alerted guard has been held up by other guards on its way to <see cref="LastSeen"/>.</summary>
@@ -190,7 +186,6 @@ public sealed class Guard
         LookBeforeRattle = null;
         // It does not stand out its first wait: with somewhere to walk to, it sets off on its first step.
         if (Route[RouteAt(1)] != Position) StepClock = Waits[at];
-        Hits = 0;
         HitTurn = int.MinValue / 2;
     }
 }
@@ -274,9 +269,11 @@ public sealed class Game
     };
     /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
     public int StepCount { get; private set; }
-    /// <summary>Times the head has run into an alerted guard, and the <see cref="StepCount"/> of the last time, for the bite animation.</summary>
-    public int Bites { get; private set; }
-    public int LastBiteStep { get; private set; } = int.MinValue / 2;
+    /// <summary>
+    /// The last chasing guard to hit the head as it was bitten, and the <see cref="StepCount"/> it did, so its
+    /// attack can be shown before it is eaten.
+    /// </summary>
+    public (Guard Guard, int Step)? LastStrike { get; private set; }
     private readonly HashSet<Cell> _splatters = new();
     private readonly List<Cell> _digests = new();
     /// <summary>
@@ -1130,11 +1127,11 @@ public sealed class Game
             if (_digests[i] == tip) _digests[i] = _snake[^1];
     }
 
-    /// <summary>Whether moving this way would bite an alerted guard rather than move into a new cell.</summary>
+    /// <summary>Whether moving this way would bite a chasing guard, which hits the head first.</summary>
     public bool WouldBite(Dir dir)
     {
         var target = Head.Step(dir);
-        return Guards.Any(g => g.Position == target && CanHit(g));
+        return Guards.Any(g => g.Position == target && CanHit(g) && g.Mode == GuardMode.Chase);
     }
 
     /// <param name="stayersOnly">True to count only the guards in the way that will never move off (<see cref="Stays"/>).</param>
@@ -1302,9 +1299,8 @@ public sealed class Game
     private static bool CanHit(Guard g) => g.IsAlerted && !g.IsTank;
 
     /// <summary>
-    /// Moves the head into the next cell, eating a guard there. Into an alerted guard the head bumps it
-    /// instead and stays put, killing it on the <see cref="GameConfig.GuardHitPoints"/>th bump, which grows
-    /// the snake like eating. False if the head stays where it is.
+    /// Moves the head into the next cell, eating a guard there. A chasing guard hits the head first, and is
+    /// then eaten unless that ended the run. False if the head stays where it is.
     /// </summary>
     private bool MoveSnake(Dir dir)
     {
@@ -1317,24 +1313,16 @@ public sealed class Game
             _crates.Add(target.Step(dir));
         }
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
-        if (bitten != null && CanHit(bitten))
+        if (bitten != null)
         {
-            Bites++;
-            LastBiteStep = StepCount;
-            if (++bitten.Hits < Math.Max(1, Config.GuardHitPoints))
+            if (!CanHit(bitten) && !CanEat(bitten, dir)) return false;
+            if (bitten.Mode == GuardMode.Chase)
             {
-                // A guard that survives the bite strikes back on the same step, unless it is still in its first
-                // alert (the "!" before the chase), and the head stays put.
                 StopWalk(bitten);
-                if (bitten.Mode == GuardMode.Chase) HitSnake(bitten);
-                return false;
+                HitSnake(bitten);
+                LastStrike = (bitten, StepCount);
+                if (Status != GameStatus.Playing) return false;
             }
-            // The killing bite: the guard is eaten and the head moves into its cell, as when eaten from behind.
-            Eat(bitten, target);
-        }
-        else if (bitten != null)
-        {
-            if (!CanEat(bitten, dir)) return false;
             Eat(bitten, target);
         }
         if (CanBreak(target))

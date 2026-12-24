@@ -24,10 +24,10 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   3 steps) stands looking for 1 step (`GameConfig.LookSteps`), a **?** over it. It is no longer alerted then,
   so this is the time to get it from the side or behind. After that it walks back to the closest point of its
   patrol route and carries on from there.
-- A sussing or chasing guard can be bitten from any side, even head-on: your head bumps it and stays
-  put, and a chasing guard strikes back on the same step (it costs you a tail segment; a sussing guard
-  does not), and the second bump (`GameConfig.GuardHitPoints`) kills it: your head moves into its cell
-  and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.
+- A sussing or chasing guard can be bitten from any side, even head-on, and is eaten at once, like a
+  patrolling one. A chasing guard hits you first (it costs you a tail segment), then your head moves
+  into its cell and eats it; if that hit ends the run, you don't eat it. A guard standing looking is calm
+  again: it is bitten like a patrolling one, with no hit. Tanks cannot be bitten.
 - Guards walk straight over your tail.
 - Move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
   fills the segment it is in (bigger, with a border) and stays on that cell while your tail slides over it, until it reaches the

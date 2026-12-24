@@ -7,7 +7,7 @@ public class GuardAlertTests
     /// One empty room with a guard standing at <paramref name="guardAt"/> (default (5, 3)) looking along
     /// <paramref name="look"/> (default south), and the snake spawning at <paramref name="spawn"/> (default (5, 7), in its sight).
     /// </summary>
-    private static Game NewGame(GameConfig config, Cell? guardAt = null, Cell? look = null, Cell? spawn = null, bool spin = false)
+    private static Game NewGame(GameConfig config, Cell? guardAt = null, Cell? look = null, Cell? spawn = null, bool spin = false, int length = 5)
     {
         var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = spawn ?? new Cell(5, 7) };
         for (int x = 0; x < level.Width; x++)
@@ -21,7 +21,7 @@ public class GuardAlertTests
             ? new GuardSpawn(new[] { at, at, at, at }, new[] { 16, 16, 16, 16 }, new[] { face, face.Clockwise(1), face.Clockwise(2), face.Clockwise(3) }, false)
             : new GuardSpawn(new[] { at }, new[] { 16 }, new[] { face }, false));
         config.TurnBased = false;
-        return new Game(level, config, length: 5);
+        return new Game(level, config, length: length);
     }
 
     [Fact]
@@ -176,31 +176,38 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void TwoBitesHeadOnKillAnAlertedGuard()
+    public void OneBiteHeadOnEatsASussingGuard()
     {
-        // The guard at (5, 5) looks south straight at the head on (5, 6) and stays on alert the whole time.
-        // No inner sight, so the head right in front only makes it suss, and it stands for its long pause.
+        // The guard at (5, 5) looks south straight at the head on (5, 6). No inner sight, so it only susses.
         var game = NewGame(new GameConfig { SussPauseSteps = 50, GuardAlertSight = 0 }, guardAt: new Cell(5, 5), spawn: new Cell(5, 6));
-        var guard = game.Guards.Single();
-        Assert.Equal(GuardMode.Suss, guard.Mode);
+        Assert.Equal(GuardMode.Suss, game.Guards.Single().Mode);
+        Assert.False(game.WouldBite(Dir.N));
 
-        for (int t = 0; t < 40 && game.Guards.Count > 0; t++)
-        {
-            game.Step(Dir.N);
-            if (game.Guards.Count > 0) Assert.Equal(new Cell(5, 6), game.Head);
-        }
+        game.Step(Dir.N);
 
         Assert.Empty(game.Guards);
-        Assert.Equal(2, guard.Hits);
-        Assert.Equal(2, game.Bites);
-        // Still in its first alert, the guard does not strike back (no segment lost); the kill is still being
-        // digested, so no growth yet.
+        Assert.Equal(new Cell(5, 5), game.Head);
         Assert.Equal(5, game.Length);
-        for (int t = 0; t < 8; t++) game.Step(null);   // let the killing move finish
-        Assert.Equal(new Cell(5, 5), game.Head);          // the kill moved the head into the guard's cell
-        Assert.Contains(game.Head, game.Digests);
-        Assert.Contains(new Cell(5, 5), game.Splatters);
-        Assert.Equal(GameStatus.Playing, game.Status);
+        Assert.Null(game.LastStrike);
+    }
+
+    [Theory]
+    [InlineData(5, 4, GameStatus.Playing)]
+    // The hit takes the last tail segment: the run ends and the guard is not eaten.
+    [InlineData(2, 1, GameStatus.Caught)]
+    public void AChasingGuardHitsBeforeItIsEaten(int start, int left, GameStatus status)
+    {
+        var game = NewGame(new GameConfig(), guardAt: new Cell(5, 5), spawn: new Cell(5, 6), length: start);
+        var guard = game.Guards.Single();
+        Assert.Equal(GuardMode.Chase, guard.Mode);
+        Assert.True(game.WouldBite(Dir.N));
+
+        game.Step(Dir.N);
+
+        bool eaten = status == GameStatus.Playing;
+        Assert.Equal((left, status, eaten), (game.Length, game.Status, game.Guards.Count == 0));
+        Assert.Equal(eaten ? new Cell(5, 5) : new Cell(5, 6), game.Head);
+        Assert.Equal((guard, game.StepCount), game.LastStrike);
     }
 
     [Fact]
