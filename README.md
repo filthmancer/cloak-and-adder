@@ -74,8 +74,8 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   Only the drawing changes. Saved on the device.
 - **Coil** (the hourglass button, or Space): a turn without moving that pulls the segment behind your head
   into it. The rest of the tail slides up, and coiled segments come back out as you move, the last one in
-  first. A coil counts as 3 moves against par, burns any food in the segment, and disables its powerup for as
-  long as it is coiled. With the whole tail coiled you may turn right round.
+  first. A coil counts as 3 moves against par and disables the segment's powerup for as long as it is coiled.
+  Its food is kept. With the whole tail coiled you may turn right round.
 - Dying ends the run: the score shows and there is no retrying the level. A snake coiled right up with
   no move passes turns (tap the hourglass) until something lets it out; if nothing ever could, the run ends.
   While trying a room from the editor, the restart button (or R) puts it back for one tail segment.

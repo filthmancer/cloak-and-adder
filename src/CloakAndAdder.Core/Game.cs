@@ -1140,17 +1140,13 @@ public sealed class Game
 
     /// <summary>
     /// Pulls the segment behind the head into it. It is not lost: it comes out again as the snake moves on. Its
-    /// food is burned, both a full segment's and a meal passing through it.
+    /// food is kept: a full segment comes back full, and a meal passing through stays on its cell.
     /// </summary>
     private void Coil()
     {
         // A stuck snake is folded right up already: the turn just passes.
         if (_snake.Count == 1) return;
         _coiled++;
-        // Full segments are the last ones, so this one is full if it is among them.
-        if (Food > 0 && _coiled >= Length - Food) Food--;
-        var behind = _snake[1];
-        _digests.RemoveAll(c => c == behind);
         var tip = _snake[^1];
         _snake.RemoveAt(_snake.Count - 1);
         if (_snake.Contains(tip)) return;
