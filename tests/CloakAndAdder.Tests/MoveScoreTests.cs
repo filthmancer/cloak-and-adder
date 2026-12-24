@@ -21,7 +21,7 @@ public class MoveScoreTests
             for (int y = 1; y < level.Height - 1; y++)
                 level[new Cell(x, y)] = Tile.Floor;
         for (int i = 0; i < 4; i++) level.Rooms.Add(new PlacedRoom(RoomPool.Fallback(), new Cell(0, 0)));
-        Assert.Equal(225, MoveScore.Par(level));
+        Assert.Equal(175, MoveScore.Par(level));
 
         var game = new Game(level, length: 3);
         game.Step(Dir.S);

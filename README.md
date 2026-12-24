@@ -95,7 +95,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
   can be the same size. Clearing a level scores 20 points for each
   room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Gold (150 points) allows par. Silver (100 points) allows
+- **Moves:** par is 35 moves plus 35 a room, and each coil counts as 3 moves. Gold (150 points) allows par. Silver (100 points) allows
   30% more than gold, and bronze (50 points) 30% more than silver, both rounded down. Slower earns no medal, which scores
   nothing and never takes points away.
 - **Objectives and points:** each level gets two different objectives, picked at random from those it allows (never eat every guard together with no alerts or no trace):
@@ -113,7 +113,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
-- The header shows the level of the run, your current medal and the moves made against its limit (for example 2/4 - 37 / 225; with no medal left, just the moves), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
+- The header shows the level of the run, your current medal and the moves made against its limit (for example 2/4 - 37 / 175; with no medal left, just the moves), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
   button at the bottom left shows and hides how to play. At the bottom right, the hourglass button coils
   (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
   left is a button for each powerup you carry: it does what tapping that powerup's segment does.

@@ -32,9 +32,9 @@ public static class MoveScore
     public static int Points(Medal medal) => medal switch { Medal.Gold => 150, Medal.Silver => 100, Medal.Bronze => 50, _ => 0 };
 
     /// <summary>Moves par allows for each room of the level. Tune this first.</summary>
-    private const int MovesPerRoom = 50;
+    private const int MovesPerRoom = 35;
     /// <summary>Moves par allows on top of the rooms' share.</summary>
-    private const int BaseMoves = 25;
+    private const int BaseMoves = 35;
 
     public static int Par(Level level) => BaseMoves + MovesPerRoom * level.Rooms.Count;
 
