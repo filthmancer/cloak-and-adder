@@ -106,12 +106,9 @@ html, body {
 @keyframes guard-attack {
     40% { transform: translate(calc(var(--dx) * .45px), calc(var(--dy) * .45px)); }
 }
-/* The snake's head bumping an alerted guard: a lunge forward (its group is turned to face the way it goes).
-   Two identical animations, so a bite straight after another restarts. */
-.bite-a { animation: bite-a .2s ease-out; }
-.bite-b { animation: bite-b .2s ease-out; }
-@keyframes bite-a { 35% { transform: translateY(-.45px); } }
-@keyframes bite-b { 35% { transform: translateY(-.45px); } }
+/* A bitten guard, shown while it attacks and gone as the snake moves onto it (see StrikeMs). */
+.strike-ghost { animation: strike-gone .1s linear .2s forwards; }
+@keyframes strike-gone { to { opacity: 0; } }
 /* Floor buttons, the doors they work, and their links. */
 .button { fill: var(--floor); stroke: #2dd4bf; stroke-width: .08; }
 .button.pressed { fill: #2dd4bf; }
@@ -155,7 +152,6 @@ html, body {
 .pop-in { fill: none; stroke: var(--snake); stroke-width: .08; transform-box: fill-box; transform-origin: center; animation: pop-in .35s ease-out forwards; }
 @keyframes pop-in { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 /* A guard the snake has bitten once. */
-.guard.hurt { fill: #9e2f33; }
 /* Where an alerted guard is heading, when Show targets is on. */
 .guard-target { fill: none; stroke: var(--keycard); stroke-width: .06; stroke-dasharray: .14 .1; }
 /* The way it means to walk there. */
@@ -396,7 +392,7 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
     .camera, .mover { transition: none; }
-    .attack, .bite-a, .bite-b, .snake-body { animation: none; }
+    .attack, .snake-body { animation: none; }
     .pop-out, .pop-in { display: none; }
     .sweep-in { animation: none; }
     .sweep-out { display: none; }
