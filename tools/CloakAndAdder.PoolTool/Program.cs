@@ -132,10 +132,9 @@ static int Check(string poolPath)
     var unwinnableSeeds = new List<int>();
     for (int seed = 0; seed < levels; seed++)
     {
-        // Every size a run can offer: level 1 to 4, each the standard room count give or take its spread.
+        // Every size a run can be: levels 1 to 4, each the standard room count.
         int n = 1 + seed % 4;
-        int rooms = LevelGenerator.StandardRooms(n) - LevelGenerator.RoomSpread(n) + seed / 4 % (2 * LevelGenerator.RoomSpread(n) + 1);
-        var level = LevelGenerator.GenerateSized(pool, seed, rooms, new GameConfig().IntelForLevel(n));
+        var level = LevelGenerator.GenerateSized(pool, seed, LevelGenerator.StandardRooms(n), new GameConfig().IntelForLevel(n));
         filler += level.Rooms.Count(r => r.Room.Id.StartsWith("fallback"));
         if (!Winnable(level)) { unwinnable++; if (unwinnableSeeds.Count < 5) unwinnableSeeds.Add(seed); }
         badDoors += BadDoors(level);

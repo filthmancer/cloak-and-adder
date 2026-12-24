@@ -281,18 +281,17 @@ public sealed class Game
     /// <summary>The cells of <see cref="Vision"/> in some guard's inner sight, where seeing the head alerts it.</summary>
     public IReadOnlySet<Cell> AlertVision => _alertVision;
     private readonly HashSet<Cell> _alertVision = new();
-    /// <summary>How many of the level's objectives are met so far.</summary>
-    public int ObjectivesDone => Level.Objectives.Count(IsDone);
-    /// <summary>Whether the briefcase is carried in a level that did not ask for it, which earns a bonus at the exit.</summary>
-    public bool BonusBriefcase => BriefcaseSlot is not null && !Level.Objectives.Contains(Objective.RetrieveBriefcase);
-    /// <summary>Whether an objective is met so far (no alerts, no trace: none yet; at the exit, met for good).</summary>
+    /// <summary>Whether the level asks for no trace and none has been left, which earns points at the exit.</summary>
+    public bool Traceless => Level.Objectives.Contains(Objective.NoTrace) && IsDone(Objective.NoTrace);
+    /// <summary>Whether the level asks for the briefcase and it is being carried, which earns points at the exit.</summary>
+    public bool BriefcaseRecovered => Level.Objectives.Contains(Objective.RetrieveBriefcase) && IsDone(Objective.RetrieveBriefcase);
+    /// <summary>Whether an objective is met so far (no trace: not yet broken; at the exit, met for good).</summary>
     public bool IsDone(Objective objective) => objective switch
     {
         Objective.CollectAllIntel => Level.Intel.Count > 0 && _intel.Count == 0,
         Objective.RetrieveBriefcase => BriefcaseSlot is not null,
-        // A kill however it happens: eaten, or shot by Auto Sentry.
-        Objective.NoTrace => Guards.Count == Level.Guards.Count,
-        _ => !Alerted,
+        // No guard alerted, and none killed however it happens: eaten, or shot by Auto Sentry.
+        _ => !Alerted && Guards.Count == Level.Guards.Count,
     };
     /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
     public int StepCount { get; private set; }

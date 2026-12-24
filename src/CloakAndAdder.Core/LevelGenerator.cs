@@ -13,37 +13,9 @@ public static class LevelGenerator
     /// <summary>The number of rooms a level of a run is expected to have.</summary>
     public static int StandardRooms(int levelNumber) => 3 + levelNumber;
 
-    /// <summary>How far either way of the standard a choice of level may be.</summary>
-    public static int RoomSpread(int levelNumber) => 1 + levelNumber / 3;
-
     /// <summary>A level of exactly <paramref name="rooms"/> rooms (2 or more), a quarter of them on side branches.</summary>
     public static Level GenerateSized(RoomPool pool, int seed, int rooms, int intel = 0, IReadOnlyCollection<string>? avoid = null) =>
         Generate(pool, seed, rooms - rooms / 4, intel, avoid, rooms / 4);
-
-    /// <summary>The levels offered as level <paramref name="levelNumber"/> of a run, each with its own random number of rooms, smallest first.</summary>
-    public static List<Level> Choices(RoomPool pool, Random rng, int levelNumber, int intel = 0, IReadOnlyCollection<string>? avoid = null)
-    {
-        int standard = StandardRooms(levelNumber), spread = RoomSpread(levelNumber);
-        var levels = Enumerable.Range(0, 3).Select(_ => rng.Next(standard - spread, standard + spread + 1)).Order()
-            .Select(rooms => GenerateSized(pool, rng.Next(), rooms, intel, avoid)).ToList();
-        // No two of the three share either word of their facility names.
-        var first = NameFirsts.OrderBy(_ => rng.Next()).ToList();
-        var second = NameSeconds.OrderBy(_ => rng.Next()).ToList();
-        for (int i = 0; i < levels.Count; i++) levels[i].Name = $"{first[i]} {second[i]}";
-        return levels;
-    }
-
-    private static readonly string[] NameFirsts =
-    {
-        "Hollow", "Silent", "Iron", "Pale", "Crimson", "Frozen", "Black", "Amber", "Broken", "Obsidian",
-        "Sleeping", "Burning", "Glass", "Sunken", "Ashen", "Cobalt", "Feral", "Winter", "Blind", "Scarlet",
-    };
-
-    private static readonly string[] NameSeconds =
-    {
-        "Gideon", "Jericho", "Babel", "Lazarus", "Orchard", "Cradle", "Anvil", "Meridian", "Sanctum", "Citadel",
-        "Harbour", "Reliquary", "Nimrod", "Solomon", "Vigil", "Lantern", "Bastion", "Tabernacle", "Cain", "Spire",
-    };
 
     /// <param name="intel">How much intel the level holds: reward spots first, then topped up at random.</param>
     /// <param name="avoid">Room ids to leave out where another room fits, such as those earlier levels of a run used.</param>
@@ -146,10 +118,10 @@ public static class LevelGenerator
         TopUpIntel(level, rng, intel);
 
         // 6. A briefcase wherever one fits, making up for any intel it took the spot of. Then the objectives:
-        // two of those the level allows, each equally likely.
+        // all those the level allows.
         PlaceBriefcase(level, rng);
         TopUpIntel(level, rng, intel);
-        level.Objectives = ChooseObjectives(level, rng);
+        level.Objectives = ObjectivesFor(level);
 
         // 7. Rations in the reward spots left over, once intel, keycards and the briefcase have theirs.
         PlaceRations(level);
@@ -184,19 +156,16 @@ public static class LevelGenerator
     }
 
     /// <summary>
-    /// Two objectives the level can be cleared with: collecting every intel needs intel, no alerts and no
-    /// trace (no kills) need guards to avoid, and the briefcase needs the level to have one. No alerts makes up
-    /// the pair if fewer than two fit.
+    /// Every objective the level can be cleared with: collecting every intel needs intel, the briefcase needs the
+    /// level to have one, and no trace (no alerts, no kills) needs guards.
     /// </summary>
-    internal static List<Objective> ChooseObjectives(Level level, Random rng)
+    internal static List<Objective> ObjectivesFor(Level level)
     {
-        var options = new List<Objective>();
-        if (level.Intel.Count > 0) options.Add(Objective.CollectAllIntel);
-        if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
-        if (level.Briefcase != null) options.Add(Objective.RetrieveBriefcase);
-        if (level.Guards.Count > 0) options.Add(Objective.NoTrace);
-        if (options.Count < 2 && !options.Contains(Objective.NoAlerts)) options.Add(Objective.NoAlerts);
-        return options.OrderBy(_ => rng.Next()).Take(2).Order().ToList();
+        var objectives = new List<Objective>();
+        if (level.Intel.Count > 0) objectives.Add(Objective.CollectAllIntel);
+        if (level.Briefcase != null) objectives.Add(Objective.RetrieveBriefcase);
+        if (level.Guards.Count > 0) objectives.Add(Objective.NoTrace);
+        return objectives;
     }
 
     /// <summary>
@@ -251,7 +220,7 @@ public static class LevelGenerator
         foreach (var def in room.Guards)
             if (BuildRoute(level, def, new Cell(0, 0)) is { } guard) level.Guards.Add(guard);
         PlaceBriefcase(level, rng);
-        level.Objectives = ChooseObjectives(level, rng);
+        level.Objectives = ObjectivesFor(level);
         return level;
     }
 

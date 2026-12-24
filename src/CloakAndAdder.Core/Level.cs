@@ -15,8 +15,8 @@ public sealed record GuardSpawn(IReadOnlyList<Cell> Route, IReadOnlyList<int> Wa
 public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 
 /// <summary>A generated level: rooms stamped onto one tile grid.</summary>
-/// <summary>What the player is asked to do in a level, besides reaching the exit: the main way to score.</summary>
-public enum Objective { CollectAllIntel, NoAlerts, RetrieveBriefcase, NoTrace }
+/// <summary>What the player is asked to do in a level, besides reaching the exit. Only <see cref="NoTrace"/> scores points.</summary>
+public enum Objective { CollectAllIntel, RetrieveBriefcase, NoTrace }
 
 public sealed class Level
 {
@@ -25,8 +25,6 @@ public sealed class Level
     public int Width { get; }
     public int Height { get; }
     public int Seed { get; init; }
-    /// <summary>The facility name on its choice card; empty for a level not offered as a choice.</summary>
-    public string Name { get; set; } = "";
     public Cell Spawn { get; set; }
     /// <summary>Distance between room origins. Rooms overlap by one cell, so neighbours share a wall.</summary>
     public const int RoomStrideX = RoomDef.Width - 1;
@@ -36,8 +34,8 @@ public sealed class Level
     /// <summary>Whether a cell is on the wall line between rooms, where doorways are.</summary>
     public static bool IsOnRoomBorder(Cell c) => c.X % RoomStrideX == 0 || c.Y % RoomStrideY == 0;
 
-    /// <summary>What earns bonus points at the exit: two different objectives, each scoring on its own.</summary>
-    public List<Objective> Objectives { get; set; } = new() { Objective.NoAlerts };
+    /// <summary>Every objective the level can be cleared with.</summary>
+    public List<Objective> Objectives { get; set; } = new() { Objective.NoTrace };
     public List<PlacedRoom> Rooms { get; } = new();
     public List<GuardSpawn> Guards { get; } = new();
     /// <summary>Fire grates, with cells in level coordinates.</summary>
