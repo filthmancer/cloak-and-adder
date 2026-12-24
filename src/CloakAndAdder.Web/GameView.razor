@@ -488,9 +488,9 @@
                         var level = LevelScore(game);
                         <p class="medal-award">
                             @MedalIcon(MedalNow(game))
-                            <span>@(MedalNow(game)) medal</span>
+                            <span>@(MedalNow(game) == Medal.None ? "No medal" : $"{MedalNow(game)} medal")</span>
                         </p>
-                        <p class="medal-limits">@game.Moves moves (gold @MoveScore.GoldLimit(game.Level), silver @MoveScore.SilverLimit(game.Level))</p>
+                        <p class="medal-limits">@game.Moves moves (gold @MoveScore.GoldLimit(MoveScore.Par(game.Level)), silver @MoveScore.SilverLimit(MoveScore.Par(game.Level)), bronze @MoveScore.BronzeLimit(MoveScore.Par(game.Level)))</p>
                         <p class="score-total">@Signed(level.Total)<span> points</span></p>
                         <ul class="score-list">
                             @foreach (var line in level.Lines)
@@ -553,7 +553,7 @@
                         <li>Guards only see your head, and run to the square where they last saw it, marked <b>!</b> (chasing) or <b>?</b> (coming to look). Get out of sight and slip past.</li>
                         <li>Bite a guard from the side or behind to eat it (from any side while it's on its way to you, but <b>!</b> hits you first; never tanks). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run. Belts carry guards, crates and your head; buttons switch them, and grates too.</li>
-                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points and keeping your moves low for a gold or silver medal (a briefcase rides on a tail segment with no powerup, tap it to drop it, and is worth @BriefcasePoints at the exit even if not an objective). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points and keeping your moves low for a gold, silver or bronze medal (a briefcase rides on a tail segment with no powerup, tap it to drop it, and is worth @BriefcasePoints at the exit even if not an objective). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -1205,7 +1205,7 @@
                 @foreach (var level in _choices!)
                 {
                     int size = MoveScore.SizePoints(level, _levelNumber), intel = level.Intel.Count * IntelPoints;
-                    int moves = MoveScore.Points(Medal.Gold), objectives = level.Objectives.Count * ObjectivePoints;
+                    int par = MoveScore.Par(level), moves = MoveScore.Points(Medal.Gold), objectives = level.Objectives.Count * ObjectivePoints;
                     int briefcase = level.Briefcase != null && !level.Objectives.Contains(Objective.RetrieveBriefcase) ? BriefcasePoints : 0;
                     <button class="level-card" @onclick="() => Choose(level)">
                         <span class="level-name">@level.Name</span>
@@ -1213,7 +1213,7 @@
                         <span class="level-max">up to @(objectives + size + intel + moves + briefcase)<span class="pts-unit">pts</span></span>
                         <span class="level-objective">Objectives: @string.Join(" and ", level.Objectives.Select(ObjectiveName))</span>
                         <span class="level-parts">Objectives +@objectives · size @Signed(size) · intel +@intel · gold +@moves@(briefcase > 0 ? $" · briefcase +{briefcase}" : "")</span>
-                        <span class="level-medals">@MedalIcon(Medal.Gold) ≤ @MoveScore.GoldLimit(level) moves +@MoveScore.Points(Medal.Gold) @MedalIcon(Medal.Silver) ≤ @MoveScore.SilverLimit(level) +@MoveScore.Points(Medal.Silver)</span>
+                        <span class="level-medals">@MedalIcon(Medal.Gold) ≤ @MoveScore.GoldLimit(par) +@MoveScore.Points(Medal.Gold) @MedalIcon(Medal.Silver) ≤ @MoveScore.SilverLimit(par) +@MoveScore.Points(Medal.Silver) @MedalIcon(Medal.Bronze) ≤ @MoveScore.BronzeLimit(par) +@MoveScore.Points(Medal.Bronze)</span>
                     </button>
                 }
                 @if (_titleOpen)
@@ -1352,6 +1352,7 @@
             var medal = MedalNow(_game);
             if (medal == Medal.Gold) _runGold++;
             if (medal == Medal.Silver) _runSilver++;
+            if (medal == Medal.Bronze) _runBronze++;
             _points += MoveScore.Points(medal);
             if (!_game.Alerted) _runClean++;
             // The tail carries over to the next level.
@@ -1549,8 +1550,8 @@
     private int _runObjectives;
     /// <summary>Levels already cleared this run with no guard alerted.</summary>
     private int _runClean;
-    /// <summary>Gold and silver medals won in the levels already cleared this run.</summary>
-    private int _runGold, _runSilver;
+    /// <summary>Medals won in the levels already cleared this run.</summary>
+    private int _runGold, _runSilver, _runBronze;
     /// <summary>Size points added or taken in the levels already cleared this run.</summary>
     private int _runSizePoints;
     /// <summary>Points a piece of intel is worth.</summary>
@@ -1586,6 +1587,7 @@
         _runBriefcases = 0;
         _runGold = 0;
         _runSilver = 0;
+        _runBronze = 0;
         _runSizePoints = 0;
         _runClean = 0;
         _choices = null;
@@ -1680,7 +1682,10 @@
         int levelMoves = cleared ? MovePoints(game) : 0;
         int gold = _runGold + (cleared && MedalNow(game) == Medal.Gold ? 1 : 0);
         int silver = _runSilver + (cleared && MedalNow(game) == Medal.Silver ? 1 : 0);
-        int moves = gold * MoveScore.Points(Medal.Gold) + silver * MoveScore.Points(Medal.Silver);
+        int bronze = _runBronze + (cleared && MedalNow(game) == Medal.Bronze ? 1 : 0);
+        int moves = gold * MoveScore.Points(Medal.Gold) + silver * MoveScore.Points(Medal.Silver) + bronze * MoveScore.Points(Medal.Bronze);
+        var won = new[] { (gold, "gold"), (silver, "silver"), (bronze, "bronze") }.Where(m => m.Item1 > 0).Select(m => $"{m.Item1} {m.Item2}");
+        string medals = gold + silver + bronze == 0 ? "none" : string.Join(" · ", won);
         int levelSize = cleared ? SizePoints(game) : 0;
         int size = _runSizePoints + levelSize;
         int held = _points + game.IntelCollected * IntelPoints + (cleared ? game.ObjectivesDone * ObjectivePoints + BriefcaseBonus(game) : 0) + levelSize + levelMoves;
@@ -1694,20 +1699,21 @@
             new("Objectives done", $"{objectives} × {ObjectivePoints}", (objectives * ObjectivePoints).ToString(), objectives * ObjectivePoints),
             new("Briefcases recovered", $"{briefcases} × {BriefcasePoints}", (briefcases * BriefcasePoints).ToString(), briefcases * BriefcasePoints),
             new("Level size", "", Signed(size), size),
-            new("Medals", $"{gold} gold · {silver} silver", Signed(moves), moves),
+            new("Medals", medals, Signed(moves), moves),
         };
         if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString(), held - earned));
         lines.Add(new("Levels without alert", $"{clean} × 1.1", "×" + multiplier.ToString("0.##", inv), 0));
         return new Score((int)Math.Round(held * multiplier), lines);
     }
 
-    private static Medal MedalNow(Game game) => MoveScore.MedalFor(game.Moves, game.Level);
+    private static Medal MedalNow(Game game) => MoveScore.MedalFor(game.Moves, MoveScore.Par(game.Level));
 
-    /// <summary>The most moves that keep the medal the player is on; none for bronze, which cannot be lost.</summary>
+    /// <summary>The most moves that keep the medal the player is on; none once every medal is missed.</summary>
     private static int? MedalLimit(Game game) => MedalNow(game) switch
     {
-        Medal.Gold => MoveScore.GoldLimit(game.Level),
-        Medal.Silver => MoveScore.SilverLimit(game.Level),
+        Medal.Gold => MoveScore.GoldLimit(MoveScore.Par(game.Level)),
+        Medal.Silver => MoveScore.SilverLimit(MoveScore.Par(game.Level)),
+        Medal.Bronze => MoveScore.BronzeLimit(MoveScore.Par(game.Level)),
         _ => null,
     };
 
@@ -1715,7 +1721,7 @@
     private static string HudMoves(Game game) => MedalLimit(game) is { } limit ? $"{game.Moves} / {limit}" : $"{game.Moves}";
 
     private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "")
-        + $"{game.Moves} moves, {MedalName(MedalNow(game))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
+        + $"{game.Moves} moves, {(MedalNow(game) == Medal.None ? "no" : MedalName(MedalNow(game)))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
 
     private static string MedalName(Medal medal) => medal.ToString().ToLowerInvariant();
 

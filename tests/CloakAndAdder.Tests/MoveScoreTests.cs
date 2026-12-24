@@ -4,13 +4,14 @@ using Xunit;
 public class MoveScoreTests
 {
     [Theory]
-    [InlineData(20, 100)]
-    [InlineData(24, 100)]
-    [InlineData(25, 50)]
-    [InlineData(36, 50)]
-    [InlineData(37, 0)]
-    [InlineData(999, 0)]
-    public void GoldSilverAndBronze(int moves, int points) => Assert.Equal(points, MoveScore.Points(MoveScore.MedalFor(moves, MoveScore.GoldLimit(40, null), MoveScore.SilverLimit(40, null))));
+    [InlineData(20, 150)]
+    [InlineData(225, 150)]
+    [InlineData(226, 100)]
+    [InlineData(292, 100)]
+    [InlineData(293, 50)]
+    [InlineData(379, 50)]
+    [InlineData(380, 0)]
+    public void GoldSilverBronzeAndNone(int moves, int points) => Assert.Equal(points, MoveScore.Points(MoveScore.MedalFor(moves, 225)));
 
     [Fact]
     public void ParGoesByTheRoomsAndACoilCountsAsThreeMoves()

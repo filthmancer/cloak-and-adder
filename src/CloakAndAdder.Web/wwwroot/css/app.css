@@ -444,6 +444,8 @@ input, textarea, select, [contenteditable], .rooms-panel { -webkit-user-select: 
 .medal .ribbon { fill: #6f7b87; }
 .medal.gold { fill: #f5c542; }
 .medal.silver { fill: #cdd6e0; }
+.medal.none { fill: none; stroke: #6f7b87; stroke-width: 1.2; stroke-dasharray: 2.4 1.6; }
+.medal.none .ribbon { display: none; }
 .medal-award { display: grid; justify-items: center; gap: 6px; margin: 8px 0 12px; font: 600 18px/1.2 "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
 .medal-award .medal { width: 72px; height: 72px; }
 .panel .medal-limits { color: #9aa6b2; font-size: 14px; margin-bottom: 8px; }
