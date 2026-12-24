@@ -188,8 +188,8 @@ html, body {
     font-variant-numeric: tabular-nums;
 }
 
-.keys { display: inline-flex; gap: 4px; margin-left: 2px; vertical-align: -1px; }
-.key { width: 11px; height: 11px; border: 2px solid var(--key); border-radius: 2px; transform: rotate(45deg); }
+.keys { display: inline-flex; align-items: center; gap: 5px; margin-left: 2px; }
+.key { width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--key); border-radius: 2px; transform: rotate(45deg); }
 .key.held { background: var(--key); }
 
 .hud[hidden] { display: none; }
@@ -199,6 +199,8 @@ html, body {
 .hud-line { gap: 8px; font: 600 14px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
 .run-name { font-size: 11px; font-weight: 400; color: #9aa6b2; text-transform: uppercase; letter-spacing: .04em; }
 .hud-objectives { gap: 10px; font: 12px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+/* Tappable counts look like the text around them, with a bigger target than the line. */
+.hud-objectives button { background: none; border: 0; border-radius: 4px; margin: -6px -4px; padding: 6px 4px; font: inherit; cursor: pointer; }
 .hud-moves { display: inline-flex; align-items: center; gap: 3px; color: #c9d2db; }
 /* How to play: hidden behind the i button at the bottom left. */
 .info-btn { position: absolute; z-index: 4; left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); border-radius: 50%; }
@@ -216,23 +218,21 @@ html, body {
     box-shadow: 0 8px 24px rgba(0,0,0,.55); font-size: 14px; line-height: 1.4; }
 .help-panel h2 { margin: 0 0 6px; font-size: 15px; }
 .help-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-.hud-buttons { display: flex; justify-self: end; min-width: 0; max-width: 100%; flex-wrap: nowrap; gap: 6px; align-items: center; }
 /* Narrow phones: a smaller level line and tighter gaps. */
 @media (max-width: 360px) {
-    .hud { column-gap: 8px; }
     .hud-stats { padding-left: 0; }
     .hud-line { gap: 5px; font-size: 12px; }
     .run-name { font-size: 10px; letter-spacing: 0; }
     .hud-objectives { gap: 7px; }
-    .hud-buttons { gap: 4px; }
-    .hud button.icon { width: 32px; height: 32px; }
 }
-/* The header's buttons match the room editor's: 34px squares on the panel colour. */
-.hud button.icon { width: 34px; height: 34px; background: #232a31; border-color: #36404a; }
-.hud button.icon:hover { border-color: #9aa6b2; }
-.hud button.icon:disabled { opacity: .4; cursor: default; border-color: #36404a; }
-.hud button.icon[aria-expanded="true"] { background: #e8edf2; color: #0d1014; border-color: #e8edf2; }
-.editor-frame { position: absolute; inset: env(safe-area-inset-top) 0 0 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #0d1014; touch-action: auto; }
+/* The editor and menu buttons, in a column above the info button, on the panel colour like the room editor's. */
+.tool-btns { position: absolute; left: calc(12px + env(safe-area-inset-left)); bottom: calc(58px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+.tool-btns button.icon { background: #232a31; border-color: #36404a; }
+.tool-btns button.icon:hover { border-color: #9aa6b2; }
+.tool-btns button.icon:disabled { opacity: .4; cursor: default; border-color: #36404a; }
+.tool-btns button.icon[aria-expanded="true"] { background: #e8edf2; color: #0d1014; border-color: #e8edf2; }
+/* The menu opens up and to the right of its button. */
+.tool-btns .menu-list { left: calc(100% + 6px); right: auto; top: auto; bottom: 0; max-height: calc(100dvh - 80px); }
 button.icon { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; }
 button.icon svg { width: 16px; height: 16px; }
 .menu { position: relative; display: inline-flex; }

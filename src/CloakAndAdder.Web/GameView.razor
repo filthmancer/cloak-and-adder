@@ -401,17 +401,38 @@
         }
 
         @* While the editor is open it has the whole screen; its own header has the way back to the game. *@
-        <div class="hud" hidden="@(_editorOpen || _titleOpen)" @onpointerdown:stopPropagation>
+        <div class="hud" hidden="@(_editorOpen || _titleOpen)" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
-                @* The facility the run is in and the level of it, then keycards. *@
+                @* The facility the run is in and the level of it. *@
                 <span class="hud-line">
                     @if (_testRoom is null)
                     {
                         <span class="run-name" title="@_runName">@_runName</span>
                         <span class="run-name" aria-label="Level @_levelNumber of @RunLevels">@_levelNumber/@RunLevels</span>
                     }
+                </span>
+                @* The objectives, then the medal and moves, then keycards. The counts show their total only once tapped. *@
+                <span class="hud-objectives">
+                    @foreach (var o in game.Level.Objectives)
+                    {
+                        bool done = game.IsDone(o), broken = o == Objective.NoTrace ? !done : o == Objective.RetrieveBriefcase && game.BriefcaseLost;
+                        string label = ObjectiveLabel(game, o);
+                        string cls = broken ? "objective failed" : done ? "objective done" : "objective";
+                        if (o == Objective.CollectAllIntel)
+                        {
+                            <button class="@cls" aria-label="@label" title="@label" @onclick="() => _shownTotal = Counter.Intel">
+                                @ObjectiveIcon(o, broken)
+                                <span>@game.IntelCollected@(_shownTotal == Counter.Intel ? $"/{game.Level.Intel.Count}" : "")</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="@cls" role="img" aria-label="@label" title="@label">@ObjectiveIcon(o, broken)</span>
+                        }
+                    }
+                    <button class="hud-moves" aria-label="@MovesLabel(game)" title="@MovesLabel(game)" @onclick="() => _shownTotal = Counter.Moves">@MedalIcon(MedalNow(game)) @HudMoves(game)</button>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -422,30 +443,23 @@
                         </span>
                     }
                 </span>
-                @* The objectives, then the medal and the moves against its limit. *@
-                <span class="hud-objectives">
-                    @foreach (var o in game.Level.Objectives)
-                    {
-                        bool done = game.IsDone(o), broken = o == Objective.NoTrace ? !done : o == Objective.RetrieveBriefcase && game.BriefcaseLost;
-                        string label = ObjectiveLabel(game, o);
-                        <span class="objective @(broken ? "failed" : done ? "done" : null)" role="img" aria-label="@label" title="@label">
-                            @ObjectiveIcon(o, broken)
-                            @if (o == Objective.CollectAllIntel)
-                            {
-                                <span>@game.IntelCollected/@game.Level.Intel.Count</span>
-                            }
-                        </span>
-                    }
-                    <span class="hud-moves" role="img" aria-label="@MovesLabel(game)" title="@MovesLabel(game)">@MedalIcon(MedalNow(game)) @HudMoves(game)</span>
-                </span>
             </span>
-            <span class="hud-buttons">
+            }
+        </div>
+
+        @* Above the info button: the room editor over the menu (and, trying a room, restart over both). *@
+        @if (!_editorOpen && !_titleOpen)
+        {
+            <div class="tool-btns" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
                 @if (_testRoom is not null)
                 {
                     <button class="icon" @onclick="RestartRoomButton" disabled="@(!game.CanRestartRoom)" aria-label="Restart room, costs a tail segment" title="Restart room (R): costs a tail segment">
                         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                     </button>
                 }
+                <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+                </button>
                 <span class="menu">
                     <button class="icon" @onclick="() => _menuOpen = !_menuOpen" aria-label="More options" aria-haspopup="true" aria-expanded="@(_menuOpen ? "true" : "false")">
                         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="13" cy="8" r="1.5" fill="currentColor" /></svg>
@@ -456,19 +470,15 @@
                         @MenuList
                     }
                 </span>
-                <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
-                </button>
-            </span>
-            }
-        </div>
+            </div>
+        }
 
         @if (_editorOpen)
         {
         }
         else if (_titleOpen)
         {
-            <div class="overlay shop title-screen" @onpointerdown:stopPropagation>
+            <div class="overlay shop title-screen" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
                 <div class="shop-panel">
                     <h1 class="title">Cloak <span>and</span> Adder</h1>
                     <button class="start-btn" @onclick="StartRun">Start</button>
@@ -484,7 +494,7 @@
             var score = RunScore(game);
             int shown = _revealGame == game ? _revealed : 0;
             int total = shown == score.Lines.Count ? score.Total : score.Lines.Take(shown).Sum(l => l.Value);
-            <div class="overlay score" @onpointerdown:stopPropagation>
+            <div class="overlay score" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
                 <div class="panel score-panel">
                     <h1>@(game.Status == GameStatus.Escaped ? "Run complete" : $"{Headline(game.Status)}: run over")</h1>
                     <p class="score-total">@total<span> points</span></p>
@@ -508,7 +518,7 @@
         }
         else if (game.Status != GameStatus.Playing)
         {
-            <div class="overlay score" @onpointerdown:stopPropagation>
+            <div class="overlay score" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
                 <div class="panel score-panel">
                     <h1>@Headline(game.Status)</h1>
                     @if (game.Status == GameStatus.Escaped && _testRoom is null)
@@ -539,7 +549,7 @@
 
         @if (!Paused && game.Status == GameStatus.Playing)
         {
-            <div class="action-btns" @onpointerdown:stopPropagation>
+            <div class="action-btns" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
                 <button class="icon" @onclick="CoilButton" aria-label="Coil" title="Coil (Space)">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.8h9M3.5 14.2h9M4.8 1.8v2.4L8 8l-3.2 3.8v2.4M11.2 1.8v2.4L8 8l3.2 3.8v2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /><path d="M5.8 13.4L8 11l2.2 2.4z" fill="currentColor" /></svg>
                 </button>
@@ -568,13 +578,13 @@
 
         @if (!_editorOpen)
         {
-            <button class="icon info-btn" @onpointerdown:stopPropagation @onclick="() => _helpOpen = !_helpOpen"
+            <button class="icon info-btn" @onpointerdown="HideTotal" @onpointerdown:stopPropagation @onclick="() => _helpOpen = !_helpOpen"
                     aria-label="How to play" aria-expanded="@(_helpOpen ? "true" : "false")" aria-controls="how-to-play">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4" /><circle cx="8" cy="4.9" r="1" fill="currentColor" /><path d="M8 7.2v4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
             </button>
             @if (_helpOpen)
             {
-                <div class="help-panel" id="how-to-play" @onpointerdown:stopPropagation>
+                <div class="help-panel" id="how-to-play" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
                     <h2>How to play</h2>
                     <ul>
                         <li>Swipe or use the arrow keys to move, and hold to keep going. The hourglass coils, pulling in the segment behind your head: it costs 3 moves and disables its powerup until you move it back out. The backpack shows your tail.</li>
@@ -590,7 +600,7 @@
 
     @if (_roomsOpen)
     {
-        <div class="overlay" @onpointerdown:stopPropagation @onkeydown:stopPropagation>
+        <div class="overlay" @onpointerdown="HideTotal" @onpointerdown:stopPropagation @onkeydown:stopPropagation>
             <div class="panel rooms-panel">
                 <h1>Room pool</h1>
                 <p>@_poolSummary</p>
@@ -1353,6 +1363,7 @@
 
     private async Task CoilButton()
     {
+        HideTotal();
         CoilTurn();
         // Keep the keys working, and Space off this button.
         await _root.FocusAsync();
@@ -1678,8 +1689,13 @@
         _ => null,
     };
 
-    /// <summary>The header's move count against the current medal's limit, as "37 / 105".</summary>
-    private static string HudMoves(Game game) => MedalLimit(game) is { } limit ? $"{game.Moves} / {limit}" : $"{game.Moves}";
+    /// <summary>A header count that shows its total, having been tapped, until a tap elsewhere or a move.</summary>
+    private enum Counter { None, Intel, Moves }
+    private Counter _shownTotal;
+    private void HideTotal() => _shownTotal = Counter.None;
+
+    /// <summary>The header's move count, with the current medal's limit once tapped, as "37 / 105".</summary>
+    private string HudMoves(Game game) => _shownTotal == Counter.Moves && MedalLimit(game) is { } limit ? $"{game.Moves} / {limit}" : $"{game.Moves}";
 
     private static string MovesLabel(Game game) =>
         $"{game.Moves} moves, {(MedalNow(game) == Medal.None ? "no" : MedalName(MedalNow(game)))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
@@ -1719,6 +1735,7 @@
     /// </summary>
     private void StartHold(Dir dir)
     {
+        HideTotal();
         // The snake cannot reverse, so that input could never apply.
         if (_game is { } g && g.Backwards(dir)) return;
         if (_turns.Count < MaxQueuedTurns) _turns.Enqueue(dir);
@@ -1805,11 +1822,14 @@
 
     private void OnPointerDown(PointerEventArgs e)
     {
+        // Nothing to redraw for a touch on the board unless a total is showing and now goes.
+        bool shown = _shownTotal != Counter.None;
+        HideTotal();
         _pointerDown = true;
         _swipeActive = false;
         _startX = e.ClientX;
         _startY = e.ClientY;
-        _skipRender = true;
+        _skipRender = !shown;
     }
 
     private void OnPointerMove(PointerEventArgs e)
@@ -2197,7 +2217,7 @@
         int length = pack?.Length ?? ShopLength, rows = (length + ShopColumns - 1) / ShopColumns;
         IReadOnlyDictionary<int, PowerupKind> carried = pack?.Powerups ?? (IReadOnlyDictionary<int, PowerupKind>)_startPowerups;
         var info = _shopInfo is { } ik ? Powerups.Get(ik) : null;
-        <div class="overlay shop" @onpointerdown:stopPropagation
+        <div class="overlay shop" @onpointerdown="HideTotal" @onpointerdown:stopPropagation
              @onpointermove="ShopPointerMove" @onpointermove:stopPropagation
              @onpointerup="ShopPointerUp" @onpointerup:stopPropagation
              @onpointercancel="ShopPointerCancel" @onpointercancel:stopPropagation>

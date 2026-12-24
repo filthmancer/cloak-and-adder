@@ -112,10 +112,10 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   tail add nothing). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
-- The header is two lines, as tall as its buttons: the facility's name (one per run), the level of the run and your
-  keycards; under them the objective icons, then your current medal and the moves made against its limit (for
-  example 37 / 175; with no medal left, just the moves). The **i**
-  button at the bottom left shows and hides how to play. At the bottom right, the hourglass button coils
+- The header is two lines, as tall as its buttons: the facility's name (one per run), the level of the run; under
+  them the objective icons, your current medal and moves made, and your keycards. The intel and move counts
+  show their total (for example 37 / 175) only when tapped, until you tap elsewhere or move. The room editor and menu
+  buttons sit above the **i** button, which is at the bottom left and shows and hides how to play. At the bottom right, the hourglass button coils
   (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
   left is a button for each powerup you carry: it does what tapping that powerup's segment does.
 - Your tail carries over from one level to the next. Retrying a level starts it with the tail you
