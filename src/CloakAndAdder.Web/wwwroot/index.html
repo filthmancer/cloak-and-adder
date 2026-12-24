@@ -47,11 +47,6 @@
                 const box = document.querySelector(".board")?.getBoundingClientRect();
                 return box ? [box.left, box.top, box.width] : null;
             },
-            // An element's box on screen, to tell where in it a tap landed.
-            fitBox: el => {
-                const box = el.getBoundingClientRect();
-                return [box.left, box.top, box.width, box.height];
-            },
             listenForEditor: game => window.addEventListener("message", e => {
                 if (e.origin !== location.origin) return;
                 if (e.data === "cloak-and-adder:close-editor") game.invokeMethodAsync("CloseEditorFromFrame");
