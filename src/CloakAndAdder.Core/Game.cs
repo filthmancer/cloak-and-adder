@@ -32,6 +32,8 @@ public sealed class GameConfig
     public int GuardAlertSight { get; set; } = 2;
     /// <summary>How many cells further its outer, lighter sight reaches: seeing the head there makes it suss.</summary>
     public int GuardSussSight { get; set; } = 2;
+    /// <summary>Guards see a box 3 cells wide ahead of them, in place of the cone. It reaches as far as the cone does.</summary>
+    public bool BoxSight { get; set; }
     /// <summary>World steps a guard takes to walk one cell.</summary>
     public int GuardSpeed { get; set; } = 1;
     /// <summary>World steps a tank takes to walk one cell.</summary>
@@ -668,7 +670,10 @@ public sealed class Game
     /// <summary>How far a guard's inner sight reaches: <see cref="GameConfig.GuardAlertSight"/>, cut short where Low Profile shortens the whole sight.</summary>
     public int AlertSight => Math.Min(Math.Max(0, Config.GuardAlertSight), Sight);
     /// <summary>Whether <paramref name="c"/>, a cell the guard sees, is in its inner sight.</summary>
-    private bool InAlertSight(Guard g, Cell c) => InCone(g.Look, c - g.Position, AlertSight);
+    private bool InAlertSight(Guard g, Cell c) => InCone(g.Look, c - g.Position, AlertSight, Config.BoxSight);
+
+    /// <summary>Works out sight again after a setting changes it, without waiting for the next step.</summary>
+    public void RefreshVision() => UpdateVision();
 
     /// <summary>
     /// Ouroboros: the snake swaps ends, the tip of its tail becoming its head, and faces the way that end was
@@ -1839,7 +1844,7 @@ public sealed class Game
         g.WalkProgress = 0;
     }
 
-    private static void Face(Guard g, Cell at)
+    private void Face(Guard g, Cell at)
     {
         if (at != g.Position) g.Look = Aim(g, at - g.Position);
     }
@@ -1849,8 +1854,8 @@ public sealed class Game
     /// cone's angle keeps the look it has: rounding the way to the nearest eighth of a turn would otherwise flip
     /// it between two facings as it walks, the head standing still.
     /// </summary>
-    private static Cell Aim(Guard g, Cell d) =>
-        g.Mode == GuardMode.Chase && InCone(g.Look, d, double.MaxValue) ? g.Look : d;
+    private Cell Aim(Guard g, Cell d) =>
+        g.Mode == GuardMode.Chase && InCone(g.Look, d, double.MaxValue, Config.BoxSight) ? g.Look : d;
 
     /// <summary>
     /// The first cell of a shortest way from the guard to <paramref name="target"/> (which may be a doorway),
@@ -2013,7 +2018,7 @@ public sealed class Game
         // Guards asleep in another room, or stunned, see nothing.
         if (!IsAwake(g) || g.IsStunned) yield break;
         bool screening = CountOf(PowerupKind.ScreeningScales) > 0, all = LevelOf(PowerupKind.ScreeningScales) >= 1;
-        foreach (var offset in Cone(g.Look, Sight))
+        foreach (var offset in Cone(g.Look, Sight, Config.BoxSight))
         {
             var c = g.Position + offset;
             // The tail screens distant sight; upgraded, close sight too.
@@ -2026,24 +2031,25 @@ public sealed class Game
     /// The cells of a sight cone, as offsets from the guard: everything ahead in the direction of the look
     /// offset (its length does not matter), out to <paramref name="sight"/> cells, that is no further to the
     /// side than half its distance ahead. Looking straight along an axis, each row ahead is one cell wider on
-    /// each side every two rows.
+    /// each side every two rows. With <paramref name="box"/> it is <see cref="GameConfig.BoxSight"/>'s shape
+    /// instead: no more than one cell to either side, all the way out.
     /// </summary>
-    public static IEnumerable<Cell> Cone(Cell look, int sight)
+    public static IEnumerable<Cell> Cone(Cell look, int sight, bool box = false)
     {
         if (look.Length == 0 || sight < 1) yield break;
         for (int dy = -sight; dy <= sight; dy++)
             for (int dx = -sight; dx <= sight; dx++)
-                if (InCone(look, new Cell(dx, dy), sight)) yield return new Cell(dx, dy);
+                if (InCone(look, new Cell(dx, dy), sight, box)) yield return new Cell(dx, dy);
     }
 
     /// <summary>Whether offset <paramref name="d"/> is inside the cone of <paramref name="look"/>, out to <paramref name="reach"/> cells.</summary>
-    private static bool InCone(Cell look, Cell d, double reach)
+    private static bool InCone(Cell look, Cell d, double reach, bool box)
     {
         // Aim along the eighth of a turn the guard is drawn facing, so the cone matches its nose.
         double angle = look.EighthAngle * Math.PI / 180, ux = Math.Round(Math.Sin(angle), 12), uy = Math.Round(-Math.Cos(angle), 12);
         const double eps = 1e-9;
         double ahead = d.X * ux + d.Y * uy, side = Math.Abs(d.X * uy - d.Y * ux);
-        return ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps;
+        return ahead > eps && ahead <= reach + eps && side <= (box ? 1 : ahead / 2) + eps;
     }
 
     private bool HasLineOfSight(Cell a, Cell b, bool screened)

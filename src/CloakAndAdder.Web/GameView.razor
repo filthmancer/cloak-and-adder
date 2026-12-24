@@ -678,6 +678,7 @@
     /// <summary>Every on/off value in <see cref="GameConfig"/> but <see cref="GameConfig.TurnBased"/>.</summary>
     private static readonly (string Section, string Label, Func<GameConfig, bool> Get, Action<GameConfig, bool> Set)[] Toggles =
     {
+        (GuardSection, "3-wide box sight", c => c.BoxSight, (c, v) => c.BoxSight = v),
         (GuardSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
     };
 
@@ -1244,6 +1245,7 @@
     private async Task SaveSettings()
     {
         try { await JS.InvokeVoidAsync("localStorage.setItem", ConfigStorageKey, System.Text.Json.JsonSerializer.Serialize(_config)); } catch { }
+        _game?.RefreshVision();
         await PublishSettings();
     }
 
@@ -1254,6 +1256,7 @@
         {
             [nameof(GameConfig.GuardAlertSight)] = _config.GuardAlertSight,
             [nameof(GameConfig.GuardSussSight)] = _config.GuardSussSight,
+            [nameof(GameConfig.BoxSight)] = _config.BoxSight ? 1 : 0,
             [nameof(GameConfig.GuardSpeed)] = _config.GuardSpeed,
             [nameof(GameConfig.TankSpeed)] = _config.TankSpeed,
             [nameof(GameConfig.EnvironmentFactor)] = _config.EnvironmentFactor,
