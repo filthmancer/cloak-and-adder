@@ -94,6 +94,14 @@ public sealed class GameConfig
     public int SquashWidePercent { get; set; } = 12;
     public int StretchPeakPercent { get; set; } = 35;
     public int SquashPeakPercent { get; set; } = 75;
+    /// <summary>
+    /// Motion blur, only for the view, all in percent: the blurred smear that trails whatever glides into a new cell.
+    /// How strongly it shows (0 turns it off), how soft it is along the move (of a cell), and how far behind it
+    /// runs (of the time the glide takes).
+    /// </summary>
+    public int BlurOpacityPercent { get; set; } = 60;
+    public int BlurSoftnessPercent { get; set; } = 10;
+    public int BlurLagPercent { get; set; } = 30;
 }
 
 /// <summary>

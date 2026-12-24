@@ -92,6 +92,10 @@ html, body {
 .stretch-a, .stretch-b { transform-origin: .5px .5px; animation-timing-function: ease-in-out; }
 .stretch-a { animation-name: stretch-a; }
 .stretch-b { animation-name: stretch-b; }
+/* The motion blur trailing a glide, hidden while nothing moves. How it fades comes from the settings (GameView.BlurCss). */
+.smear { opacity: 0; pointer-events: none; animation-timing-function: linear; }
+.smear-a { animation-name: smear-a; }
+.smear-b { animation-name: smear-b; }
 .snake-head { fill: var(--snake); }
 .snake-body { fill: var(--snake-body); fill-opacity: .55; }
 .snake-eye { fill: #0d1014; }

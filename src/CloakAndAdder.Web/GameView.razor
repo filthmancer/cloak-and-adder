@@ -14,9 +14,18 @@
     else
     {
         var game = _game;
-        <style>@StretchCss</style>
+        <style>@StretchCss @BlurCss</style>
         bool holdWorld = _heldWorld is var (heldGame, heldStep) && heldGame == game && heldStep == game.StepCount;
         <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet" style="--world-delay: @(WorldDelayMs)ms">
+            @* Blurs along one axis only, for the smear behind a glide to the side, or up and down. *@
+            <defs>
+                <filter id="blur-x" filterUnits="userSpaceOnUse" x="-1" y="-1" width="3" height="3" color-interpolation-filters="sRGB">
+                    <feGaussianBlur stdDeviation="@(BlurDeviation) 0" />
+                </filter>
+                <filter id="blur-y" filterUnits="userSpaceOnUse" x="-1" y="-1" width="3" height="3" color-interpolation-filters="sRGB">
+                    <feGaussianBlur stdDeviation="0 @(BlurDeviation)" />
+                </filter>
+            </defs>
             <g class="@(_game == _cameraGame ? "camera" : "camera snap")" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
                 <LevelMap Level="game.Level" />
                 @* Destructible walls are cracked until smashed, then floor. *@
@@ -139,12 +148,18 @@
                     bool briefcase = CarriesBriefcase(game, i);
                     var at = game.CellOf(i);
                     var sight = _tailSight != TailSight.None && game.Vision.Contains(at) ? _tailSight : TailSight.None;
+                    bool full = i >= game.Length - game.Food || game.Digests.Contains(at);
+                    if (BlurOn)
+                    {
+                        <g @key='("blur", i)' class="@SnakeClass(game, i)" style="@SegmentSmearStyle(game, i)">
+                            <g class="@SegmentSmearClass(game, i)" style="@SegmentSmearTime(game, i)">
+                                <rect x="@(full ? ".08" : ".194")" y="@(full ? ".08" : ".194")" width="@(full ? ".84" : ".612")" height="@(full ? ".84" : ".612")" rx="@(full ? ".21" : ".17")" class="snake-body" filter="@SegmentSmearFilter(i)" />
+                            </g>
+                        </g>
+                    }
                     <g @key="i" class="@(SnakeClass(game, i) + (sight == TailSight.Tint ? " seg-tint" : sight == TailSight.Fade ? " seg-faded" : ""))" style="@(SegmentStyle(game, i))">
                         <g class="@StretchClass(game, i)" style="@StretchStyle(game, i)">
                             @* See-through, as guards cannot see it. Full of food (or a meal passing through), it is bigger, with a border. *@
-                            @{
-                                bool full = i >= game.Length - game.Food || game.Digests.Contains(at);
-                            }
                             @if (full)
                             {
                                 <rect x=".08" y=".08" width=".84" height=".84" rx=".21" class="snake-body full" />
@@ -214,8 +229,18 @@
                     }
                     @* Worked out before the loop: looking ahead swaps the guard list out while it runs. *@
                     @{ var turns = holdWorld || game.Status != GameStatus.Playing ? null : game.NextTurns(); }
+                    @{ if (!holdWorld) { UpdateGuardMoves(game); } }
                     @foreach (var guard in game.Guards)
                     {
+                        if (BlurOn)
+                        {
+                            var (smear, smearTime, filter, glide) = GuardSmear(game, guard);
+                            <g @key='("blur", guard)' class="mover" style="@glide">
+                                <g class="@smear" style="@smearTime">
+                                    <circle cx=".5" cy=".5" r=".34" class="@(guard.IsTank ? "guard tank" : "guard")" filter="@filter" />
+                                </g>
+                            </g>
+                        }
                         <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor), WorldDelayMs))">
                             @* For the world step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
                             <g class="@(game.Turn == guard.HitTurn || Striker(game) == guard ? "attack" : null)" style="@AttackDir(guard)">
@@ -250,6 +275,14 @@
                     }
                 </WorldLayer>
                 @* The head over the guards. *@
+                @if (BlurOn)
+                {
+                    <g @key='("blur", 0)' class="@SnakeClass(game, 0)" style="@SegmentSmearStyle(game, 0)">
+                        <g class="@SegmentSmearClass(game, 0)" style="@SegmentSmearTime(game, 0)">
+                            <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="snake-head" filter="@SegmentSmearFilter(0)" />
+                        </g>
+                    </g>
+                }
                 <g @key="0" class="@(SnakeClass(game, 0))" style="@(SegmentStyle(game, 0))">
                     <g class="@StretchClass(game, 0)" style="@StretchStyle(game, 0)">
                         <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
@@ -603,8 +636,8 @@
     private sealed record Setting(string Section, string Label, Func<GameConfig, int> Get, Action<GameConfig, int> Set, int Min, int Max, int Step);
 
     private const string SpeedSection = "Game speed", HeldSection = "Held step time change", GuardSection = "Guards",
-        GrateSection = "Environment", LevelSection = "Level setup", DisplaySection = "Display", StretchSection = "Squash and stretch", DebugSection = "Debug";
-    private static readonly string[] Sections = { SpeedSection, HeldSection, GuardSection, GrateSection, LevelSection, DisplaySection, StretchSection, DebugSection };
+        GrateSection = "Environment", LevelSection = "Level setup", DisplaySection = "Display", StretchSection = "Squash and stretch", BlurSection = "Motion blur", DebugSection = "Debug";
+    private static readonly string[] Sections = { SpeedSection, HeldSection, GuardSection, GrateSection, LevelSection, DisplaySection, StretchSection, BlurSection, DebugSection };
     private const int MaxDebugTail = 60;
     /// <summary>Menu sections the player has opened. All start closed.</summary>
     private readonly HashSet<string> _openSections = new();
@@ -637,6 +670,9 @@
         new(StretchSection, "Squash wider, %", c => c.SquashWidePercent, (c, v) => c.SquashWidePercent = v, 0, 80, 2),
         new(StretchSection, "Stretch peak, %", c => c.StretchPeakPercent, (c, v) => c.StretchPeakPercent = v, 5, 50, 5),
         new(StretchSection, "Squash peak, %", c => c.SquashPeakPercent, (c, v) => c.SquashPeakPercent = v, 55, 95, 5),
+        new(BlurSection, "Blur strength, %", c => c.BlurOpacityPercent, (c, v) => c.BlurOpacityPercent = v, 0, 100, 10),
+        new(BlurSection, "Blur softness, %", c => c.BlurSoftnessPercent, (c, v) => c.BlurSoftnessPercent = v, 0, 40, 2),
+        new(BlurSection, "Blur trail, %", c => c.BlurLagPercent, (c, v) => c.BlurLagPercent = v, 0, 100, 5),
     };
 
     /// <summary>Every on/off value in <see cref="GameConfig"/> but <see cref="GameConfig.TurnBased"/>.</summary>
@@ -835,6 +871,69 @@
         int delayMs = SegmentStartMs(game, i);
         int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - delayMs);
         return FormattableString.Invariant($"animation-duration: {glideMs}ms; animation-delay: {delayMs + StrikeDelayMs(game)}ms");
+    }
+    // Motion blur: a blurred smear of the shape runs a little behind each glide and fades out as it catches up.
+    private bool BlurOn => _motionTenths > 0 && _config.BlurOpacityPercent > 0;
+    private string BlurDeviation => FormattableString.Invariant($"{_config.BlurSoftnessPercent / 100.0:0.##}");
+    private string BlurCss
+    {
+        get
+        {
+            string frames = FormattableString.Invariant(
+                $"{{ 0% {{ opacity: 0; }} 15%, 55% {{ opacity: {_config.BlurOpacityPercent / 100.0:0.##}; }} 100% {{ opacity: 0; }} }}");
+            return $"@keyframes smear-a {frames} @keyframes smear-b {frames}";
+        }
+    }
+    private string? BlurFilter(bool? sideways) => _config.BlurSoftnessPercent == 0 || sideways is not { } side ? null
+        : side ? "url(#blur-x)" : "url(#blur-y)";
+    /// <summary>The smear's own glide: the shape's, started late.</summary>
+    private string SmearGlide(Cell cell, int glideMs, int delayMs) => Translate(cell) + FormattableString.Invariant(
+        $"; transition-duration: {glideMs}ms; transition-timing-function: ease-out; transition-delay: {delayMs + BlurLagMs(glideMs)}ms");
+    private int BlurLagMs(int glideMs) => _config.BlurLagPercent * glideMs / 100;
+    /// <summary>The smear shows from the start of the glide until it has caught up. Two names take turns, to play again.</summary>
+    private string SmearTime(int glideMs, int delayMs) =>
+        FormattableString.Invariant($"animation-duration: {glideMs + BlurLagMs(glideMs)}ms; animation-delay: {delayMs}ms");
+    private int SegmentGlideMs(Game game, int i) => Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - SegmentStartMs(game, i));
+    private string SegmentSmearStyle(Game game, int i) => Snapped(game) ? Translate(game.CellOf(i)) + "; transition: none"
+        : SmearGlide(game.CellOf(i), SegmentGlideMs(game, i), SegmentStartMs(game, i) + StrikeDelayMs(game));
+    private string SegmentSmearClass(Game game, int i) => StretchClass(game, i) is { } moving
+        ? (moving.StartsWith("stretch-a") ? "smear smear-a" : "smear smear-b") : "smear";
+    private string SegmentSmearTime(Game game, int i) => SmearTime(SegmentGlideMs(game, i), SegmentStartMs(game, i) + StrikeDelayMs(game));
+    private string? SegmentSmearFilter(int i) => BlurFilter(i < _movedSideways.Length ? _movedSideways[i] : null);
+    /// <summary>
+    /// Each guard's last move to a neighbouring cell: a slow guard's glide, and so its smear, spans several steps.
+    /// </summary>
+    private readonly Dictionary<Guard, (Cell Cell, int Step, bool? Sideways, bool Flip)> _guardMoves = new();
+    private Game? _guardMovesGame;
+
+    private void UpdateGuardMoves(Game game)
+    {
+        if (_guardMovesGame != game) _guardMoves.Clear();
+        _guardMovesGame = game;
+        foreach (var guard in game.Guards)
+        {
+            if (!_guardMoves.TryGetValue(guard, out var was)) _guardMoves[guard] = (guard.Position, game.StepCount, null, false);
+            else if (was.Cell != guard.Position)
+            {
+                var d = guard.Position - was.Cell;
+                bool? sideways = Math.Abs(d.X) + Math.Abs(d.Y) == 1 ? d.X != 0 : null;
+                _guardMoves[guard] = (guard.Position, game.StepCount, sideways, !was.Flip);
+            }
+        }
+    }
+
+    private (string Class, string? Time, string? Filter, string Glide) GuardSmear(Game game, Guard guard)
+    {
+        int moveSteps = Math.Max(1, guard.Speed * Math.Max(1, _config.EnvironmentFactor));
+        int moveMs = CurrentStepMs * moveSteps;
+        int glideMs = Math.Min(_motionTenths * moveMs / 10, moveMs - WorldDelayMs);
+        if (!_guardMoves.TryGetValue(guard, out var move) || move.Sideways is null || game.StepCount - move.Step >= moveSteps)
+        {
+            // Standing, or it jumped: the smear stays hidden under it, ready for the next glide.
+            bool jumped = move.Step == game.StepCount && move.Sideways is null;
+            return ("smear", null, null, jumped ? Translate(guard.Position) + "; transition: none" : SmearGlide(guard.Position, glideMs, 0));
+        }
+        return (move.Flip ? "smear smear-a" : "smear smear-b", SmearTime(glideMs, 0), BlurFilter(move.Sideways), SmearGlide(guard.Position, glideMs, 0));
     }
     /// <summary>In stealth the snake is see-through, so the segments that are not out fade away.</summary>
     private static string SnakeClass(Game game, int i) => !game.Hidden ? "mover"
