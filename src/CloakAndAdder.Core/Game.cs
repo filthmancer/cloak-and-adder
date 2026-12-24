@@ -88,6 +88,11 @@ public sealed class GameConfig
     /// for the view: the simulation takes the whole step at once. Never more than half a step.
     /// </summary>
     public int WorldDelayMs { get; set; } = 100;
+    /// <summary>
+    /// Milliseconds each snake segment starts its move after the one ahead of it, head first. Only for the view,
+    /// which shortens it for a long snake so the last segment starts within half a step.
+    /// </summary>
+    public int SegmentDelayMs { get; set; } = 15;
 }
 
 /// <summary>

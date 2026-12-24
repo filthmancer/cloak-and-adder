@@ -87,6 +87,14 @@ html, body {
 @keyframes belt-run { to { transform: translateY(-.34px); } }
 .lock-body { fill: #0d1014; }
 .lock-shackle { fill: none; stroke: #0d1014; stroke-width: .07; }
+/* A moving segment stretches along the way it goes, then squashes as it lands. Scaled about its cell's middle. */
+.stretch-a, .stretch-b { transform-origin: .5px .5px; animation-timing-function: ease-in-out; }
+.stretch-a { animation-name: stretch-a; }
+.stretch-b { animation-name: stretch-b; }
+.along-x { --stretch: 1.24, .82; --squash: .86, 1.12; }
+.along-y { --stretch: .82, 1.24; --squash: 1.12, .86; }
+@keyframes stretch-a { 35% { transform: scale(var(--stretch)); } 75% { transform: scale(var(--squash)); } }
+@keyframes stretch-b { 35% { transform: scale(var(--stretch)); } 75% { transform: scale(var(--squash)); } }
 .snake-head { fill: var(--snake); }
 .snake-body { fill: var(--snake-body); fill-opacity: .55; }
 .snake-eye { fill: #0d1014; }
@@ -396,6 +404,7 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
     .camera, .mover { transition: none; }
+    .stretch-a, .stretch-b { animation: none; }
     .attack, .bite-a, .bite-b, .snake-body { animation: none; }
     .pop-out, .pop-in { display: none; }
     .sweep-in { animation: none; }
