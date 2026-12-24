@@ -1,1 +1,13 @@
-<GameView />
+@if (_hex is var (config, stepMs))
+{
+    <HexView Config="config" StepMs="stepMs" />
+}
+else
+{
+    <GameView OpenHex="hex => _hex = hex" />
+}
+
+@code {
+    /// <summary>Set once the hex grid prototype is picked; only a reload leaves it.</summary>
+    private (GameConfig Config, int StepMs)? _hex;
+}

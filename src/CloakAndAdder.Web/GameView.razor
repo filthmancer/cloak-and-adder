@@ -1216,6 +1216,10 @@
                         <span class="level-medals">@MedalIcon(Medal.Gold) ≤ @MoveScore.GoldLimit(level) moves +@MoveScore.Points(Medal.Gold) @MedalIcon(Medal.Silver) ≤ @MoveScore.SilverLimit(level) +@MoveScore.Points(Medal.Silver)</span>
                     </button>
                 }
+                @if (_titleOpen)
+                {
+                    <button class="hex-btn" @onclick="() => OpenHex.InvokeAsync((_config, _stepMs))">Hex grid prototype</button>
+                }
             </div>
         </div>
     };
@@ -1535,6 +1539,8 @@
     private const int RunLevels = 4;
     /// <summary>The title screen, shown when the page loads, until Start begins a run.</summary>
     private bool _titleOpen = true;
+    /// <summary>Asks for the hex grid prototype, with the settings and step time it is to use.</summary>
+    [Parameter] public EventCallback<(GameConfig Config, int StepMs)> OpenHex { get; set; }
     /// <summary>Rooms the levels already cleared this run were built from.</summary>
     private readonly HashSet<string> _runRooms = new();
     /// <summary>Intel collected in the levels already cleared this run.</summary>

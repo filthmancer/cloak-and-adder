@@ -1,0 +1,191 @@
+@* The hex grid prototype: one room, no way out. Reload the page to leave. *@
+@implements IDisposable
+@inject IJSRuntime JS
+
+<div class="game" tabindex="0" @ref="_root"
+     @onkeydown="OnKeyDown" @onkeyup="OnKeyUp" @onblur="StopHold"
+     @onpointerdown="OnPointerDown" @onpointermove="OnPointerMove"
+     @onpointerup="OnPointerUp" @onpointercancel="StopHold">
+
+    <div class="hex-head">
+        <strong>Hex prototype</strong>
+        <span>@Status</span>
+    </div>
+
+    <svg class="board hex-board" @ref="_board" viewBox="@ViewBox" preserveAspectRatio="xMidYMid meet">
+        <HexMap Room="_game.Room" />
+        @foreach (var h in _game.Vision)
+        {
+            <polygon points="@HexShape.Outline(h)" class="@(_game.AlertVision.Contains(h) ? "vision near" : "vision")" />
+        }
+        @if (_game.Guard is { Mode: GuardMode.Chase or GuardMode.Suss } hunter)
+        {
+            <polygon points="@HexShape.Outline(hunter.LastSeen, .72)" class="@(hunter.Mode == GuardMode.Chase ? "last-seen chase" : "last-seen")" />
+        }
+
+        @for (int i = _game.Snake.Count - 1; i >= 1; i--)
+        {
+            <g @key="i" class="mover" style="@Move(_game.Snake[i])">
+                <circle r=".3" class="snake-body hex-segment" />
+            </g>
+        }
+        @if (_game.Guard is { } guard)
+        {
+            <g @key='"guard"' class="mover" style="@Move(guard.Position)">
+                <g transform="rotate(@guard.Facing.Angle())">
+                    <circle r=".34" class="guard" />
+                    <polygon points=".48,0 .2,.2 .2,-.2" class="guard-nose" />
+                </g>
+                @if (guard.Mode == GuardMode.Chase)
+                {
+                    <path d="M0 -.66v.24" class="hex-mark chase" /><circle cy="-.3" r=".07" class="alert-mark chase" />
+                }
+                else if (guard.Mode is GuardMode.Suss or GuardMode.Search)
+                {
+                    <path d="M-.11 -.6a.11 .11 0 1 1 .16 .1q-.05 .03 -.05 .09" class="suss-mark" /><circle cy="-.3" r=".07" class="alert-mark" />
+                }
+            </g>
+        }
+        <g @key='"head"' class="mover" style="@Move(_game.Head)">
+            <g transform="rotate(@_game.Heading.Angle())">
+                <circle r=".38" class="snake-head" />
+                <circle cx=".16" cy="-.13" r=".065" class="snake-eye" />
+                <circle cx=".16" cy=".13" r=".065" class="snake-eye" />
+            </g>
+        </g>
+    </svg>
+
+    <p class="hex-help">Swipe or tap a neighbouring hex. Keys: Q E, A D, Z C. Space waits.</p>
+    <button class="hex-wait" @onclick="Wait" @onpointerdown:stopPropagation aria-label="Wait a turn" title="Wait a turn (Space)">⌛</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameConfig Config { get; set; } = null!;
+    /// <summary>The time between steps while a direction is held.</summary>
+    [Parameter] public int StepMs { get; set; } = 180;
+
+    private const double SwipeThreshold = 24, TurnThreshold = 28;
+
+    private HexGame _game = null!;
+    private ElementReference _root, _board;
+    private CancellationTokenSource? _hold;
+    private string? _heldKey;
+    private bool _down, _swiped;
+    private HexDir _swipeDir;
+    private double _startX, _startY;
+
+    protected override void OnInitialized() => _game = new HexGame(Config);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _root.FocusAsync();
+    }
+
+    private string Status => _game.Caught ? "Caught. Reload the page to try again."
+        : _game.Guard is null ? "Guard eaten. Reload the page to play again."
+        : $"Turn {_game.Moves} · tail {_game.Snake.Count - 1}";
+
+    private string ViewBox => FormattableString.Invariant(
+        $"-.1 -.1 {_game.Room.Columns + .7} {(_game.Room.Rows - 1) * HexCell.RowHeight + 2 * HexCell.Radius + .2}");
+
+    private static string Move(HexCell h) => FormattableString.Invariant($"transform: translate({h.X:0.###}px, {h.Y:0.###}px)");
+
+    private void Wait() => _game.Step(null);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Repeat) return;
+        HexDir? dir = e.Code switch
+        {
+            "KeyD" or "ArrowRight" or "Numpad6" => HexDir.E,
+            "KeyE" or "Numpad9" => HexDir.NE,
+            "KeyQ" or "Numpad7" => HexDir.NW,
+            "KeyA" or "ArrowLeft" or "Numpad4" => HexDir.W,
+            "KeyZ" or "Numpad1" => HexDir.SW,
+            "KeyC" or "Numpad3" => HexDir.SE,
+            _ => null,
+        };
+        if (dir is { } d)
+        {
+            _heldKey = e.Code;
+            StartHold(d);
+        }
+        else if (e.Code is "Space" or "KeyS" or "Numpad5") Wait();
+    }
+
+    private void OnKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Code == _heldKey) StopHold();
+    }
+
+    private void OnPointerDown(PointerEventArgs e)
+    {
+        _down = true;
+        _swiped = false;
+        (_startX, _startY) = (e.ClientX, e.ClientY);
+    }
+
+    private void OnPointerMove(PointerEventArgs e)
+    {
+        double dx = e.ClientX - _startX, dy = e.ClientY - _startY, far = Math.Sqrt(dx * dx + dy * dy);
+        if (!_down || far < SwipeThreshold) return;
+        var dir = HexDirExtensions.Nearest(dx, dy);
+        if (!_swiped || (dir != _swipeDir && far >= TurnThreshold))
+        {
+            _swiped = true;
+            _swipeDir = dir;
+            (_startX, _startY) = (e.ClientX, e.ClientY);
+            StartHold(dir);
+        }
+        // Still heading the same way: follow the finger, so a later turn is measured from here.
+        else if (dir == _swipeDir) (_startX, _startY) = (e.ClientX, e.ClientY);
+    }
+
+    private async Task OnPointerUp(PointerEventArgs e)
+    {
+        bool tap = _down && !_swiped;
+        StopHold();
+        if (!tap) return;
+        // Which hex was tapped: the board is scaled to fit its box, centred.
+        var box = await JS.InvokeAsync<double[]>("cloakAndAdder.fitBox", _board);
+        var view = ViewBox.Split(' ').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        double scale = Math.Min(box[2] / view[2], box[3] / view[3]);
+        double x = view[0] + view[2] / 2 + (e.ClientX - box[0] - box[2] / 2) / scale;
+        double y = view[1] + view[3] / 2 + (e.ClientY - box[1] - box[3] / 2) / scale;
+        var hit = HexCell.Containing(x, y);
+        if (hit == _game.Head) Wait();
+        else
+            foreach (var d in HexDirExtensions.All)
+                if (_game.Head.Step(d) == hit) _game.Step(d);
+    }
+
+    /// <summary>Steps at once, then again every step time for as long as the input is held.</summary>
+    private void StartHold(HexDir dir)
+    {
+        _hold?.Cancel();
+        _hold = new CancellationTokenSource();
+        _ = Hold(dir, _hold.Token);
+    }
+
+    private async Task Hold(HexDir dir, CancellationToken stop)
+    {
+        for (int held = 0; !stop.IsCancellationRequested; held++)
+        {
+            // Holding does not repeat a bite: that takes a fresh press.
+            if (held > 0 && _game.Guard?.Position == _game.Head.Step(dir)) return;
+            _game.Step(dir);
+            StateHasChanged();
+            try { await Task.Delay(Config.HeldStepMs(StepMs, held), stop); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private void StopHold()
+    {
+        _down = false;
+        _heldKey = null;
+        _hold?.Cancel();
+    }
+
+    public void Dispose() => _hold?.Cancel();
+}

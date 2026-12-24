@@ -1,0 +1,17 @@
+@* The hex grid's LevelMap: the room's floor, walls and cover. *@
+
+@foreach (var c in Room.Cells)
+{
+    <polygon points="@HexShape.Outline(c)" class="@(Room.IsWall(c) ? "hex-wall" : "hex-floor")" />
+    if (Room.IsCover(c))
+    {
+        <polygon points="@HexShape.Outline(c, .78)" class="crate" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public HexRoom Room { get; set; } = null!;
+
+    // The room never changes, so it is drawn once.
+    protected override bool ShouldRender() => false;
+}
