@@ -485,7 +485,6 @@ const TOOLS = [
   { id: "v", label: "Conveyor", icon: '<rect width="1" height="1" fill="#1b2129" stroke="#7f8fa3" stroke-width=".08"/><path d="M.34 .2L.62 .5L.34 .8M.56 .2L.84 .5L.56 .8" fill="none" stroke="#d9c27a" stroke-width=".1" stroke-linecap="round" stroke-linejoin="round"/>' },
   { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .24L.76 .76M.76 .24L.24 .76" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
   { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
-  { id: "T", label: "Tank", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".27" fill="var(--guard)" stroke="var(--muted)" stroke-width=".1"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
 ];
 const SVG = "http://www.w3.org/2000/svg";
@@ -1136,8 +1135,8 @@ let pool = [], poolLoaded = false;
 // view is "list" (the pool) or "room" (one room open in the editor).
 // What new guards and grates start with: the values in the settings shown while their tool is held.
 // A new guard looks south as far as the default sight; drag its yellow look node to change that.
-// New guards and tanks face north.
-const brush = { G: { look: [0, -DEFAULT_SIGHT] }, T: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, v: { ...DEFAULT_BELT }, d: { ...DEFAULT_GATE }, b: { timer: 0 }, k: { ...DEFAULT_REWARD } };
+// New guards face north, and are not tanks until their Type setting says so.
+const brush = { G: { look: [0, -DEFAULT_SIGHT] }, f: { ...DEFAULT_GRATE }, v: { ...DEFAULT_BELT }, d: { ...DEFAULT_GATE }, b: { timer: 0 }, k: { ...DEFAULT_REWARD } };
 // The cell a node at (x, y) looks at with this offset, kept on the grid and off the node itself.
 function lookTarget(x, y, [dx, dy]) {
   const t = [clamp(x + dx, 0, W - 1), clamp(y + dy, 0, H - 1)];
@@ -1288,7 +1287,7 @@ function startToolDrag(e, t, button) {
 }
 function canDrop(tool, x, y) {
   if (!inside(x, y)) return false;
-  return tool === "G" || tool === "T" ? tileAt(state.room, x, y) !== "#" : true;
+  return tool === "G" ? tileAt(state.room, x, y) !== "#" : true;
 }
 function field(label, input) { return el("label", { class: "grow" }, label, input); }
 function pick(id, label, value, options, apply, commit = touch) {
@@ -1395,6 +1394,10 @@ function grateFields(prefix, g, commit = touch) {
     holdField(prefix, g, commit),
     el("p", { class: "hint", text: HINTS[g.mode] })];
 }
+// A tank is a kind of guard: switching keeps its place, facing and patrol.
+function typeField(g) {
+  return pick("g-type", "Type", g.tank ? 1 : 0, [[0, "Guard"], [1, "Tank"]], v => g.tank = v === "1");
+}
 // Quick paths, below the path list.
 function guardFields(g) {
   return [el("div", { class: "quick" },
@@ -1462,7 +1465,7 @@ function renderSettings() {
     else if (what.button) body.append(...buttonFields(what.button));
     else if (what.wall) body.append(pick("w-break", "Destructible", state.room.breakable[what.wall] ? 1 : 0, [[0, "No"], [1, "Yes"]], v => { if (v === "1") state.room.breakable[what.wall] = true; else delete state.room.breakable[what.wall]; }),
       el("p", { class: "hint", text: "A snake with a Sledgehammer can smash a destructible wall." }));
-    else body.append(nodeList(what.guard), ...guardFields(what.guard));
+    else body.append(typeField(what.guard), nodeList(what.guard), ...guardFields(what.guard));
   }
   const NAMES = { f: "fire grate", v: "conveyor", b: "button", d: "door", k: "reward" };
   box.setAttribute("aria-label", what.brush ? `New ${NAMES[what.brush]} settings` : what.guard ? (what.guard.tank ? "Tank settings" : "Guard settings") : what.gate ? "Door settings" : what.belt ? "Conveyor settings" : what.button ? "Button settings" : what.reward ? "Reward settings" : what.tile ? `${TILE_NAME[what.tile]} settings` : what.wall ? "Wall settings" : "Fire grate settings");
@@ -1505,7 +1508,7 @@ function copySelection() {
   let tool;
   if (sel.kind === "guard") {
     const g = room.guards[sel.i], n0 = g.path[0];
-    tool = g.tank ? "T" : "G";
+    tool = "G";
     const { path, ...rest } = g;
     brush[tool] = { look: lookOf(n0), copy: { ...JSON.parse(JSON.stringify(rest)), path: path.map(n => n.map((v, k) => k === 2 || k === 7 ? v : v - ([0, 3, 5].includes(k) ? n0[0] : n0[1]))) } };
   } else {
@@ -1519,7 +1522,7 @@ function copySelection() {
     if (tool === "#") brush["#"] = { breakable: !!room.breakable[key] };
   }
   state.tool = tool; state.brushOpen = true; state.sel = null;
-  toast(`Painting copies of this ${(tool === "G" ? "Guard" : tool === "T" ? "Tank" : TILE_NAME[tool]).toLowerCase()}.`);
+  toast(`Painting copies of this ${(tool === "G" ? (brush.G.copy.tank ? "Tank" : "Guard") : TILE_NAME[tool]).toLowerCase()}.`);
   render();
 }
 // Beside the thing, never over its cell, and always wholly on screen; or just above the tools for a held tool.
@@ -1921,11 +1924,10 @@ function moveSelection(x, y) {
   touch();
 }
 // The guard on a cell: the one that starts there, or else the one standing there in the preview.
-// With `tank` given, only a tank (true) or only a guard (false).
-function guardOn(x, y, tank) {
-  const room = state.room, kind = g => tank == null || !!g.tank === tank;
-  let i = room.guards.findIndex(g => kind(g) && g.path[0][0] === x && g.path[0][1] === y);
-  if (i < 0) { const now = simulate(room, preview.step).guards; i = room.guards.findIndex((g, j) => kind(g) && now[j] && now[j].pos[0] === x && now[j].pos[1] === y); }
+function guardOn(x, y) {
+  const room = state.room;
+  let i = room.guards.findIndex(g => g.path[0][0] === x && g.path[0][1] === y);
+  if (i < 0) { const now = simulate(room, preview.step).guards; i = room.guards.findIndex((g, j) => now[j] && now[j].pos[0] === x && now[j].pos[1] === y); }
   return i;
 }
 // Removes what the tool places, if it is on this cell. Returns whether anything went.
@@ -1943,8 +1945,8 @@ function removeAt(tool, x, y) {
     if (state.sel && state.sel.kind === "tile" && at([state.sel.x, state.sel.y])) state.sel = null;
     return true;
   }
-  if (tool === "G" || tool === "T") {
-    const i = guardOn(x, y, tool === "T");
+  if (tool === "G") {
+    const i = guardOn(x, y);
     if (i < 0) return false;
     room.guards.splice(i, 1);
     state.sel = null;
@@ -1998,15 +2000,15 @@ function applyAt(tool, x, y, first, dropped) {
     else if (i >= 0) state.sel = { kind: "guard", i, node };
     else state.sel = stackAt(x, y)[0] || null;
     return render();
-  } else if (tool === "G" || tool === "T") {
-    if (!walkable(room, x, y)) return toast(`${tool === "T" ? "Tanks" : "Guards"} need a floor cell.`, true);
+  } else if (tool === "G") {
+    if (!walkable(room, x, y)) return toast("Guards need a floor cell.", true);
     const b = brush[tool], t = lookTarget(x, y, b.look);
     // A copied patrol is moved here, if every node lands on floor; otherwise only its first node is placed.
     const moved = b.copy && b.copy.path.map(n => n.map((v, k) => k === 7 ? v : k < 2 ? v + (k ? y : x) : k > 2 ? clamp(v + (k % 2 ? x : y), 0, (k % 2 ? W : H) - 1) : v));
     if (moved && moved.every(n => walkable(room, n[0], n[1]))) room.guards.push({ ...JSON.parse(JSON.stringify(b.copy)), path: moved });
     else {
       if (moved && moved.length > 1) toast("The copied patrol doesn't fit here, so only its first node was placed.", true);
-      room.guards.push(b.copy ? { ...JSON.parse(JSON.stringify(b.copy)), path: [moved[0]] } : { path: [[x, y, DEFAULT_WAIT, ...t, ...t]], tank: tool === "T" });
+      room.guards.push(b.copy ? { ...JSON.parse(JSON.stringify(b.copy)), path: [moved[0]] } : { path: [[x, y, DEFAULT_WAIT, ...t, ...t]], tank: false });
     }
     // Placed by pressing on the grid: keep dragging and its first node's look node follows the cursor.
     if (first && !dropped) { state.sel = { kind: "guard", i: room.guards.length - 1, node: 0 }; lookDrag = 3; }
