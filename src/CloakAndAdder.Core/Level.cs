@@ -16,7 +16,7 @@ public sealed record PlacedRoom(RoomDef Room, Cell Origin);
 
 /// <summary>A generated level: rooms stamped onto one tile grid.</summary>
 /// <summary>What the player is asked to do in a level, besides reaching the exit: the main way to score.</summary>
-public enum Objective { EatAllGuards, CollectAllIntel, NoAlerts, RetrieveBriefcase }
+public enum Objective { EatAllGuards, CollectAllIntel, NoAlerts, RetrieveBriefcase, NoTrace }
 
 public sealed class Level
 {

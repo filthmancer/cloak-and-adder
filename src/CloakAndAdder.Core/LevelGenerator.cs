@@ -185,7 +185,8 @@ public static class LevelGenerator
 
     /// <summary>
     /// Two objectives the level can be cleared with: eating every guard needs guards and no tanks (which
-    /// cannot be eaten), collecting every intel needs intel, no alerts needs guards to avoid, and the
+    /// cannot be eaten), collecting every intel needs intel, no alerts and no trace (no kills) need guards to
+    /// avoid, and the
     /// briefcase needs the level to have one. No alerts makes up the pair if fewer than two fit.
     /// </summary>
     internal static List<Objective> ChooseObjectives(Level level, Random rng)
@@ -195,12 +196,13 @@ public static class LevelGenerator
         if (level.Intel.Count > 0) options.Add(Objective.CollectAllIntel);
         if (level.Guards.Count > 0) options.Add(Objective.NoAlerts);
         if (level.Briefcase != null) options.Add(Objective.RetrieveBriefcase);
+        if (level.Guards.Count > 0) options.Add(Objective.NoTrace);
         if (options.Count < 2 && !options.Contains(Objective.NoAlerts)) options.Add(Objective.NoAlerts);
         var order = options.OrderBy(_ => rng.Next()).ToList();
         var first = order[0];
-        // Eating every guard and raising no alert are never asked together.
-        var banned = new[] { Objective.EatAllGuards, Objective.NoAlerts };
-        return order.Skip(1).Where(o => !(banned.Contains(first) && banned.Contains(o))).Take(1).Prepend(first).Order().ToList();
+        // Eating every guard is never asked together with raising no alert or with leaving no trace.
+        bool Clash(Objective a, Objective b) => a == Objective.EatAllGuards && b is Objective.NoAlerts or Objective.NoTrace;
+        return order.Skip(1).Where(o => !Clash(first, o) && !Clash(o, first)).Take(1).Prepend(first).Order().ToList();
     }
 
     /// <summary>

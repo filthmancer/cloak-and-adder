@@ -363,7 +363,7 @@
             <span class="hud-objectives">
                 @foreach (var o in game.Level.Objectives)
                 {
-                    <span class="objective @(game.IsDone(o) ? "done" : o == Objective.NoAlerts || (o == Objective.RetrieveBriefcase && game.BriefcaseLost) ? "failed" : null)" title="Objective: @ObjectiveName(o) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game, o)</span>
+                    <span class="objective @(game.IsDone(o) ? "done" : o is Objective.NoAlerts or Objective.NoTrace || (o == Objective.RetrieveBriefcase && game.BriefcaseLost) ? "failed" : null)" title="Objective: @ObjectiveName(o) (+@ObjectivePoints at the exit)">@ObjectiveProgress(game, o)</span>
                 }
             </span>
             }
@@ -1389,6 +1389,7 @@
         Objective.EatAllGuards => "eat every guard",
         Objective.CollectAllIntel => "collect all the intel",
         Objective.RetrieveBriefcase => "retrieve the briefcase",
+        Objective.NoTrace => "no trace (no kills)",
         _ => "no alerts",
     };
 
@@ -1398,6 +1399,7 @@
         Objective.EatAllGuards => $"Eat {game.Level.Guards.Count - game.Guards.Count}/{game.Level.Guards.Count}",
         Objective.CollectAllIntel => $"Intel {game.IntelCollected}/{game.Level.Intel.Count}",
         Objective.RetrieveBriefcase => game.BriefcaseLost ? "Briefcase lost ✗" : game.BriefcaseSlot is null ? "Get the briefcase" : "Briefcase ✓",
+        Objective.NoTrace => game.IsDone(objective) ? "No trace" : "No trace ✗",
         _ => game.Alerted ? "No alerts ✗" : "No alerts",
     };
 
