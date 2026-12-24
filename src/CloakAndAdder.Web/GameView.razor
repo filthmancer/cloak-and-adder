@@ -14,6 +14,7 @@
     else
     {
         var game = _game;
+        <style>@StretchCss</style>
         bool holdWorld = _heldWorld is var (heldGame, heldStep) && heldGame == game && heldStep == game.StepCount;
         <svg class="board" viewBox="-5.5 -8.5 12 18" preserveAspectRatio="xMidYMid meet" style="--world-delay: @(WorldDelayMs)ms">
             <g class="@(_game == _cameraGame ? "camera" : "camera snap")" style="transform: translate(@(-CameraCell.X)px, @(-CameraCell.Y)px)">
@@ -601,9 +602,9 @@
     /// <summary>One <see cref="GameConfig"/> value in the menu, with its section and the range and step of its stepper.</summary>
     private sealed record Setting(string Section, string Label, Func<GameConfig, int> Get, Action<GameConfig, int> Set, int Min, int Max, int Step);
 
-    private const string SpeedSection = "Game speed", HeldSection = "Held step time change", PatrolSection = "Guard patrol", SightSection = "Guard sight",
-        AlertSection = "Guard alert", CombatSection = "Guard combat", GrateSection = "Environment", LevelSection = "Level setup", DisplaySection = "Display", DebugSection = "Debug";
-    private static readonly string[] Sections = { SpeedSection, HeldSection, PatrolSection, SightSection, AlertSection, CombatSection, GrateSection, LevelSection, DisplaySection, DebugSection };
+    private const string SpeedSection = "Game speed", HeldSection = "Held step time change", GuardSection = "Guards",
+        GrateSection = "Environment", LevelSection = "Level setup", DisplaySection = "Display", StretchSection = "Squash and stretch", DebugSection = "Debug";
+    private static readonly string[] Sections = { SpeedSection, HeldSection, GuardSection, GrateSection, LevelSection, DisplaySection, StretchSection, DebugSection };
     private const int MaxDebugTail = 60;
     /// <summary>Menu sections the player has opened. All start closed.</summary>
     private readonly HashSet<string> _openSections = new();
@@ -615,27 +616,33 @@
         new(HeldSection, "Decrease amount, ms", c => c.HeldDecreaseMs, (c, v) => c.HeldDecreaseMs = v, 0, 100, 5),
         new(HeldSection, "Step time threshold, ms", c => c.HeldMinStepMs, (c, v) => c.HeldMinStepMs = v, 10, 1000, 5),
         new(HeldSection, "Decrease step interval", c => c.HeldDecreaseEvery, (c, v) => c.HeldDecreaseEvery = v, 1, 50, 1),
-        new(PatrolSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
-        new(PatrolSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
-        new(SightSection, "Alert sight, cells", c => c.GuardAlertSight, (c, v) => c.GuardAlertSight = v, 0, 10, 1),
-        new(SightSection, "Suss sight, added cells", c => c.GuardSussSight, (c, v) => c.GuardSussSight = v, 0, 10, 1),
-        new(AlertSection, "Suss pause, steps", c => c.SussPauseSteps, (c, v) => c.SussPauseSteps = v, 1, 20, 1),
-        new(AlertSection, "Look around, steps", c => c.LookSteps, (c, v) => c.LookSteps = v, 1, 40, 1),
-        new(CombatSection, "Hit wait, steps", c => c.HitWaitSteps, (c, v) => c.HitWaitSteps = v, 1, 20, 1),
-        new(CombatSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
+        new(GuardSection, "Guard walk, steps", c => c.GuardSpeed, (c, v) => c.GuardSpeed = v, 1, 16, 1),
+        new(GuardSection, "Tank walk, steps", c => c.TankSpeed, (c, v) => c.TankSpeed = v, 1, 16, 1),
+        new(GuardSection, "Alert sight, cells", c => c.GuardAlertSight, (c, v) => c.GuardAlertSight = v, 0, 10, 1),
+        new(GuardSection, "Suss sight, added cells", c => c.GuardSussSight, (c, v) => c.GuardSussSight = v, 0, 10, 1),
+        new(GuardSection, "Suss pause, steps", c => c.SussPauseSteps, (c, v) => c.SussPauseSteps = v, 1, 20, 1),
+        new(GuardSection, "Look around, steps", c => c.LookSteps, (c, v) => c.LookSteps = v, 1, 40, 1),
+        new(GuardSection, "Hit wait, steps", c => c.HitWaitSteps, (c, v) => c.HitWaitSteps = v, 1, 20, 1),
+        new(GuardSection, "Guard damage", c => c.GuardDamage, (c, v) => c.GuardDamage = v, 0, 5, 1),
         new(GrateSection, "Grate lit, steps", c => c.GrateLitSteps, (c, v) => c.GrateLitSteps = v, 1, 20, 1),
         new(GrateSection, "Grate damage", c => c.GrateDamage, (c, v) => c.GrateDamage = v, 0, 5, 1),
         new(LevelSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
         new(LevelSection, "Intel base", c => c.IntelBase, (c, v) => c.IntelBase = v, 0, 50, 1),
         new(LevelSection, "Level intel multiplier", c => c.LevelIntelMultiplier, (c, v) => c.LevelIntelMultiplier = v, 0, 20, 1),
-        new(DisplaySection, "Segment delay, ms", c => c.SegmentDelayMs, (c, v) => c.SegmentDelayMs = v, 0, 100, 5),
         new(DisplaySection, "World delay, ms", c => c.WorldDelayMs, (c, v) => c.WorldDelayMs = v, 0, 100, 10),
+        new(StretchSection, "Segment delay, ms", c => c.SegmentDelayMs, (c, v) => c.SegmentDelayMs = v, 0, 100, 5),
+        new(StretchSection, "Stretch longer, %", c => c.StretchLongPercent, (c, v) => c.StretchLongPercent = v, 0, 80, 2),
+        new(StretchSection, "Stretch thinner, %", c => c.StretchThinPercent, (c, v) => c.StretchThinPercent = v, 0, 60, 2),
+        new(StretchSection, "Squash shorter, %", c => c.SquashShortPercent, (c, v) => c.SquashShortPercent = v, 0, 60, 2),
+        new(StretchSection, "Squash wider, %", c => c.SquashWidePercent, (c, v) => c.SquashWidePercent = v, 0, 80, 2),
+        new(StretchSection, "Stretch peak, %", c => c.StretchPeakPercent, (c, v) => c.StretchPeakPercent = v, 5, 50, 5),
+        new(StretchSection, "Squash peak, %", c => c.SquashPeakPercent, (c, v) => c.SquashPeakPercent = v, 55, 95, 5),
     };
 
     /// <summary>Every on/off value in <see cref="GameConfig"/> but <see cref="GameConfig.TurnBased"/>.</summary>
     private static readonly (string Section, string Label, Func<GameConfig, bool> Get, Action<GameConfig, bool> Set)[] Toggles =
     {
-        (SightSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
+        (GuardSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
     };
 
     private RenderFragment MenuList => __builder =>
@@ -807,6 +814,21 @@
     private string? StretchClass(Game game, int i) =>
         _motionTenths == 0 || Snapped(game) || i >= _movedSideways.Length || _movedSideways[i] is not { } sideways ? null
             : (game.StepCount % 2 == 0 ? "stretch-a" : "stretch-b") + (sideways ? " along-x" : " along-y");
+    /// <summary>The shape of the stretch, from the settings: the two keyframes, and the scales for each way of moving.</summary>
+    private string StretchCss
+    {
+        get
+        {
+            static string F(int percent) => FormattableString.Invariant($"{percent / 100.0:0.##}");
+            string longer = F(100 + _config.StretchLongPercent), thinner = F(100 - _config.StretchThinPercent),
+                shorter = F(100 - _config.SquashShortPercent), wider = F(100 + _config.SquashWidePercent);
+            string frames = FormattableString.Invariant(
+                $"{{ {_config.StretchPeakPercent}% {{ transform: scale(var(--stretch)); }} {_config.SquashPeakPercent}% {{ transform: scale(var(--squash)); }} }}");
+            return $".along-x {{ --stretch: {longer}, {thinner}; --squash: {shorter}, {wider}; }} "
+                + $".along-y {{ --stretch: {thinner}, {longer}; --squash: {wider}, {shorter}; }} "
+                + $"@keyframes stretch-a {frames} @keyframes stretch-b {frames}";
+        }
+    }
     /// <summary>The stretch starts and ends with the segment's glide.</summary>
     private string StretchStyle(Game game, int i)
     {

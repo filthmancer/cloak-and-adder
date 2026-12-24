@@ -84,6 +84,16 @@ public sealed class GameConfig
     /// which shortens it for a long snake so the last segment starts within half a step.
     /// </summary>
     public int SegmentDelayMs { get; set; } = 15;
+    /// <summary>
+    /// Squash and stretch of a moving segment, only for the view, all in percent: how much longer (along the move)
+    /// and thinner it gets as it sets off, how much shorter and wider as it lands, and when in the move each peaks.
+    /// </summary>
+    public int StretchLongPercent { get; set; } = 24;
+    public int StretchThinPercent { get; set; } = 18;
+    public int SquashShortPercent { get; set; } = 14;
+    public int SquashWidePercent { get; set; } = 12;
+    public int StretchPeakPercent { get; set; } = 35;
+    public int SquashPeakPercent { get; set; } = 75;
 }
 
 /// <summary>
