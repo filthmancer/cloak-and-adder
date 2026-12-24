@@ -10,7 +10,7 @@ internal static class HexShape
         double r = HexCell.Radius * scale * .96;
         return string.Join(" ", Enumerable.Range(0, 6).Select(i =>
         {
-            double a = Math.PI / 6 + i * Math.PI / 3;
+            double a = i * Math.PI / 3;
             return FormattableString.Invariant($"{c.X + r * Math.Cos(a):0.###},{c.Y + r * Math.Sin(a):0.###}");
         }));
     }

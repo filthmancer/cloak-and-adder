@@ -55,7 +55,7 @@
         </g>
     </svg>
 
-    <p class="hex-help">Swipe or tap a neighbouring hex. Keys: Q E, A D, Z C. Space waits.</p>
+    <p class="hex-help">Swipe or tap a neighbouring hex. Keys: Q W E, A S D. Space waits.</p>
     <button class="hex-wait" @onclick="Wait" @onpointerdown:stopPropagation aria-label="Wait a turn" title="Wait a turn (Space)">⌛</button>
 </div>
 
@@ -64,14 +64,13 @@
     /// <summary>The time between steps while a direction is held.</summary>
     [Parameter] public int StepMs { get; set; } = 180;
 
-    private const double SwipeThreshold = 24, TurnThreshold = 28;
+    private const double SwipeThreshold = 24;
 
     private HexGame _game = null!;
     private ElementReference _root, _board;
     private CancellationTokenSource? _hold;
     private string? _heldKey;
     private bool _down, _swiped;
-    private HexDir _swipeDir;
     private double _startX, _startY;
 
     protected override void OnInitialized() => _game = new HexGame(Config);
@@ -86,7 +85,7 @@
         : $"Turn {_game.Moves} · tail {_game.Snake.Count - 1}";
 
     private string ViewBox => FormattableString.Invariant(
-        $"-.1 -.1 {_game.Room.Columns + .7} {(_game.Room.Rows - 1) * HexCell.RowHeight + 2 * HexCell.Radius + .2}");
+        $"-.1 -.1 {(_game.Room.Columns - 1) * HexCell.ColumnWidth + 2 * HexCell.Radius + .2} {_game.Room.Rows + .7}");
 
     private static string Move(HexCell h) => FormattableString.Invariant($"transform: translate({h.X:0.###}px, {h.Y:0.###}px)");
 
@@ -97,12 +96,12 @@
         if (e.Repeat) return;
         HexDir? dir = e.Code switch
         {
-            "KeyD" or "ArrowRight" or "Numpad6" => HexDir.E,
-            "KeyE" or "Numpad9" => HexDir.NE,
+            "KeyW" or "ArrowUp" or "Numpad8" => HexDir.N,
             "KeyQ" or "Numpad7" => HexDir.NW,
-            "KeyA" or "ArrowLeft" or "Numpad4" => HexDir.W,
-            "KeyZ" or "Numpad1" => HexDir.SW,
-            "KeyC" or "Numpad3" => HexDir.SE,
+            "KeyA" or "Numpad1" => HexDir.SW,
+            "KeyS" or "ArrowDown" or "Numpad2" => HexDir.S,
+            "KeyD" or "Numpad3" => HexDir.SE,
+            "KeyE" or "Numpad9" => HexDir.NE,
             _ => null,
         };
         if (dir is { } d)
@@ -110,7 +109,7 @@
             _heldKey = e.Code;
             StartHold(d);
         }
-        else if (e.Code is "Space" or "KeyS" or "Numpad5") Wait();
+        else if (e.Code is "Space" or "Numpad5") Wait();
     }
 
     private void OnKeyUp(KeyboardEventArgs e)
@@ -125,20 +124,13 @@
         (_startX, _startY) = (e.ClientX, e.ClientY);
     }
 
+    /// <summary>A swipe moves one hex, however far or long the finger goes on.</summary>
     private void OnPointerMove(PointerEventArgs e)
     {
-        double dx = e.ClientX - _startX, dy = e.ClientY - _startY, far = Math.Sqrt(dx * dx + dy * dy);
-        if (!_down || far < SwipeThreshold) return;
-        var dir = HexDirExtensions.Nearest(dx, dy);
-        if (!_swiped || (dir != _swipeDir && far >= TurnThreshold))
-        {
-            _swiped = true;
-            _swipeDir = dir;
-            (_startX, _startY) = (e.ClientX, e.ClientY);
-            StartHold(dir);
-        }
-        // Still heading the same way: follow the finger, so a later turn is measured from here.
-        else if (dir == _swipeDir) (_startX, _startY) = (e.ClientX, e.ClientY);
+        double dx = e.ClientX - _startX, dy = e.ClientY - _startY;
+        if (!_down || _swiped || Math.Sqrt(dx * dx + dy * dy) < SwipeThreshold) return;
+        _swiped = true;
+        _game.Step(HexDirExtensions.Nearest(dx, dy));
     }
 
     private async Task OnPointerUp(PointerEventArgs e)
@@ -159,7 +151,7 @@
                 if (_game.Head.Step(d) == hit) _game.Step(d);
     }
 
-    /// <summary>Steps at once, then again every step time for as long as the input is held.</summary>
+    /// <summary>Steps at once, then again every step time for as long as the key is held.</summary>
     private void StartHold(HexDir dir)
     {
         _hold?.Cancel();

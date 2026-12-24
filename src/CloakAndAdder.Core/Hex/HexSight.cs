@@ -5,7 +5,7 @@ public static class HexSight
 {
     public static IEnumerable<HexCell> Cells(HexRoom room, HexCell from, HexDir facing, int sight)
     {
-        double look = (int)facing * Math.PI / 3;
+        double look = Math.PI / 2 + (int)facing * Math.PI / 3;
         foreach (var c in room.Cells)
         {
             int distance = from.DistanceTo(c);

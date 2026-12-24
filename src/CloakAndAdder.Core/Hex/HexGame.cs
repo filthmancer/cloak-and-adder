@@ -13,7 +13,7 @@ public sealed class HexGame
     public HexRoom Room { get; } = new();
     public IReadOnlyList<HexCell> Snake => _snake;
     public HexCell Head => _snake[0];
-    public HexDir Heading { get; private set; } = HexDir.NE;
+    public HexDir Heading { get; private set; } = HexDir.N;
     /// <summary>Null once eaten.</summary>
     public HexGuard? Guard { get; private set; }
     public bool Caught { get; private set; }
@@ -24,7 +24,7 @@ public sealed class HexGame
     public HexGame(GameConfig config)
     {
         _config = config;
-        Guard = new HexGuard(Room.GuardStart);
+        Guard = new HexGuard(Room.GuardStart) { Facing = HexDir.SE };
         for (int i = 0; i < Math.Max(2, config.SnakeLength); i++) _snake.Add(Room.SnakeStart);
         UpdateVision();
     }
