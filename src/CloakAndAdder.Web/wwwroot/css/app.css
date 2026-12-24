@@ -144,8 +144,8 @@ html, body {
 .seg-tint .snake-body { fill: var(--guard); fill-opacity: .45; }
 .seg-tint .snake-body.full { stroke: var(--guard); }
 .seg-tint :is(.pu-icon, .briefcase, .briefcase-handle, .briefcase-band, .pu-pip) { filter: sepia(1) saturate(4) hue-rotate(-50deg); opacity: .6; }
-.seg-faded .snake-body { fill-opacity: .16; stroke-opacity: .3; }
-.seg-faded > :not(.snake-body) { opacity: .2; }
+.seg-faded .snake-body { fill-opacity: var(--tail-fade); stroke-opacity: calc(var(--tail-fade) * 2); }
+.seg-faded > g > :not(.snake-body) { opacity: calc(var(--tail-fade) * 1.25); }
 .seg-veil { animation: sweep-in .1s var(--world-delay, 0s) linear both; }
 /* Stealth (Game.Hidden): see-through green with a dotted outline. */
 .stealth :is(.snake-head, .snake-body) { fill-opacity: .4; stroke: var(--snake); stroke-width: .065; stroke-linecap: round; stroke-dasharray: 0 .11; }

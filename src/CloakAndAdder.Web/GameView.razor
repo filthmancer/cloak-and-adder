@@ -149,15 +149,17 @@
                     var at = game.CellOf(i);
                     var sight = _tailSight != TailSight.None && game.Vision.Contains(at) ? _tailSight : TailSight.None;
                     bool full = i >= game.Length - game.Food || game.Digests.Contains(at);
+                    string seenClass = sight == TailSight.Tint ? " seg-tint" : sight == TailSight.Fade ? " seg-faded" : "";
+                    string? fade = sight == TailSight.Fade ? FormattableString.Invariant($"; --tail-fade: {_fadePercent / 100.0}") : null;
                     if (BlurOn)
                     {
-                        <g @key='("blur", i)' class="@SnakeClass(game, i)" style="@SegmentSmearStyle(game, i)">
+                        <g @key='("blur", i)' class="@(SnakeClass(game, i) + seenClass)" style="@(SegmentSmearStyle(game, i) + fade)">
                             <g class="@SegmentSmearClass(game, i)" style="@SegmentSmearTime(game, i)">
                                 <rect x="@(full ? ".08" : ".194")" y="@(full ? ".08" : ".194")" width="@(full ? ".84" : ".612")" height="@(full ? ".84" : ".612")" rx="@(full ? ".21" : ".17")" class="snake-body" filter="@SegmentSmearFilter(i)" />
                             </g>
                         </g>
                     }
-                    <g @key="i" class="@(SnakeClass(game, i) + (sight == TailSight.Tint ? " seg-tint" : sight == TailSight.Fade ? " seg-faded" : ""))" style="@(SegmentStyle(game, i))">
+                    <g @key="i" class="@(SnakeClass(game, i) + seenClass)" style="@(SegmentStyle(game, i) + fade)">
                         <g class="@StretchClass(game, i)" style="@StretchStyle(game, i)">
                             @* See-through, as guards cannot see it. Full of food (or a meal passing through), it is bigger, with a border. *@
                             @if (full)
@@ -631,6 +633,10 @@
     private enum TailSight { None, Tint, Overlay, Fade }
     private TailSight _tailSight;
     private const string TailSightStorageKey = "cloak-and-adder.tail-sight";
+    /// <summary>How solid a segment is under <see cref="TailSight.Fade"/>, in percent. Its border and icon keep their share of it.</summary>
+    private int _fadePercent = 16;
+    private const int FadeStride = 4;
+    private const string FadeStorageKey = "cloak-and-adder.tail-fade";
 
     /// <summary>One <see cref="GameConfig"/> value in the menu, with its section and the range and step of its stepper.</summary>
     private sealed record Setting(string Section, string Label, Func<GameConfig, int> Get, Action<GameConfig, int> Set, int Min, int Max, int Step);
@@ -712,6 +718,7 @@
                         {
                             @Num("Motion time", _motionTenths, 0, 10, ChangeMotion, FormattableString.Invariant($"{_motionTenths / 10.0:0.0}"))
                             <button role="menuitem" @onclick="CycleTailSight">Tail in guard sight: @_tailSight</button>
+                            @Num("Fade opacity, %", _fadePercent, 0, 100, ChangeFade)
                             <button role="menuitemcheckbox" aria-checked="@(_showTargets ? "true" : "false")" @onclick="ToggleTargets">Show targets: @(_showTargets ? "On" : "Off")</button>
                         }
                         @if (group == DebugSection && _game is { } debugGame)
@@ -1093,6 +1100,9 @@
         try { if (Enum.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", TailSightStorageKey), out TailSight sight) && Enum.IsDefined(sight)) _tailSight = sight; }
         catch { /* storage unavailable: keep the default */ }
 
+        try { if (int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", FadeStorageKey), out int percent)) _fadePercent = Math.Clamp(percent, 0, 100); }
+        catch { /* storage unavailable: keep the default */ }
+
         // Step is the default; Real-time only if this device chose it.
         try { SetMovement(await JS.InvokeAsync<string?>("localStorage.getItem", MovementStorageKey) == "realtime"); }
         catch { /* storage unavailable: keep the default */ }
@@ -1275,6 +1285,12 @@
     {
         _tailSight = sight;
         try { await JS.InvokeVoidAsync("localStorage.setItem", TailSightStorageKey, sight.ToString()); } catch { }
+    }
+
+    private async Task ChangeFade(int by)
+    {
+        _fadePercent = Math.Clamp(_fadePercent + by * FadeStride, 0, 100);
+        try { await JS.InvokeVoidAsync("localStorage.setItem", FadeStorageKey, _fadePercent.ToString()); } catch { }
     }
 
     private async Task ToggleTargets()

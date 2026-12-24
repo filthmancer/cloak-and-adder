@@ -121,7 +121,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   entered it with.
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
   in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
-  takes up one tail segment and shows on it, in the shop and in the level. **Tail in guard sight** (under Other in the menu) changes how segments in a guard's view are drawn: None (default), Tint (red), Overlay (under the red of the guard's sight) or Fade (very faint). Tap a powerup and press **Buy** to put it on
+  takes up one tail segment and shows on it, in the shop and in the level. **Tail in guard sight** (under Display in the menu) changes how segments in a guard's view are drawn: None (default), Tint (red), Overlay (under the red of the guard's sight) or Fade (faint, as solid as **Fade opacity** says, default 16%). Tap a powerup and press **Buy** to put it on
   the first empty tail segment, counting from the head, or **drag** it from the list onto the empty segment you want. You can carry one of each (Body Armour
   excepted). Drag one between segments to move it (onto a filled segment swaps them). Tap one on your
   tail to **upgrade** it, or to sell it for half of what you paid for it and its upgrades, rounded down
