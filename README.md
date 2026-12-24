@@ -26,10 +26,9 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   so this is the time to get it from the side or behind. After that it walks back to the closest point of its
   patrol route and carries on from there.
 - Guards block your way: the snake cannot eat them without **Gorge** (see the powerup shop), which eats
-  one guard in each room. A sussing or chasing guard can then be bitten from any side, even head-on, and is
-  eaten at once. A chasing guard hits you first (it costs you a tail segment), then your head moves
-  into its cell and eats it; if that hit ends the run, you don't eat it. A guard standing looking is calm
-  again: it is bitten like a patrolling one, with no hit. Tanks cannot be bitten.
+  one guard in each room. A sussing guard can be bitten from any side, even head-on, and one that is
+  patrolling, standing looking or walking back from its side or back. A chasing guard cannot be eaten: it
+  blocks your way, and bumping into it does not use up the room's one meal. Tanks cannot be bitten.
 - Guards walk straight over your tail.
 - With Gorge, move your head into a guard from its side or back to eat it. It leaves a splatter, and its body
   fills the segment it is in (bigger, with a border) and stays on that cell while your tail slides over it, until it reaches the
@@ -37,7 +36,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   tail segment is full, they all empty and you grow one segment: a 3-segment tail takes 3 meals to
   grow, a 6-segment tail 6. Segments lost from the end take their food with them. Your food level,
   meals still on their way down included, carries over to the next level with your tail. Head-on
-  (or into a tank, or once Gorge is used up in the room) the guard blocks your way. **Rations** left on the floor are food too: move your
+  (or into a tank or a chasing guard, or once Gorge is used up in the room) the guard blocks your way. **Rations** left on the floor are food too: move your
   head onto one and it fills a segment the same way.
 - **Ghost bonus:** clear a level with no guard alerted and none eaten and your tail starts the next
   level a segment longer.

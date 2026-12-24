@@ -296,11 +296,6 @@ public sealed class Game
     };
     /// <summary>Every <see cref="Step"/> taken, moving or not.</summary>
     public int StepCount { get; private set; }
-    /// <summary>
-    /// The last chasing guard to hit the head as it was bitten, and the <see cref="StepCount"/> it did, so its
-    /// attack can be shown before it is eaten.
-    /// </summary>
-    public (Guard Guard, int Step)? LastStrike { get; private set; }
     private readonly HashSet<Cell> _splatters = new();
     private readonly List<Cell> _digests = new();
     /// <summary>
@@ -754,9 +749,10 @@ public sealed class Game
         foreach (int slot in SlotsOf(PowerupKind.Rattle).Where(s => !IsSpent(s)))
         {
             TurnGuardsTo(CellOf(slot));
-            // Its back is turned, or it now sees the head, which alerts it: Gorge can eat an alerted guard from any side.
+            // Its back is turned, or it now sees the head from far enough to suss: Gorge can eat a sussing guard from any side.
             frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (ReadySlot(PowerupKind.Gorge) != null && !Backwards(d)
-                && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position) && VisibleCells(g).Contains(Head))));
+                && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position)
+                    && g.Mode != GuardMode.Chase && VisibleCells(g).Contains(Head) && !InAlertSight(g, Head))));
             for (int i = 0; i < Guards.Count; i++) (Guards[i].Look, Guards[i].LookBeforeRattle) = looks[i];
         }
         return frees;
@@ -1163,14 +1159,6 @@ public sealed class Game
             if (_digests[i] == tip) _digests[i] = _snake[^1];
     }
 
-    /// <summary>Whether moving this way would bite a chasing guard, which hits the head first.</summary>
-    public bool WouldBite(Dir dir)
-    {
-        var target = Head.Step(dir);
-        return ReadySlot(PowerupKind.Gorge) != null
-            && Guards.Any(g => g.Position == target && g.Mode == GuardMode.Chase && CanEat(g, dir));
-    }
-
     /// <param name="stayersOnly">True to count only the guards in the way that will never move off (<see cref="Stays"/>).</param>
     private bool CanMove(Dir dir, bool stayersOnly)
     {
@@ -1333,14 +1321,14 @@ public sealed class Game
     }
 
     /// <summary>
-    /// Whether Gorge, if ready, can eat this guard: an alerted one from any side, so that its chase can be
-    /// ended head on, and any other from its side or back. Tanks cannot be eaten.
+    /// Whether Gorge, if ready, can eat this guard: a sussing one from any side, one that is patrolling (or
+    /// looking about, or walking back) from its side or back. Tanks and chasing guards cannot be eaten.
     /// </summary>
-    private static bool CanEat(Guard g, Dir dir) => !g.IsTank && (g.IsAlerted || dir.Dx() * g.Look.X + dir.Dy() * g.Look.Y >= 0);
+    private static bool CanEat(Guard g, Dir dir) =>
+        !g.IsTank && g.Mode != GuardMode.Chase && (g.Mode == GuardMode.Suss || dir.Dx() * g.Look.X + dir.Dy() * g.Look.Y >= 0);
 
     /// <summary>
-    /// Moves the head into the next cell, eating a guard there. A chasing guard hits the head first, and is
-    /// then eaten unless that ended the run. False if the head stays where it is.
+    /// Moves the head into the next cell, eating a guard there. False if the head stays where it is.
     /// </summary>
     private bool MoveSnake(Dir dir)
     {
@@ -1356,13 +1344,6 @@ public sealed class Game
         if (bitten != null)
         {
             if (ReadySlot(PowerupKind.Gorge) == null || !CanEat(bitten, dir)) return false;
-            if (bitten.Mode == GuardMode.Chase)
-            {
-                StopWalk(bitten);
-                HitSnake(bitten);
-                LastStrike = (bitten, StepCount);
-                if (Status != GameStatus.Playing) return false;
-            }
             Eat(bitten, target);
         }
         if (CanBreak(target))

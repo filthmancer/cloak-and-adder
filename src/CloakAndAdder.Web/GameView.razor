@@ -245,7 +245,7 @@
                         }
                         <g @key="guard" class="mover" style="@(Translate(guard.Position) + Glide(guard.Speed * Math.Max(1, _config.EnvironmentFactor), WorldDelayMs))">
                             @* For the world step after it runs into the head, the guard lunges at it: the class starts the animation once. *@
-                            <g class="@(game.Turn == guard.HitTurn || Striker(game) == guard ? "attack" : null)" style="@AttackDir(guard)">
+                            <g class="@(game.Turn == guard.HitTurn ? "attack" : null)" style="@AttackDir(guard)">
                                 <g transform="rotate(@guard.FacingAngle .5 .5)">
                                     <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : "guard") + (guard.IsTank ? " tank" : "") + (guard.IsStunned ? " stunned" : ""))" />
                                     <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
@@ -301,19 +301,6 @@
                         </g>
                     </g>
                 </g>
-                @* A bitten chaser is already eaten: it is still drawn while it hits the head, then fades as the snake moves in. *@
-                @if (Striker(game) is { } striker && !game.Guards.Contains(striker))
-                {
-                    <g @key="(striker, game.StepCount)" class="strike-ghost" style="@Translate(striker.Position)">
-                        <g class="attack" style="@AttackDir(striker)">
-                            <g transform="rotate(@striker.FacingAngle .5 .5)">
-                                <circle cx=".5" cy=".5" r=".34" class="guard" />
-                                <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
-                            </g>
-                        </g>
-                        <rect x=".43" y="-.36" width=".14" height=".28" rx=".05" class="alert-mark chase" /><circle cx=".5" cy=".03" r=".07" class="alert-mark chase" />
-                    </g>
-                }
                 <WorldLayer Hold="holdWorld">
                     @* The head would hide its own cell's red: tint it when a guard can see it. *@
                     @if (!game.Hidden && game.Vision.Contains(game.Head))
@@ -551,7 +538,7 @@
                     <ul>
                         <li>Swipe or use the arrow keys to move, and hold to keep going. The hourglass coils, pulling in the segment behind your head: it costs 3 moves, burns its food and disables its powerup until you move it back out. The backpack shows your tail.</li>
                         <li>Guards only see your head, and run to the square where they last saw it, marked <b>!</b> (chasing) or <b>?</b> (coming to look). Get out of sight and slip past.</li>
-                        <li>Guards block your way. The Gorge powerup eats one in each room, from the side or behind (from any side while it's on its way to you, but <b>!</b> hits you first; never tanks). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
+                        <li>Guards block your way. The Gorge powerup eats one in each room, from the side or behind (from any side while it's <b>?</b> coming to look; never tanks or <b>!</b> chasers). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run. Belts carry guards, crates and your head; buttons switch them, and grates too.</li>
                         <li>Reach the exit of all @RunLevels levels, doing each one's objectives for bonus points and keeping your moves low for a gold, silver or bronze medal (a briefcase rides on a tail segment with no powerup, tap it to drop it, and is worth @BriefcasePoints at the exit even if not an objective). Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
                     </ul>
@@ -820,12 +807,7 @@
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
     private string SegmentStyle(Game game, int i) => Translate(game.CellOf(i))
         + (Snapped(game) ? "; transition: none"
-            : Glide(1, SegmentStartMs(game, i)) + FormattableString.Invariant($"; transition-delay: {SegmentStartMs(game, i) + StrikeDelayMs(game)}ms"));
-    /// <summary>How long a bitten guard's attack shows before the snake moves onto it.</summary>
-    private const int StrikeMs = 200;
-    /// <summary>The guard that hit the head as it was bitten on this step, if any.</summary>
-    private static Guard? Striker(Game game) => game.LastStrike is var (guard, step) && step == game.StepCount ? guard : null;
-    private static int StrikeDelayMs(Game game) => Striker(game) is null ? 0 : StrikeMs;
+            : Glide(1, SegmentStartMs(game, i)) + FormattableString.Invariant($"; transition-delay: {SegmentStartMs(game, i)}ms"));
     private bool Snapped(Game game) => game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount);
     /// <summary>
     /// How late segment <paramref name="i"/> starts its move: the segment delay for each one ahead of it, spaced
@@ -878,7 +860,7 @@
     {
         int delayMs = SegmentStartMs(game, i);
         int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - delayMs);
-        return FormattableString.Invariant($"animation-duration: {glideMs}ms; animation-delay: {delayMs + StrikeDelayMs(game)}ms");
+        return FormattableString.Invariant($"animation-duration: {glideMs}ms; animation-delay: {delayMs}ms");
     }
     // Motion blur: a blurred smear of the shape runs a little behind each glide and fades out as it catches up.
     private bool BlurOn => _motionTenths > 0 && _config.BlurOpacityPercent > 0;
@@ -903,10 +885,10 @@
         FormattableString.Invariant($"animation-duration: {glideMs + BlurLagMs(glideMs)}ms; animation-delay: {delayMs}ms");
     private int SegmentGlideMs(Game game, int i) => Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - SegmentStartMs(game, i));
     private string SegmentSmearStyle(Game game, int i) => Snapped(game) ? Translate(game.CellOf(i)) + "; transition: none"
-        : SmearGlide(game.CellOf(i), SegmentGlideMs(game, i), SegmentStartMs(game, i) + StrikeDelayMs(game));
+        : SmearGlide(game.CellOf(i), SegmentGlideMs(game, i), SegmentStartMs(game, i));
     private string SegmentSmearClass(Game game, int i) => StretchClass(game, i) is { } moving
         ? (moving.StartsWith("stretch-a") ? "smear smear-a" : "smear smear-b") : "smear";
-    private string SegmentSmearTime(Game game, int i) => SmearTime(SegmentGlideMs(game, i), SegmentStartMs(game, i) + StrikeDelayMs(game));
+    private string SegmentSmearTime(Game game, int i) => SmearTime(SegmentGlideMs(game, i), SegmentStartMs(game, i));
     private string? SegmentSmearFilter(int i) => BlurFilter(i < _movedSideways.Length ? _movedSideways[i] : null);
     /// <summary>
     /// Each guard's last move to a neighbouring cell: a slow guard's glide, and so its smear, spans several steps.
@@ -1464,8 +1446,7 @@
         RetimeClock();
         if (game.IsStuck) _ = Note("Stuck: tap the hourglass to let a turn pass.");
         else if (game.BriefcaseRefusedStep == game.StepCount) _ = Note("No empty tail segment to carry the briefcase.");
-        // The next step waits for a bitten guard's attack to play.
-        _lastStepAt = Environment.TickCount64 + (Striker(game) is null ? 0 : StrikeMs);
+        _lastStepAt = Environment.TickCount64;
         HoldWorld(game);
         return true;
     }
@@ -1478,8 +1459,7 @@
     /// <summary>Keeps the world as it was on screen for a moment after a step, then draws it.</summary>
     private void HoldWorld(Game game)
     {
-        // A bitten guard must leave the world as its attack starts, or it would be drawn twice.
-        int delay = Striker(game) is null ? WorldDelayMs : 0;
+        int delay = WorldDelayMs;
         _heldWorld = delay > 0 ? (game, game.StepCount) : null;
         if (delay > 0) _ = ReleaseWorld((game, game.StepCount), delay);
     }
@@ -1524,8 +1504,8 @@
             if (game.CanMove(d)) pick = d;
         }
         // Holding a direction, or running on, only repeats moves into new cells: a bite takes a fresh press.
-        if (pick is null && _heldDir is { } held && game.CanMove(held) && !game.WouldBite(held)) pick = held;
-        if (pick is null && _autoRun && _running && game.CanMove(game.Heading) && !game.WouldBite(game.Heading)) pick = game.Heading;
+        if (pick is null && _heldDir is { } held && game.CanMove(held)) pick = held;
+        if (pick is null && _autoRun && _running && game.CanMove(game.Heading)) pick = game.Heading;
         _running = pick is not null;
         return pick;
     }

@@ -13,24 +13,6 @@ public class GrowthTests
         Assert.Equal(food >= length ? (length + 1, 0) : (length, food), (game.Length, game.Food));
     }
 
-    /// <summary>Two tail segments, a chasing guard: a segment lost to the first bite is not won back by the kill.</summary>
-    [Theory]
-    [InlineData(0, 2, 1)]
-    // With the whole tail already full, the kill still wins it back, once: both stored meals are spent.
-    [InlineData(2, 3, 0)]
-    public void KillingTheGuardThatBitYouNoLongerWinsTheSegmentBack(int food, int length, int left)
-    {
-        var level = Open();
-        level.Guards.Add(new GuardSpawn(new[] { new Cell(5, 4) }, new[] { 16 }, new[] { new Cell(0, -1) }, false));
-        var game = new Game(level, new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 }, length: 3, food: food,
-            powerups: new Dictionary<int, PowerupKind> { [1] = PowerupKind.Gorge });
-        for (int i = 0; i < 20 && game.Guards.Count > 0; i++) game.Step(Dir.S);
-        // The meal fills the tail once the snake has slid on over it.
-        game.Step(Dir.E);
-        game.Step(Dir.E);
-        Assert.Equal((0, length, left, false), (game.Guards.Count, game.Length, game.Food, game.Growing));
-    }
-
     private static Level Open()
     {
         var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(5, 1) };

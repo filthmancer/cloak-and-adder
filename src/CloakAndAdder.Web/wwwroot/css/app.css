@@ -115,9 +115,6 @@ html, body {
 @keyframes guard-attack {
     40% { transform: translate(calc(var(--dx) * .45px), calc(var(--dy) * .45px)); }
 }
-/* A bitten guard, shown while it attacks and gone as the snake moves onto it (see StrikeMs). */
-.strike-ghost { animation: strike-gone .1s linear .2s forwards; }
-@keyframes strike-gone { to { opacity: 0; } }
 /* Floor buttons, the doors they work, and their links. */
 .button { fill: var(--floor); stroke: #2dd4bf; stroke-width: .08; }
 .button.pressed { fill: #2dd4bf; }

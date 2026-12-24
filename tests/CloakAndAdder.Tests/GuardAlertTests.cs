@@ -182,33 +182,21 @@ public class GuardAlertTests
         // The guard at (5, 5) looks south straight at the head on (5, 6). No inner sight, so it only susses.
         var game = NewGame(new GameConfig { SussPauseSteps = 50, GuardAlertSight = 0 }, guardAt: new Cell(5, 5), spawn: new Cell(5, 6));
         Assert.Equal(GuardMode.Suss, game.Guards.Single().Mode);
-        Assert.False(game.WouldBite(Dir.N));
 
         game.Step(Dir.N);
 
         Assert.Empty(game.Guards);
         Assert.Equal(new Cell(5, 5), game.Head);
         Assert.Equal(5, game.Length);
-        Assert.Null(game.LastStrike);
     }
 
-    [Theory]
-    [InlineData(5, 4, GameStatus.Playing)]
-    // The hit takes the last tail segment: the run ends and the guard is not eaten.
-    [InlineData(2, 1, GameStatus.Caught)]
-    public void AChasingGuardHitsBeforeItIsEaten(int start, int left, GameStatus status)
+    [Fact]
+    public void AChasingGuardBlocksTheWay()
     {
-        var game = NewGame(new GameConfig(), guardAt: new Cell(5, 5), spawn: new Cell(5, 6), length: start);
-        var guard = game.Guards.Single();
-        Assert.Equal(GuardMode.Chase, guard.Mode);
-        Assert.True(game.WouldBite(Dir.N));
+        var game = NewGame(new GameConfig(), guardAt: new Cell(5, 5), spawn: new Cell(5, 6));
+        Assert.Equal(GuardMode.Chase, game.Guards.Single().Mode);
 
-        game.Step(Dir.N);
-
-        bool eaten = status == GameStatus.Playing;
-        Assert.Equal((left, status, eaten), (game.Length, game.Status, game.Guards.Count == 0));
-        Assert.Equal(eaten ? new Cell(5, 5) : new Cell(5, 6), game.Head);
-        Assert.Equal((guard, game.StepCount), game.LastStrike);
+        Assert.False(game.CanMove(Dir.N));
     }
 
     [Fact]

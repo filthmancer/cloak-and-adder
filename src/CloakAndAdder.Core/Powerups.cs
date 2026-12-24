@@ -61,7 +61,7 @@ public static class Powerups
             new Upgrade("A second shot each level.", 250),
             new Upgrade("A guard it shoots does not count as an alert.", 250),
             new Upgrade("A third shot each level.", 250)),
-        new(PowerupKind.Gorge, "Gorge", "Eat one guard in each room, from its side or back, or any side while it is alerted.", 300, false,
+        new(PowerupKind.Gorge, "Gorge", "Eat one guard in each room: from its side or back, or any side while it susses. Not while it chases.", 300, false,
             new Upgrade("Guards that see you eat one are stunned for 3 steps.", 300)),
         new(PowerupKind.ColdBlood, "Cold Blood", "After you coil, guards cannot see you while this segment is still out.", 200, false,
             new Upgrade("You stay unseen for 1 move after coiling.", 200)),
