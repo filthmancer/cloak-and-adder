@@ -32,22 +32,4 @@ public class SussToggleTests
         Assert.Equal(expected, guard.Mode);
         Assert.False(game.Alerted);
     }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AHeldTargetStaysOnceTheHeadHasLeftSight(bool hold)
-    {
-        // The head in the outer sight, then out of sight (the guard blinded), then back in it somewhere else.
-        var config = new GameConfig { GuardAlertSight = 0, GuardSussSight = 10, SussPauseSteps = 20, HoldSussTarget = hold };
-        var game = NewGame(config, new Cell(5, 8));
-        var guard = game.Guards.Single();
-        config.GuardSussSight = 0;
-        game.Step(Dir.E);
-        config.GuardSussSight = 10;
-        game.Step(Dir.E);
-
-        Assert.Equal(GuardMode.Suss, guard.Mode);
-        Assert.Equal(hold ? new Cell(5, 8) : game.Head, game.TargetOf(guard));
-    }
 }

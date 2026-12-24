@@ -30,7 +30,7 @@ public class GuardHomeTests
         Assert.Equal(GuardMode.Chase, guard.Mode);
         Walk(game, Dir.E, 11);
 
-        Assert.Equal((new Cell(8, 4), GuardMode.Suss), (guard.Position, guard.Mode));
+        Assert.Equal((new Cell(8, 4), GuardMode.Search), (guard.Position, guard.Mode));
         Assert.Equal((new Cell(10, 7) - guard.Position).EighthAngle, guard.FacingAngle);
     }
 
@@ -45,9 +45,9 @@ public class GuardHomeTests
             : new[] { new Cell(2, 7) };
         var level = Rooms(new Cell(8, 7), route);
         level.Guards[0] = level.Guards[0] with { Looks = route.Select(_ => new Cell(1, 0)).ToArray(), IsNode = route.Select(c => c.X is 2 or 5).ToArray() };
-        var game = new Game(level, new GameConfig { GuardAlertSight = 10 }, length: 1);
+        var game = new Game(level, new GameConfig { GuardAlertSight = 10, TurnBased = false }, length: 1);
         var guard = game.Guards.Single();
-        for (int t = 0; t < 2; t++) game.Step(Dir.N);
+        for (int t = 0; t < 2; t++) game.Step(null);   // the head waits, so the guard comes straight along the row
         Assert.InRange(guard.Position.X, 4, 7);
         game.Load(game.Save() with { Snake = new[] { new Cell(8, 7) }, Heading = Dir.E, Crates = Enumerable.Range(1, RoomDef.Height - 2).Select(y => new Cell(3, y)).ToArray() });
         Walk(game, Dir.E, 11);

@@ -57,21 +57,14 @@ public sealed class GameConfig
     public int IntelForLevel(int level) => Math.Max(0, IntelBase + level * LevelIntelMultiplier);
     /// <summary>Tail segments lost each time a guard runs into the snake's head.</summary>
     public int GuardDamage { get; set; } = 1;
-    /// <summary>
-    /// World steps a sussing guard (showing "?") stands before it walks over to where it saw the head, and
-    /// again once it is there, one cell short of it and looking at it, before it heads back to its route.
-    /// </summary>
+    /// <summary>World steps a sussing guard (showing "?") stands before it walks over to where it saw the head.</summary>
     public int SussPauseSteps { get; set; } = 1;
     /// <summary>A guard that sees a tail segment goes suss and looks over there. The tail never alerts it.</summary>
     public bool TailSuss { get; set; }
-    /// <summary>Once the head has left a sussing guard's sight, later sightings in its outer sight no longer move its target.</summary>
-    public bool HoldSussTarget { get; set; } = true;
     /// <summary>Steps a chasing guard stands still after running into the snake's head.</summary>
     public int HitWaitSteps { get; set; } = 3;
-    /// <summary>Steps the head must stay out of a chasing guard's sight before the guard gives up.</summary>
-    public int LoseSightSteps { get; set; } = 4;
-    /// <summary>Steps a guard that gave up waits where it is before walking back to the closest point of its route.</summary>
-    public int SearchSteps { get; set; } = 4;
+    /// <summary>World steps a guard that found nothing where it last saw the head stands looking, before it walks home.</summary>
+    public int LookSteps { get; set; } = 1;
     /// <summary>World steps a guard stays stunned after walking onto a tail with Venom Scales.</summary>
     public int StunSteps { get; set; } = 3;
     /// <summary>World steps a Rattle holds a guard's attention.</summary>
@@ -91,9 +84,10 @@ public sealed class GameConfig
 }
 
 /// <summary>
-/// Patrol: walking its route. Suss: saw the head in its outer sight and, showing "?", walks over to look
-/// where it was. Chase: saw the head in its inner sight (or ran into it), and walks towards it showing "!". Search: lost sight of the head and waits where it is. Return: walks back to the
-/// closest cell of its route, then patrols on from there.
+/// Patrol: walking its route. Suss: saw the head in its outer sight and, after a pause, walks to where it saw it.
+/// Chase: saw the head in its inner sight (or ran into it) and runs to where it saw it, showing "!". Either
+/// only ever knows the last cell it saw the head in. Search: got there, or could not, with nothing in sight,
+/// and stands looking. Return: walks back to the closest cell of its route, then patrols on from there.
 /// </summary>
 public enum GuardMode { Patrol, Suss, Chase, Search, Return }
 
@@ -102,9 +96,9 @@ public sealed class Guard
     private readonly GameConfig _config;
     public IReadOnlyList<Cell> Route { get; }
     public GuardMode Mode { get; internal set; }
-    /// <summary>Sussing ("?") or chasing ("!"): it has seen the snake and keeps its eyes on where it was.</summary>
+    /// <summary>Sussing ("?") or chasing ("!"): it is on its way to where it last saw the snake.</summary>
     public bool IsAlerted => Mode is GuardMode.Suss or GuardMode.Chase;
-    /// <summary>Steps left of the alert pause, a hit pause while chasing, or the search wait.</summary>
+    /// <summary>Steps left of the alert pause, a hit pause while chasing, or the look around.</summary>
     internal int ModeClock;
     /// <summary>World steps left of a stun (Venom Scales): a stunned guard neither moves, turns nor sees.</summary>
     public int Stun { get; internal set; }
@@ -119,20 +113,12 @@ public sealed class Guard
     public int Hits { get; internal set; }
     /// <summary>The level turn on which the guard last ran into the snake's head, for the attack animation.</summary>
     public int HitTurn { get; internal set; } = int.MinValue / 2;
-    /// <summary>Steps a chasing guard has gone without seeing the head.</summary>
-    internal int Unseen;
-    /// <summary>A sussing guard has got where it was going and stands looking, before it heads back to its route.</summary>
-    internal bool SussArrived;
-    /// <summary>Its target stays where it is: see <see cref="GameConfig.HoldSussTarget"/>.</summary>
-    internal bool TargetHeld;
+    /// <summary>World steps an alerted guard has been held up by other guards on its way to <see cref="LastSeen"/>.</summary>
+    internal int Blocked;
     /// <summary>Set the step a guard spots the head: it keeps its facing until its next world step, then turns.</summary>
     internal bool HoldFacing;
-    /// <summary>Whether the guard saw the head last step, so it notices the step the head slips out of view.</summary>
-    internal bool SawHead;
     /// <summary>Where an alerted guard last saw (or hit) the snake's head: where it heads, until it sees it again.</summary>
     public Cell LastSeen { get; internal set; }
-    /// <summary>The way the head was heading when last seen: where a guard that lost it goes looking.</summary>
-    internal Dir LastHeading;
     /// <summary>The route index a returning guard is walking back to: the route cell closest to where it gave up.</summary>
     internal int ReturnIndex;
     public int RouteIndex { get; internal set; }
@@ -197,8 +183,8 @@ public sealed class Guard
         // On its first waypoint, facing that waypoint's way.
         Look = Looks[at];
         Mode = GuardMode.Patrol;
-        ModeClock = Unseen = StepClock = Stun = 0;
-        Crossed = TurnDue = HoldFacing = SussArrived = false;
+        ModeClock = Blocked = StepClock = Stun = 0;
+        Crossed = TurnDue = HoldFacing = false;
         Detour = -1;
         Rattled = 0;
         LookBeforeRattle = null;
@@ -216,9 +202,9 @@ public sealed class Guard
 /// same update as the snake's move. A guard walking a cell in more than one world step counts as being in
 /// the cell it walks into from halfway through.
 /// Rules: the snake moves one cell at a time, never backwards and never onto its own body.
-/// Guards only detect the head. A guard that sees it goes on alert, then chases it at no more than the
-/// snake's pace; one that runs into the head burns a tail segment and stands for a while, and one that
-/// loses sight of the head for long enough waits, then walks back to the closest point of its route. No two guards
+/// Guards only detect the head. A guard that sees it goes on alert, then runs to the last cell it saw it in,
+/// at no more than the snake's pace; one that runs into the head burns a tail segment and stands for a while,
+/// and one that gets there and sees nothing looks around, then walks back to the closest point of its route. No two guards
 /// share a cell: a patrolling one waits for the way to clear, and turns back along its route if it never would. Guards walk
 /// over the tail, which takes up no room. Moving the head into a guard from its side or back eats it and grows the snake;
 /// from the front (or into a tank) the way is blocked.
@@ -782,7 +768,7 @@ public sealed class Game
     /// <summary>
     /// The guards of the room left behind are back on their posts, calm and unhurt. One cut off from its post
     /// by a door or crate takes the first node of its patrol it can reach, or else stays where it is, and
-    /// walks back once the way opens. One that was chasing stands watching <paramref name="door"/>, sussing.
+    /// walks back once the way opens. One that was chasing stands watching <paramref name="door"/>.
     /// </summary>
     private void SendHome(Cell room, Cell door)
     {
@@ -829,11 +815,9 @@ public sealed class Game
                 g.Mode = GuardMode.Return;
                 g.ReturnIndex = ClosestRouteIndex(g);
             }
-            g.SawHead = false;
             if (!chased) continue;
             // Frozen with the room, so the watch runs from the snake's return.
-            g.Mode = GuardMode.Suss;
-            g.SussArrived = true;
+            g.Mode = GuardMode.Search;
             g.ModeClock = WatchSteps;
             g.LastSeen = door;
             Face(g, door);
@@ -861,7 +845,7 @@ public sealed class Game
                 g.RouteIndex = i;
                 g.Position = g.WalkFrom = g.WalkTo = c;
                 g.StepClock = 0;
-                if (g.Mode == GuardMode.Suss) Face(g, g.LastSeen);
+                if (g.Mode == GuardMode.Search) Face(g, g.LastSeen);
                 else g.Look = g.Looks[i];
                 break;
             }
@@ -1234,14 +1218,6 @@ public sealed class Game
             moving = true;
             Heading = d;
             var target = Head.Step(d);
-            // An alerted guard that sees the head set off knows where it is going.
-            if (!Hidden && _vision.Contains(Head))
-                foreach (var g in Guards)
-                    if (g.IsAlerted && g.Position != target && VisibleCells(g).Contains(Head))
-                    {
-                        g.LastSeen = target;
-                        g.LastHeading = d;
-                    }
             _cold = Math.Max(0, _cold - 1);
             // A bite, or a guard in the way: the snake stays where it is.
             _landed = slid = MoveSnake(d);
@@ -1303,7 +1279,7 @@ public sealed class Game
         // A segment not out has not passed anyone.
         if (ReadySlot(PowerupKind.Pickpocket) is not { } slot || !IsSegmentOut(slot)) return;
         var at = CellOf(slot);
-        var marks = Guards.Where(g => !g.Picked && !g.IsTank && g.Mode is not (GuardMode.Chase or GuardMode.Search)
+        var marks = Guards.Where(g => !g.Picked && !g.IsTank && g.Mode != GuardMode.Chase
             && Math.Abs(g.Position.X - at.X) + Math.Abs(g.Position.Y - at.Y) == 1).ToList();
         if (marks.Count == 0) return;
         foreach (var g in marks)
@@ -1428,27 +1404,14 @@ public sealed class Game
                     Patrol(g);
                     break;
                 case GuardMode.Suss:
-                    // It stands for its pause on spotting the head, and again once it has got there.
+                    // It stands for its pause on spotting the head, then walks to where it saw it.
                     if (g.ModeClock > 0) { g.ModeClock--; break; }
-                    if (g.SussArrived)
-                    {
-                        // Nothing there: back to its route, setting off on this same step.
-                        g.SussArrived = false;
-                        g.ReturnIndex = ClosestRouteIndex(g);
-                        g.Mode = GuardMode.Return;
-                        ReturnStep(g);
-                    }
-                    else if (SussWalk(g, g.LastSeen))
-                    {
-                        g.SussArrived = true;
-                        Face(g, g.LastSeen);
-                        g.ModeClock = Math.Max(1, Config.SussPauseSteps);
-                    }
+                    WalkToward(g, g.LastSeen);
                     break;
                 case GuardMode.Chase:
-                    // Stands after a hit, then heads for the snake on the step the wait runs out.
+                    // Stands after a hit, then runs on on the step the wait runs out.
                     if (g.ModeClock > 0 && --g.ModeClock > 0) break;
-                    if (WalkToward(g, g.LastSeen)) FollowTrail(g);
+                    WalkToward(g, g.LastSeen);
                     break;
                 case GuardMode.Search:
                     if (--g.ModeClock <= 0)
@@ -1484,19 +1447,7 @@ public sealed class Game
         g.TurnDue = false;
         g.Mode = GuardMode.Patrol;
         // Its alert is over: spotting the snake again starts a fresh one.
-        g.ModeClock = g.Unseen = g.StepClock = 0;
-    }
-
-    /// <summary>
-    /// One step of a sussing guard's walk to <paramref name="target"/>. It stops one cell short (or where there
-    /// is no way on), and returns whether it is standing there.
-    /// </summary>
-    private bool SussWalk(Guard g, Cell target)
-    {
-        static bool Near(Cell a, Cell b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 1;
-        if (g.StepClock == 0 && (Near(g.Position, target) || NextStep(g, target) is null)) return true;
-        WalkToward(g, target);
-        return g.StepClock == 0 && Near(g.Position, target);
+        g.ModeClock = g.Blocked = g.StepClock = 0;
     }
 
     private void Patrol(Guard g)
@@ -1702,14 +1653,11 @@ public sealed class Game
         StopWalk(g);
         EndRattle(g);
         g.Mode = GuardMode.Suss;
-        g.SussArrived = false;
         // It keeps facing the way it was on the step it spots the head, and turns to look on its next step.
         g.HoldFacing = true;
         g.ModeClock = Math.Max(1, Config.SussPauseSteps);
-        g.Unseen = 0;
-        g.TargetHeld = false;
+        g.Blocked = 0;
         g.LastSeen = at;
-        g.LastHeading = Heading;
     }
 
     /// <summary>
@@ -1723,12 +1671,10 @@ public sealed class Game
         bool wasAlerted = Alerted;
         Alerted = true;
         g.Mode = GuardMode.Chase;
-        g.SussArrived = g.TargetHeld = false;
         g.HoldFacing = true;
         g.ModeClock = 0;
-        g.Unseen = 0;
+        g.Blocked = 0;
         g.LastSeen = Head;
-        g.LastHeading = Heading;
         // Upgraded twice, a shot guard never raised the alarm.
         if (Sentry(g) && LevelOf(PowerupKind.AutoSentry) >= 2) Alerted = wasAlerted;
     }
@@ -1749,9 +1695,8 @@ public sealed class Game
         else LoseTail(Config.GuardDamage);
         g.Mode = GuardMode.Chase;
         g.ModeClock = Math.Max(1, Config.HitWaitSteps);
-        g.Unseen = 0;
+        g.Blocked = 0;
         g.LastSeen = Head;
-        g.LastHeading = Heading;
         g.HitTurn = Turn;
         Face(g, Head);
         if (Length <= 1)
@@ -1877,17 +1822,6 @@ public sealed class Game
         g.Crossed = false;
         g.WalkFrom = g.WalkTo = g.Position;
         g.WalkProgress = 0;
-    }
-
-    /// <summary>
-    /// A chasing guard reached where it last saw the head without seeing it again: it looks the way the head was
-    /// heading and carries on that way, a cell at a time, until it spots it, runs into a wall or gives up.
-    /// </summary>
-    private void FollowTrail(Guard g)
-    {
-        g.Look = new Cell(g.LastHeading.Dx(), g.LastHeading.Dy());
-        var next = g.LastSeen.Step(g.LastHeading);
-        if (CanWalk(g, next) || next == Head) g.LastSeen = next;
     }
 
     private static void Face(Guard g, Cell at)
@@ -2137,12 +2071,33 @@ public sealed class Game
         return null;
     }
 
+    /// <summary>World steps an alerted guard waits on others in its way before it gives up.</summary>
+    private const int BlockedSteps = 3;
+
+    /// <summary>
+    /// Whether a standing alerted guard has got as far as it is going: onto the cell it last saw the head in,
+    /// beside it where another guard stands on it, or nowhere, with no way there or others holding it up too long.
+    /// </summary>
+    private bool RunIsOver(Guard g, bool worldStepped)
+    {
+        var mark = g.LastSeen;
+        if (g.Position == mark || !IsOpen(mark) || !Distances(g, mark, null).ContainsKey(g.Position)) return true;
+        if (NextStep(g, mark) is not null)
+        {
+            g.Blocked = 0;
+            return false;
+        }
+        if (Math.Abs(g.Position.X - mark.X) + Math.Abs(g.Position.Y - mark.Y) == 1 && Guards.Any(o => o != g && o.Position == mark)) return true;
+        if (worldStepped) g.Blocked++;
+        return g.Blocked >= BlockedSteps;
+    }
+
     /// <summary>
     /// Guards that see the head in their inner sight are alerted and chase it; in their outer sight they suss.
-    /// Sussing and chasing guards turn to keep it in view. A chasing guard that has not seen the head for
-    /// <see cref="GameConfig.LoseSightSteps"/> gives up and waits where it is.
+    /// Sussing and chasing guards turn to keep it in view, and remember the last cell they saw it in. One whose
+    /// run there is over with nothing in sight stands looking.
     /// </summary>
-    /// <param name="worldStepped">Whether the world took a step, so a chasing guard's lost-sight clock runs.</param>
+    /// <param name="worldStepped">Whether the world took a step, so guards turn and count the steps they are held up.</param>
     private void UpdateAlerts(bool worldStepped)
     {
         bool headSeen = !Hidden && _vision.Contains(Head), turned = false;
@@ -2160,7 +2115,7 @@ public sealed class Game
                 Spot(g, Head);
                 turned = true;
             }
-            else if (!sees && !g.IsAlerted && Config.TailSuss && TailSeenBy(g) is { } tail)
+            else if (!sees && !g.IsAlerted && g.Mode != GuardMode.Search && Config.TailSuss && TailSeenBy(g) is { } tail)
             {
                 Spot(g, tail);
                 turned = true;
@@ -2168,51 +2123,30 @@ public sealed class Game
             else if (g.IsAlerted)
             {
                 // Standing, an alerted guard turns to keep the head in view: towards it, or, once it has slipped
-                // out of sight, towards where it was last seen going.
+                // out of sight, towards where it was last seen.
                 var aim = sees ? Head : g.LastSeen;
-                // The step the head slips out of view, the guard saw where it went: it turns to its new cell,
-                // even mid-step, and heads there.
-                bool slipped = !sees && g.SawHead && g.Mode == GuardMode.Chase;
-                if (slipped)
-                {
-                    aim = g.LastSeen = Head;
-                    g.LastHeading = Heading;
-                }
-                if (!sees && g.SawHead && g.Mode == GuardMode.Suss && Config.HoldSussTarget) g.TargetHeld = true;
                 // A guard that has just spotted the head turns on its next world step, not before.
                 if (g.HoldFacing && worldStepped) g.HoldFacing = false;
-                if (!g.HoldFacing && (g.StepClock == 0 || slipped) && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
+                if (!g.HoldFacing && g.StepClock == 0 && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
                 {
                     Face(g, aim);
                     turned = true;
-                    sees = VisibleCells(g).Contains(Head);
+                    sees = headSeen && VisibleCells(g).Contains(Head);
                 }
-                if (sees && g.Mode == GuardMode.Suss && InAlertSight(g, Head))
+                if (sees)
                 {
-                    // Turning to look, it finds the head close: alerted.
-                    Alert(g);
-                    sees = true;
-                }
-                else if (sees && !(g.Mode == GuardMode.Suss && g.TargetHeld && Config.HoldSussTarget))
-                {
-                    // A sussing guard that sees the head somewhere new goes to look there instead.
-                    if (g.Mode == GuardMode.Suss && g.SussArrived && Head != g.LastSeen)
-                    {
-                        g.SussArrived = false;
-                        g.ModeClock = 0;
-                    }
-                    g.Unseen = 0;
+                    // Turning to look, a sussing guard may find the head close: alerted.
+                    if (g.Mode == GuardMode.Suss && InAlertSight(g, Head)) Alert(g);
                     g.LastSeen = Head;
-                    g.LastHeading = Heading;
+                    g.Blocked = 0;
                 }
-                else if (g.Mode == GuardMode.Chase && worldStepped && ++g.Unseen >= Math.Max(1, Config.LoseSightSteps))
+                else if (!g.HoldFacing && g.ModeClock == 0 && g.Rattled == 0 && g.StepClock == 0 && RunIsOver(g, worldStepped))
                 {
-                    StopWalk(g);
                     g.Mode = GuardMode.Search;
-                    g.ModeClock = Math.Max(1, Config.SearchSteps);
+                    g.ModeClock = Math.Max(1, Config.LookSteps);
+                    turned = true;
                 }
             }
-            g.SawHead = sees;
         }
         // A guard that spotted the head turned to face it: draw its cone the way it now looks.
         if (turned) UpdateVision(); // also clears the cone of a guard Auto Sentry shot

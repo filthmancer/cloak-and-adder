@@ -75,14 +75,15 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void GuardThatLosesSightSearchesThenReturnsToItsRoute()
+    public void GuardThatLosesSightRunsToTheMarkLooksAndReturns()
     {
         // The head three cells ahead, in the guard's inner sight: it is alerted at once.
-        var config = new GameConfig { LoseSightSteps = 1, GuardAlertSight = 3, GuardSussSight = 3 };
+        var config = new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 };
         var game = NewGame(config, spawn: new Cell(5, 6));
         var guard = game.Guards.Single();
         var modes = new List<GuardMode> { guard.Mode };
         config.GuardAlertSight = config.GuardSussSight = 0; // blind from now on (it is chasing), so the head is never seen again
+        game.Step(Dir.E);   // off the cell it is making for
 
         for (int t = 0; t < 300 && !(guard.Mode == GuardMode.Patrol && modes.Count > 1); t++)
         {
@@ -223,7 +224,6 @@ public class GuardAlertTests
 
         Assert.Equal(new Cell(11, 7), game.Head);
         Assert.Equal(new Cell(5, 3), guard.Position);
-        Assert.Equal(GuardMode.Suss, guard.Mode);   // it was chasing, so it watches the doorway
     }
 
     [Fact]
@@ -366,22 +366,22 @@ public class GuardAlertTests
     public void SussingGuardWalksOverToLookThenHeadsBack()
     {
         // The guard at (6, 3) looks south and sees the head on (6, 8), in its outer sight. Blinded from then on,
-        // it stands a step, walks over to stop one cell short of where it saw the head, looks a step, and goes back.
+        // it stands a step, walks to where it saw the head (the head having moved on), looks a step, and goes back.
         var config = new GameConfig { GuardAlertSight = 3, GuardSussSight = 3 };
         var game = NewGame(config, guardAt: new Cell(6, 3), spawn: new Cell(6, 8));
         var guard = game.Guards.Single();
         Assert.Equal(GuardMode.Suss, guard.Mode);
         config.GuardAlertSight = config.GuardSussSight = 0;
-        var trail = new List<(GuardMode Mode, Cell At)>();
+        game.Step(Dir.E);   // off the cell it is making for
+        var trail = new List<(GuardMode Mode, Cell At)> { (guard.Mode, guard.Position) };
         for (int t = 0; t < 60 && !(trail.Count > 0 && guard.Mode == GuardMode.Patrol); t++)
         {
             game.Step(null);
             trail.Add((guard.Mode, guard.Position));
         }
         Assert.Equal((GuardMode.Suss, new Cell(6, 3)), trail[0]);   // the pause on spotting
-        var sussing = trail.TakeWhile(s => s.Mode == GuardMode.Suss).Select(s => s.At).ToList();
-        Assert.Equal(new Cell(6, 7), sussing[^1]);                  // one cell short of the head
-        Assert.Equal(2, sussing.Count(c => c == new Cell(6, 7)));   // arrived, then stood a step
+        Assert.Equal((GuardMode.Search, new Cell(6, 8)), trail.First(s => s.Mode != GuardMode.Suss));   // on the mark, looking
+        Assert.Single(trail, s => s.Mode == GuardMode.Search);
         Assert.Equal(GuardMode.Patrol, guard.Mode);
         Assert.Equal(new Cell(6, 3), guard.Position);
         Assert.Equal(5, game.Length);
@@ -389,10 +389,10 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void ChasingGuardTurnsDiagonallyToTheHeadAsItLeavesView()
+    public void ChaserOnlyKnowsTheLastCellItSawTheHeadIn()
     {
         // A chaser at (2, 2) looking south at the head on (2, 7). The head runs east along row 7 and slips
-        // behind a wall at (5, 4..6); the guard turns (diagonally) to the cell it went to.
+        // behind a wall at (5, 4..6); the guard is left making for the last cell it saw it in.
         var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(2, 7) };
         for (int x = 0; x < level.Width; x++)
             for (int y = 0; y < level.Height; y++)
@@ -407,14 +407,12 @@ public class GuardAlertTests
         for (int t = 0; t < 80 && !slipped && game.Status == GameStatus.Playing; t++)
         {
             bool seen = game.Vision.Contains(game.Head);
+            var was = game.Head;
             game.Step(Dir.E);
             if (seen && !game.Vision.Contains(game.Head))
             {
                 slipped = true;
-                Assert.Equal(game.Head, guard.LastSeen);
-                var to = game.Head - guard.Position;
-                Assert.True(to.X != 0 && to.Y != 0);   // a diagonal turn
-                Assert.Equal(to.EighthAngle, guard.FacingAngle);
+                Assert.Equal(was, guard.LastSeen);
             }
         }
         Assert.True(slipped);

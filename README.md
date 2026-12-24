@@ -9,22 +9,22 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
 - Guards walk fixed patrol routes. Red cells are what they can see right now, in two shades: the
   dark red inner range, 2 cells ahead (`GameConfig.GuardAlertSight`), and the light red outer range,
   2 cells beyond that (`GameConfig.GuardSussSight`).
-- A guard that sees your head in its **outer** range susses (a yellow **?** over it). It keeps facing the
-  way it was on the step it spots you and turns to look on its next step; it stands for 1 step
-  (`GameConfig.SussPauseSteps`), then walks over to where it saw you, stopping one cell short of it and
-  looking at it. It stands there for 1 step and heads back to its route. If it sees your head again on
-  the way, somewhere new, it goes to look there instead. A sussing guard looks straight at where it saw
-  you as it walks, diagonals included.
-- A guard that sees your head in its **inner** range (a sussing one included, say as it arrives to look),
-  or that walks into your head, is **alerted**: a red **!** and it chases you at once, from its next step.
-  A chasing guard can look diagonally too, and turns to keep your head in view: on the step your head
-  slips out of its sight it turns to where the head went, and after that heads for that spot. It keeps
-  its facing while your head stays within its cone's angle, rather than snapping between two facings as
-  it walks. A guard back on patrol starts afresh. A guard never chases faster than you move. If it runs
-  into your head you lose a tail segment and it stands for 3 steps, so you can get away. Keep your head
-  out of its sight for 4 steps and it gives up: it waits where it is for 4 steps, walks back to the
-  closest point of its patrol route and carries on from there. A guard only chases inside its own room.
-  A sussing or chasing guard can be bitten from any side, even head-on: your head bumps it and stays
+- A guard only knows the last cell it saw your head in. That cell is marked, and the guard goes there.
+  If it sees your head again, the mark moves. It never follows you round a corner it did not see you take.
+- A guard that sees your head in its **outer** range susses (a yellow **?** over it and on the mark). It keeps
+  facing the way it was on the step it spots you and turns to look on its next step; it stands for 1 step
+  (`GameConfig.SussPauseSteps`), then walks to the mark.
+- A guard that sees your head in its **inner** range, or that walks into your head, is **alerted**: a red
+  **!** over it and on the mark, and it runs there at once, from its next step. A chasing guard can look
+  diagonally too, and turns to keep your head in view. It keeps its facing while your head stays within its
+  cone's angle, rather than snapping between two facings as it walks. A guard never chases faster than you
+  move. If it runs into your head you lose a tail segment and it stands for 3 steps, so you can get away.
+  A guard only chases inside its own room.
+- A guard that gets to the mark and cannot see you (or has no way there, or is held up by other guards for
+  3 steps) stands looking for 1 step (`GameConfig.LookSteps`), a **?** over it. It is no longer alerted then,
+  so this is the time to get it from the side or behind. After that it walks back to the closest point of its
+  patrol route and carries on from there.
+- A sussing or chasing guard can be bitten from any side, even head-on: your head bumps it and stays
   put, and a chasing guard strikes back on the same step (it costs you a tail segment; a sussing guard
   does not), and the second bump (`GameConfig.GuardHitPoints`) kills it: your head moves into its cell
   and eats it, as from behind, so you are never stuck facing one. Tanks still cannot be bitten.

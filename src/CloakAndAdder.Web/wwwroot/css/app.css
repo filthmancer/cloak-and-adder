@@ -160,8 +160,10 @@ html, body {
 .guard-target { fill: none; stroke: var(--keycard); stroke-width: .06; stroke-dasharray: .14 .1; }
 /* The way it means to walk there. */
 .guard-path { fill: none; stroke: var(--keycard); stroke-width: .05; stroke-linejoin: round; stroke-linecap: round; opacity: .55; }
-/* The head's outline where a sussing guard last saw it. */
+/* The cell an alerted guard last saw the head in, where it is going: "?" coming to look, "!" chasing. */
 .last-seen { fill: none; stroke: var(--keycard); stroke-width: .07; stroke-linecap: round; stroke-dasharray: 0 .14; }
+.last-seen.chase { stroke: var(--guard); }
+.last-seen-mark { opacity: .8; }
 .guard-nose { fill: #fff; }
 
 .hud {
