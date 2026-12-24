@@ -405,8 +405,13 @@
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
-                <span class="hud-line" aria-label="@HudLabel(game)">@if (_testRoom is null) {<text>@_levelNumber/@RunLevels - </text>}@MedalIcon(MedalNow(game)) @HudMoves(game)</span>
-                <span class="hud-items">
+                @* The level of the run and the facility it is in, then points and keycards. *@
+                <span class="hud-line">
+                    @if (_testRoom is null)
+                    {
+                        <span aria-label="Level @_levelNumber of @RunLevels">@_levelNumber/@RunLevels</span>
+                        <span class="run-name" title="@_runName">@_runName</span>
+                    }
                     <span class="points" aria-label="Points: @(_points + game.IntelCollected * IntelPoints)">@(_points + game.IntelCollected * IntelPoints)<span class="pts-unit">pts</span></span>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
@@ -417,6 +422,22 @@
                             }
                         </span>
                     }
+                </span>
+                @* The objectives, then the medal and the moves against its limit. *@
+                <span class="hud-objectives">
+                    @foreach (var o in game.Level.Objectives)
+                    {
+                        bool done = game.IsDone(o), broken = o == Objective.NoTrace ? !done : o == Objective.RetrieveBriefcase && game.BriefcaseLost;
+                        string label = ObjectiveLabel(game, o);
+                        <span class="objective @(broken ? "failed" : done ? "done" : null)" role="img" aria-label="@label" title="@label">
+                            @ObjectiveIcon(o, broken)
+                            @if (o == Objective.CollectAllIntel)
+                            {
+                                <span>@game.IntelCollected/@game.Level.Intel.Count</span>
+                            }
+                        </span>
+                    }
+                    <span class="hud-moves" role="img" aria-label="@MovesLabel(game)" title="@MovesLabel(game)">@MedalIcon(MedalNow(game)) @HudMoves(game)</span>
                 </span>
             </span>
             <span class="hud-buttons">
@@ -444,20 +465,6 @@
                 <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
                 </button>
-            </span>
-            <span class="hud-objectives">
-                @foreach (var o in game.Level.Objectives)
-                {
-                    bool done = game.IsDone(o), broken = o == Objective.NoTrace ? !done : o == Objective.RetrieveBriefcase && game.BriefcaseLost;
-                    string label = ObjectiveLabel(game, o);
-                    <span class="objective @(broken ? "failed" : done ? "done" : null)" role="img" aria-label="@label" title="@label">
-                        @ObjectiveIcon(o, broken)
-                        @if (o == Objective.CollectAllIntel)
-                        {
-                            <span>@game.IntelCollected/@game.Level.Intel.Count</span>
-                        }
-                    </span>
-                }
             </span>
             }
         </div>
@@ -1507,6 +1514,8 @@
     private const int RunLevels = 4;
     /// <summary>The title screen, shown when the page loads, until Start begins a run.</summary>
     private bool _titleOpen = true;
+    /// <summary>The facility this run breaks into, named once for all its levels.</summary>
+    private string _runName = "";
     /// <summary>Rooms the levels already cleared this run were built from.</summary>
     private readonly HashSet<string> _runRooms = new();
     /// <summary>Intel collected in the levels already cleared this run.</summary>
@@ -1541,6 +1550,7 @@
         _debugShop = null;
         _points = 0;
         _runRooms.Clear();
+        _runName = LevelGenerator.FacilityName(Random.Shared);
         _runIntel = 0;
         _runNoTrace = 0;
         _runBriefcases = 0;
@@ -1687,8 +1697,8 @@
     /// <summary>The header's move count against the current medal's limit, as "37 / 105".</summary>
     private static string HudMoves(Game game) => MedalLimit(game) is { } limit ? $"{game.Moves} / {limit}" : $"{game.Moves}";
 
-    private string HudLabel(Game game) => (_testRoom is null ? $"Level {_levelNumber} of {RunLevels}, " : "")
-        + $"{game.Moves} moves, {(MedalNow(game) == Medal.None ? "no" : MedalName(MedalNow(game)))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
+    private static string MovesLabel(Game game) =>
+        $"{game.Moves} moves, {(MedalNow(game) == Medal.None ? "no" : MedalName(MedalNow(game)))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
 
     private static string MedalName(Medal medal) => medal.ToString().ToLowerInvariant();
 

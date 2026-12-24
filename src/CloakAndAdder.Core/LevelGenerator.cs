@@ -17,6 +17,21 @@ public static class LevelGenerator
     public static Level GenerateSized(RoomPool pool, int seed, int rooms, int intel = 0, IReadOnlyCollection<string>? avoid = null) =>
         Generate(pool, seed, rooms - rooms / 4, intel, avoid, rooms / 4);
 
+    /// <summary>A two-word name for the facility a run breaks into.</summary>
+    public static string FacilityName(Random rng) => $"{NameFirsts[rng.Next(NameFirsts.Length)]} {NameSeconds[rng.Next(NameSeconds.Length)]}";
+
+    private static readonly string[] NameFirsts =
+    {
+        "Hollow", "Silent", "Iron", "Pale", "Crimson", "Frozen", "Black", "Amber", "Broken", "Obsidian",
+        "Sleeping", "Burning", "Glass", "Sunken", "Ashen", "Cobalt", "Feral", "Winter", "Blind", "Scarlet",
+    };
+
+    private static readonly string[] NameSeconds =
+    {
+        "Gideon", "Jericho", "Babel", "Lazarus", "Orchard", "Cradle", "Anvil", "Meridian", "Sanctum", "Citadel",
+        "Harbour", "Reliquary", "Nimrod", "Solomon", "Vigil", "Lantern", "Bastion", "Tabernacle", "Cain", "Spire",
+    };
+
     /// <param name="intel">How much intel the level holds: reward spots first, then topped up at random.</param>
     /// <param name="avoid">Room ids to leave out where another room fits, such as those earlier levels of a run used.</param>
     public static Level Generate(RoomPool pool, int seed, int mainPathRooms, int intel = 0, IReadOnlyCollection<string>? avoid = null, int? branches = null)
