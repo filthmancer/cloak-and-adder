@@ -45,7 +45,9 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   tail segment if the grate is lit at the moment that move ends; a grate that glows faintly is
   going to be lit when your next move ends. Nothing else burns: not leaving a grate, not your
   tail crossing one, not a grate lighting while you rest on it. Your tail is your health: lose the last
-  segment and the run is over.
+  segment and the run is over. Some grates are always lit or never lit, until a button swaps them.
+- Conveyor belts carry whatever stands on them (your head, a guard or a crate) one cell each step, after
+  the snake has moved and the guards have stepped. A button starts a stopped one or stops a running one.
 - Only the room you are in is awake. Guards and fire grates in other rooms hold still, and those
   guards see nothing, until you enter. Leaving a room sends its living guards back to where they
   started, patrolling and unhurt.
@@ -303,10 +305,17 @@ can be a door slot.
   `intel[]`, which load as intel rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 4, delay 0). Guards ignore them. Tail segments lost per burn is
-  `GameConfig.GrateDamage` (1).
+  `GameConfig.GrateDamage` (1). `"mode"` is `"cycle"` (the default, as described), `"on"` (always lit) or `"off"`
+  (never lit); buttons put out an `on` or cycling grate and light an `off` one.
+- `conveyors[]`: conveyor belts on floor cells, `{"at":[x,y],"dir":"N"|"E"|"S"|"W"}`, running unless `"on":false`.
+  Each world step, after the guards, a running belt of the snake's room carries the head, a guard or a crate on it
+  one cell, if that cell is clear (the head is never carried back into its neck, a crate or guard never into a
+  doorway). A guard carried off its patrol walks back.
+- **Buttons and what they work:** doors, grates and conveyors are all triggered the same way, while every button
+  linked is pressed, and each takes `"hold":true` ("Remain activated" in the editor) to stay triggered for good.
 - `gates[]`: doors worked by buttons, on floor cells: `{"at":[x,y]}` starts shut, `"open":true` starts
   open. While every button linked to it is pressed, a door is triggered and the other way; with
-  `"hold":true` ("Keep state when triggered" in the editor) it stays triggered once it is, and its
+  `"hold":true` ("Remain activated" in the editor) it stays triggered once it is, and its
   buttons stay pressed with nothing on them. Shut, it blocks the snake,
   guards and sight like a wall; it never shuts on the snake or a guard, but waits until its cell is clear.
 - `crates[]`: pushable crates, `{"at":[x,y]}` on floor cells. Moving the head into one pushes it a cell,
@@ -315,9 +324,9 @@ can be a door slot.
   open like the snake does, and blocks guards and their sight like a wall. Place them with the Crate tool.
 - `buttons[]`: floor buttons, `{"at":[x,y],"links":[[x,y],...]}`, plus `"timer":n` (1 to 24) for one that stays
   pressed for n world steps after whatever is on it leaves (counted only while the snake is in its room). The snake presses one by lying on it
-  (any segment). Each link is the cell of a door (links to other buttons, from older rooms, are
+  (any segment). Each link is the cell of a door, grate or conveyor (links to other buttons, from older rooms, are
   dropped). In the editor, place them with the Button and Door tools, then
-  drag from a button onto a door to link it (again to unlink); dragging a button onto empty
+  drag from a button onto one to link it (again to unlink); dragging a button onto empty
   floor moves it.
 
 Rewards are filled before any door is locked, going through the level's reward spots in random order:

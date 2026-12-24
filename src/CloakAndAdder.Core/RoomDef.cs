@@ -28,17 +28,40 @@ public sealed record GuardDef(IReadOnlyList<Cell> Path, IReadOnlyList<int> Waits
 }
 
 /// <summary>
-/// A fire grate in a room template. It is floor that burns in a repeating cycle: lit for
-/// <see cref="On"/> turns, then cold for <see cref="Off"/> turns, starting after <see cref="Delay"/> turns.
+/// Anything floor buttons can work: a door, a fire grate or a conveyor belt. It is triggered while every button
+/// linked to it is pressed, and each kind says what that does to the way it starts. With <see cref="Hold"/>
+/// ("remain activated"), once triggered it stays that way, and its buttons stay pressed.
 /// </summary>
-public sealed record GrateDef(Cell At, int On, int Off, int Delay)
+public abstract record LinkedDef(Cell At, bool Hold);
+
+/// <summary>Always lit, never lit, or lit on and off in turn. A triggered grate that cycles is out.</summary>
+public enum GrateMode { Cycle, On, Off }
+
+/// <summary>
+/// A fire grate in a room template: floor that burns. One that cycles is lit for
+/// <see cref="GameConfig.GrateLitSteps"/> turns (the same for every grate), then cold for <see cref="Off"/> turns, starting
+/// after <see cref="Delay"/> turns. Triggered, an on grate and a cycling one go out, and an off one lights.
+/// </summary>
+public sealed record GrateDef(Cell At, int Off, int Delay, GrateMode Mode = GrateMode.Cycle, bool Hold = false) : LinkedDef(At, Hold)
 {
-    public bool IsActive(int turn) => turn >= Delay && (turn - Delay) % (On + Off) < On;
+    public bool IsActive(int turn, int litSteps, bool triggered = false) => Mode switch
+    {
+        GrateMode.On => !triggered,
+        GrateMode.Off => triggered,
+        _ => !triggered && turn >= Delay && (turn - Delay) % (litSteps + Off) < litSteps,
+    };
 }
 
 /// <summary>
+/// A conveyor belt in a room template: floor that, while running, carries whatever stands on it (a guard, a
+/// crate or the snake's head) one cell <see cref="Dir"/> each world step. Triggered, a running one stops and a
+/// stopped one runs.
+/// </summary>
+public sealed record ConveyorDef(Cell At, Dir Dir, bool On = true, bool Hold = false) : LinkedDef(At, Hold);
+
+/// <summary>
 /// A floor button in a room template. The snake presses it by lying on it, a guard by standing on it. Each cell in <see cref="Links"/>
-/// is a door it helps work: a door triggers only while every button linked to it is pressed. It stays pressed for
+/// is a <see cref="LinkedDef"/> it helps work: one triggers only while every button linked to it is pressed. It stays pressed for
 /// <see cref="Timer"/> world steps after whatever was on it leaves.
 /// </summary>
 public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links, int Timer = 0)
@@ -48,11 +71,10 @@ public sealed record ButtonDef(Cell At, IReadOnlyList<Cell> Links, int Timer = 0
 
 /// <summary>
 /// A door worked by buttons (a "gate" in room data, to keep it apart from the doorways between rooms). It
-/// starts open or shut, and is the other way while triggered (every button linked to it pressed). With
-/// <see cref="Hold"/>, once triggered it stays that way, and its buttons stay pressed. Shut, it blocks the
+/// starts open or shut, and is the other way while triggered (every button linked to it pressed). Shut, it blocks the
 /// snake, guards and sight like a wall. It does not shut while anything stands in it.
 /// </summary>
-public sealed record GateDef(Cell At, bool Open, bool Hold = false);
+public sealed record GateDef(Cell At, bool Open, bool Hold = false) : LinkedDef(At, Hold);
 
 /// <summary>What a reward spot can hold: one item, or <see cref="Random"/> for either.</summary>
 public enum RewardItem { Random, Intel, Keycard }
@@ -73,7 +95,7 @@ public sealed record RewardDef(Cell At, RewardItem Item)
 /// generator opens one slot they both have and walls up the rest of the border.
 ///
 /// Tile characters: '#' wall, '.' floor, 'S' possible snake spawn, 'X' possible exit,
-/// 'k' a keycard-only reward spot (rooms from before rewards). Guards, fire grates, buttons, gates and
+/// 'k' a keycard-only reward spot (rooms from before rewards). Guards, fire grates, conveyors, buttons, gates and
 /// rewards are listed separately and sit on floor tiles.
 ///
 /// Times (guard waits, grate cycles) are in steps, the game's one unit of time: one snake move, or one
@@ -110,6 +132,9 @@ public sealed class RoomDef
     public IReadOnlyList<GrateDef> Grates { get; init; } = Array.Empty<GrateDef>();
     public IReadOnlyList<ButtonDef> Buttons { get; init; } = Array.Empty<ButtonDef>();
     public IReadOnlyList<GateDef> Gates { get; init; } = Array.Empty<GateDef>();
+    public IReadOnlyList<ConveyorDef> Conveyors { get; init; } = Array.Empty<ConveyorDef>();
+    /// <summary>Everything in the room that buttons can work.</summary>
+    public IEnumerable<LinkedDef> Linked => Gates.Concat<LinkedDef>(Grates).Concat(Conveyors);
     /// <summary>Pushable crates, by the floor cell each starts on.</summary>
     public IReadOnlyList<Cell> Crates { get; init; } = Array.Empty<Cell>();
     /// <summary>Interior wall cells a Sledgehammer can smash.</summary>
@@ -184,6 +209,7 @@ public sealed class RoomDef
             Grates = Grates.Select(g => g with { At = Map(g.At) }).ToList(),
             Buttons = Buttons.Select(b => b with { At = Map(b.At), Links = b.Links.Select(Map).ToList() }).ToList(),
             Gates = Gates.Select(g => g with { At = Map(g.At) }).ToList(),
+            Conveyors = Conveyors.Select(c => c with { At = Map(c.At), Dir = MapDir(c.Dir) }).ToList(),
             Crates = Crates.Select(Map).ToList(),
             Breakables = Breakables.Select(Map).ToList(),
             Rewards = Rewards.Select(r => r with { At = Map(r.At) }).ToList(),
@@ -303,6 +329,7 @@ public sealed class RoomDef
             }
         }
 
+        static bool True(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
         var grates = new List<GrateDef>();
         if (e.TryGetProperty("grates", out var gratesEl) && gratesEl.ValueKind == JsonValueKind.Array)
         {
@@ -314,12 +341,16 @@ public sealed class RoomDef
                     throw Bad($"fire grate [{c.X},{c.Y}] is not on a floor tile inside the room.");
                 int Num(string name, int fallback, int min) =>
                     g.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? Time(v.GetInt32(), min) : fallback;
-                // A grate keeps its cycle's length when its times are scaled: off is what is left of the cycle.
-                int on = Num("on", 1, 1), off = Num("off", 4, 1);
-                if (g.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.Number
-                    && g.TryGetProperty("off", out var offEl) && offEl.ValueKind == JsonValueKind.Number)
-                    off = Math.Max(1, Time(onEl.GetInt32() + offEl.GetInt32(), 2) - on);
-                grates.Add(new GrateDef(c, on, off, Num("delay", 0, 0)));
+                // Rooms from before the lit time was one global setting say how long each grate is lit ("on"). Such a grate
+                // keeps its cycle's length at 1 step lit: the rest of the cycle is off.
+                int off = Num("off", 4, 1);
+                if (g.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.Number)
+                {
+                    int rawOff = g.TryGetProperty("off", out var offEl) && offEl.ValueKind == JsonValueKind.Number ? offEl.GetInt32() : 0;
+                    off = Math.Max(1, (rawOff > 0 ? Time(onEl.GetInt32() + rawOff, 2) : Time(onEl.GetInt32(), 1) + off) - 1);
+                }
+                var mode = (Str(g, "mode") ?? "").ToLowerInvariant() switch { "on" => GrateMode.On, "off" => GrateMode.Off, _ => GrateMode.Cycle };
+                grates.Add(new GrateDef(c, off, Num("delay", 0, 0), mode, True(g, "hold")));
             }
         }
 
@@ -332,8 +363,14 @@ public sealed class RoomDef
         var gates = new List<GateDef>();
         if (e.TryGetProperty("gates", out var gatesEl) && gatesEl.ValueKind == JsonValueKind.Array)
             foreach (var g in gatesEl.EnumerateArray())
-                gates.Add(new GateDef(FloorCell(g.GetProperty("at"), "door"), g.TryGetProperty("open", out var o) && o.ValueKind == JsonValueKind.True,
-                    g.TryGetProperty("hold", out var h) && h.ValueKind == JsonValueKind.True));
+                gates.Add(new GateDef(FloorCell(g.GetProperty("at"), "door"), True(g, "open"), True(g, "hold")));
+        // Conveyors: {"at":[x,y],"dir":"N"|"E"|"S"|"W"} on floor cells, running unless "on" is false.
+        var conveyors = new List<ConveyorDef>();
+        if (e.TryGetProperty("conveyors", out var beltsEl) && beltsEl.ValueKind == JsonValueKind.Array)
+            foreach (var c in beltsEl.EnumerateArray())
+                conveyors.Add(new ConveyorDef(FloorCell(c.GetProperty("at"), "conveyor"),
+                    DirExtensions.Parse((Str(c, "dir") is { Length: > 0 } d ? d : "N")[0]) ?? Dir.N,
+                    !(c.TryGetProperty("on", out var run) && run.ValueKind == JsonValueKind.False), True(c, "hold")));
         var buttons = new List<ButtonDef>();
         if (e.TryGetProperty("buttons", out var buttonsEl) && buttonsEl.ValueKind == JsonValueKind.Array)
             foreach (var b in buttonsEl.EnumerateArray())
@@ -343,8 +380,8 @@ public sealed class RoomDef
                 int timer = b.TryGetProperty("timer", out var time) && time.ValueKind == JsonValueKind.Number ? Math.Clamp(time.GetInt32(), 0, ButtonDef.MaxTimer) : 0;
                 buttons.Add(new ButtonDef(FloorCell(b.GetProperty("at"), "button"), links, timer));
             }
-        // A link only counts if it points at a door (older rooms also linked buttons to buttons; those are dropped).
-        var linkable = gates.Select(g => g.At).ToHashSet();
+        // A link only counts if it points at something buttons work (older rooms also linked buttons to buttons; those are dropped).
+        var linkable = gates.Select(g => g.At).Concat(grates.Select(g => g.At)).Concat(conveyors.Select(c => c.At)).ToHashSet();
         buttons = buttons.Select(b => b with { Links = b.Links.Where(t => t != b.At && linkable.Contains(t)).Distinct().ToList() }).ToList();
 
         // Crates: {"at":[x,y]} on floor cells, one per cell.
@@ -386,6 +423,7 @@ public sealed class RoomDef
         {
             Buttons = buttons,
             Gates = gates,
+            Conveyors = conveyors,
             Crates = crates.Distinct().ToList(),
             Breakables = breakables.Distinct().ToList(),
             Rewards = rewards.Select(r => new RewardDef(r.Key, r.Value)).ToList(),

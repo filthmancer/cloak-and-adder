@@ -78,7 +78,7 @@ static string PoolJson(IEnumerable<JsonElement> rooms) =>
 
 static string RoomJson(JsonElement r, string p)
 {
-    var known = new HashSet<string> { "id", "v", "type", "doors", "doorCells", "tiles", "grates", "gates", "buttons", "crates", "rewards", "coins", "guards" };
+    var known = new HashSet<string> { "id", "v", "type", "doors", "doorCells", "tiles", "grates", "conveyors", "gates", "buttons", "crates", "rewards", "coins", "guards" };
     string Prop(string name) => r.TryGetProperty(name, out var v) ? Compact(v) : "null";
     bool NonEmpty(string name) => r.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0;
     string List(string name) => "[" + string.Join(", ", r.GetProperty(name).EnumerateArray().Select(Compact)) + "]";
@@ -89,7 +89,7 @@ static string RoomJson(JsonElement r, string p)
     sb.Append($"{p}  \"tiles\": [\n");
     sb.Append(string.Join(",\n", r.GetProperty("tiles").EnumerateArray().Select(t => $"{p}    {Compact(t)}")));
     sb.Append($"\n{p}  ],\n");
-    foreach (var name in new[] { "grates", "gates", "buttons", "crates", "rewards", "coins" })
+    foreach (var name in new[] { "grates", "conveyors", "gates", "buttons", "crates", "rewards", "coins" })
         if (NonEmpty(name)) sb.Append($"{p}  \"{name}\": {List(name)},\n");
     foreach (var extra in r.EnumerateObject().Where(x => !known.Contains(x.Name)))
         sb.Append($"{p}  {JsonSerializer.Serialize(extra.Name)}: {Compact(extra.Value)},\n");

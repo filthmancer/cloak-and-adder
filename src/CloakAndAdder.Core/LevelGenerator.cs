@@ -214,7 +214,7 @@ public static class LevelGenerator
     {
         if (level.Intel.Count >= count) return;
         var taken = new HashSet<Cell>(level.Crates.Concat(level.Buttons.Keys).Concat(level.Gates.Keys)
-            .Concat(level.Keycards.Keys).Concat(level.RewardSpots.Select(r => r.At)).Concat(level.Grates.Select(g => g.At))
+            .Concat(level.Keycards.Keys).Concat(level.RewardSpots.Select(r => r.At)).Concat(level.Grates.Select(g => g.At)).Concat(level.Conveyors.Keys)
             .Concat(level.Guards.Select(g => g.Route[0])).Append(level.Spawn));
         var roomsWithIntel = level.Intel.Select(Level.RoomOriginOf).ToHashSet();
         var free = new List<Cell>();
@@ -367,6 +367,8 @@ public static class LevelGenerator
                 if (ch is 'S' or 'X') marks.Add((ch, world));
             }
         level.Grates.AddRange(room.Grates.Select(g => g with { At = origin + g.At }));
+        foreach (var c in room.Conveyors) level.Conveyors[origin + c.At] = c with { At = origin + c.At };
+        foreach (var l in room.Linked.Where(l => l.Hold)) level.Holds.Add(origin + l.At);
         foreach (var b in room.Buttons)
         {
             level.Buttons[origin + b.At] = b.Links.Select(t => origin + t).ToList();
@@ -375,7 +377,6 @@ public static class LevelGenerator
         foreach (var g in room.Gates)
         {
             level.Gates[origin + g.At] = g.Open;
-            if (g.Hold) level.HoldGates.Add(origin + g.At);
         }
         foreach (var c in room.Crates) level.Crates.Add(origin + c);
         foreach (var c in room.Breakables) level.Breakables.Add(origin + c);

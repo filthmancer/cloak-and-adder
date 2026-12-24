@@ -16,7 +16,7 @@ public class StuckTests
     public void WaitingOnALitGrateBurns()
     {
         var level = Room(new Cell(5, 1), c => c.X is > 0 and < 10 && c.Y is > 0 and < 10);
-        level.Grates.Add(new GrateDef(new Cell(5, 3), 1, 0, 0));
+        level.Grates.Add(new GrateDef(new Cell(5, 3), 0, 0));
         var game = new Game(level, length: 4);
         game.Step(Dir.S);
         game.Step(Dir.S);

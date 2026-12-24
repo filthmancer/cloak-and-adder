@@ -42,6 +42,8 @@ public sealed class GameConfig
     /// than everything else.
     /// </summary>
     public int EnvironmentFactor { get; set; } = 1;
+    /// <summary>World steps every fire grate stays lit in each of its cycles.</summary>
+    public int GrateLitSteps { get; set; } = 1;
     /// <summary>Tail segments lost each time a lit fire grate burns the snake.</summary>
     public int GrateDamage { get; set; } = 1;
     /// <summary>Intel every level holds at least, before the per-level intel.</summary>
@@ -350,7 +352,7 @@ public sealed class Game
         foreach (var (gate, open) in level.Gates)
             if (!open) _shut.Add(gate);
         _restoreRoom = RememberRoom();
-        UpdateGates();
+        UpdateLinks();
         UpdateVision();
         UpdateAlerts(false);
         // A guard beside the spawn can shut the snake in before its first move.
@@ -617,6 +619,7 @@ public sealed class Game
         var real = Guards.ToList();
         var copies = real.Select(g => g.Copy()).ToList();
         int turn = Turn, roomTurn = RoomTurn(ActiveRoom);
+        var crates = _crates.ToArray();
         Guards.Clear();
         Guards.AddRange(copies);
         _peeking = true;
@@ -625,6 +628,7 @@ public sealed class Game
             for (int i = 0; i < steps; i++)
             {
                 StepWorld();
+                RunConveyors(head: false);
                 look(real, copies);
             }
         }
@@ -635,6 +639,8 @@ public sealed class Game
             Guards.AddRange(real);
             Turn = turn;
             _roomTurns[ActiveRoom] = roomTurn;
+            _crates.Clear();
+            _crates.UnionWith(crates);
         }
     }
 
@@ -742,7 +748,7 @@ public sealed class Game
     private void AfterAbility()
     {
         // Ouroboros can change rooms, which sends guards home, on or off buttons.
-        UpdateGates();
+        UpdateLinks();
         UpdateVision();
         if (Level[Head] == Tile.Exit) { Status = GameStatus.Escaped; return; }
         UpdateAlerts(false);
@@ -761,7 +767,7 @@ public sealed class Game
         }
         if (Level.RoomOriginOf(Head) == ActiveRoom) return;
         // Doors as the snake leaves them, to judge who can get home.
-        UpdateGates();
+        UpdateLinks();
         // The doorway it left by: its segment nearest the head on a wall line, or just behind the head.
         _echo = null;
         SendHome(ActiveRoom, _snake.Where(Level.IsOnRoomBorder).Append(Head.Step(Heading.Opposite())).First());
@@ -936,9 +942,16 @@ public sealed class Game
     /// <summary>Rations still lying in the level. The head eats one by moving onto it: a meal, like a guard.</summary>
     public IReadOnlyCollection<Cell> Rations => _rations;
 
-    private readonly HashSet<Cell> _shut = new(), _pressed = new(), _held = new();
+    private readonly HashSet<Cell> _shut = new(), _pressed = new(), _held = new(), _triggered = new();
     /// <summary>World steps each timed button stays pressed once nothing is on it.</summary>
     private readonly Dictionary<Cell, int> _timers = new();
+    /// <summary>
+    /// Whether the door, grate or conveyor at <paramref name="c"/> is triggered now: every button linked to it is
+    /// pressed, or it remains activated and has been triggered once.
+    /// </summary>
+    public bool IsTriggered(Cell c) => _triggered.Contains(c);
+    /// <summary>Whether the conveyor carries what stands on it now.</summary>
+    public bool IsRunning(ConveyorDef belt) => belt.On != IsTriggered(belt.At);
     /// <summary>Whether a button-worked door is open now.</summary>
     public bool IsGateOpen(Cell c) => Level.Gates.ContainsKey(c) && !_shut.Contains(c);
     /// <summary>Whether a button is pressed: something lies on it, its timer is running, or it triggered a door that keeps its state.</summary>
@@ -947,16 +960,17 @@ public sealed class Game
     public bool IsActive(Cell button) => _pressed.Contains(button);
 
     /// <summary>
-    /// Presses the buttons the snake, a crate or a guard is on, and opens or shuts the doors: a door is triggered while every
-    /// button linked to it is pressed. A door that keeps its state stays triggered once it is, holding its
-    /// buttons down. A door that would shut on anything standing there (the snake, a crate or a guard) stays open until its cell is clear.
+    /// Presses the buttons the snake, a crate or a guard is on, and triggers what they are linked to: that is while every
+    /// button linked to it is pressed. One that remains activated stays triggered once it is, holding its
+    /// buttons down. A door is the other way from how it starts while triggered, but one that would shut on anything
+    /// standing there (the snake, a crate or a guard) stays open until its cell is clear.
     /// A timed button stays pressed for that many world steps after it is left; <paramref name="tick"/> counts one
     /// of them off the buttons of the room the snake is in.
     /// </summary>
-    private void UpdateGates(bool tick = false)
+    private void UpdateLinks(bool tick = false)
     {
         if (Level.Buttons.Count == 0 && Level.Gates.Count == 0) return;
-        var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (Button: b.Key, Gate: t))).ToLookup(l => l.Gate, l => l.Button);
+        var feeds = Level.Buttons.SelectMany(b => b.Value.Select(t => (Button: b.Key, Target: t))).ToLookup(l => l.Target, l => l.Button);
         _pressed.Clear();
         foreach (var b in Level.Buttons.Keys)
         {
@@ -975,18 +989,115 @@ public sealed class Game
                 }
             }
         }
-        foreach (var gate in Level.Gates.Keys)
-            if (!_held.Contains(gate) && Level.HoldGates.Contains(gate) && feeds[gate].Any() && feeds[gate].All(_pressed.Contains))
-                _held.Add(gate);
-        foreach (var gate in _held) _pressed.UnionWith(feeds[gate]);
+        foreach (var target in feeds)
+            if (Level.Holds.Contains(target.Key) && target.All(_pressed.Contains))
+                _held.Add(target.Key);
+        foreach (var target in _held) _pressed.UnionWith(feeds[target]);
+        _triggered.Clear();
+        _triggered.UnionWith(_held);
+        _triggered.UnionWith(feeds.Where(t => t.All(_pressed.Contains)).Select(t => t.Key));
         foreach (var (gate, startsOpen) in Level.Gates)
         {
-            bool triggered = _held.Contains(gate) || (feeds[gate].Any() && feeds[gate].All(_pressed.Contains));
-            bool shut = startsOpen == triggered;
+            bool shut = startsOpen == _triggered.Contains(gate);
             if (shut && (_snake.Contains(gate) || _crates.Contains(gate) || Guards.Any(g => g.Position == gate))) shut = false;
             if (shut) _shut.Add(gate); else _shut.Remove(gate);
         }
     }
+
+    /// <summary>Whether the head can be carried one cell <paramref name="dir"/>: not back into its neck, and only into a clear cell.</summary>
+    private bool CanCarryHead(Dir dir)
+    {
+        var to = Head.Step(dir);
+        if (Backwards(dir) || !IsOpen(to) || Guards.Any(g => g.Position == to)) return false;
+        // The tail tip moves out of the way unless the snake is still growing.
+        int solid = _snake.Count < Length ? _snake.Count : _snake.Count - 1;
+        return _snake.IndexOf(to) is var i && (i < 0 || i >= solid);
+    }
+
+    /// <summary>Whether a standing guard can be carried one cell <paramref name="dir"/>: it stays in its room, out of doorways.</summary>
+    private bool CanCarry(Guard g, Dir dir)
+    {
+        var to = g.Position.Step(dir);
+        return IsOpen(to) && to != Head && !Level.IsOnRoomBorder(to) && Level.RoomOriginOf(to) == g.Room && !Guards.Any(o => o.Position == to);
+    }
+
+    /// <summary>
+    /// A guard is carried a cell. Alerted, it goes on from there. On patrol, carried to the next cell of its route it
+    /// is simply further along, and anywhere else it walks back to its route.
+    /// </summary>
+    private void Carry(Guard g, Dir dir)
+    {
+        var to = g.Position.Step(dir);
+        g.Position = to;
+        StopWalk(g);
+        g.TurnDue = false;
+        if (g.Mode == GuardMode.Patrol)
+        {
+            if (g.Detour < 0 && g.Route.Count > 1 && to == g.Route[g.RouteAt(1)])
+            {
+                g.RouteIndex = g.RouteAt(1);
+                g.TurnDue = !g.Reversed;
+            }
+            else
+            {
+                g.Detour = -1;
+                g.ReturnIndex = ClosestRouteIndex(g);
+                g.Mode = GuardMode.Return;
+            }
+        }
+        Envenom(g);
+    }
+
+    /// <summary>A guard on the cell, done walking: one still on its way there is carried once it arrives.</summary>
+    private Guard? StandingGuard(Cell c) => Guards.FirstOrDefault(g => g.Position == c && g.WalkTo == g.WalkFrom);
+
+    /// <summary>
+    /// The running conveyors of the room the snake is in carry what stands on them one cell each, after the snake's
+    /// move and the guards' steps. Each thing is carried once however many belts lie ahead, and one in the way of
+    /// another goes first if it can.
+    /// </summary>
+    private void RunConveyors(bool head)
+    {
+        var room = ActiveRoom;
+        var belts = Level.Conveyors.Values.Where(b => Level.RoomOriginOf(b.At) == room && IsRunning(b)).ToList();
+        if (belts.Count == 0) return;
+        var crates = belts.Where(b => _crates.Contains(b.At)).ToList();
+        var guards = belts.Select(b => (Belt: b, Guard: StandingGuard(b.At))).Where(r => r.Guard != null).ToList();
+        var under = head ? belts.FirstOrDefault(b => b.At == Head) : null;
+        bool moved;
+        do
+        {
+            moved = false;
+            for (int i = crates.Count - 1; i >= 0; i--)
+                if (CanPush(crates[i].At, crates[i].Dir))
+                {
+                    _crates.Remove(crates[i].At);
+                    _crates.Add(crates[i].At.Step(crates[i].Dir));
+                    crates.RemoveAt(i);
+                    moved = true;
+                }
+            for (int i = guards.Count - 1; i >= 0; i--)
+                if (CanCarry(guards[i].Guard!, guards[i].Belt.Dir))
+                {
+                    Carry(guards[i].Guard!, guards[i].Belt.Dir);
+                    guards.RemoveAt(i);
+                    moved = true;
+                }
+            // Last, as it can take the snake into another room.
+            if (under != null && CanCarryHead(under.Dir))
+            {
+                Advance(Head.Step(under.Dir), under.Dir);
+                under = null;
+                // Carried onto a grate, the head burns as when it moves there.
+                _landed = true;
+                moved = true;
+            }
+        } while (moved && ActiveRoom == room);
+    }
+
+    /// <summary>Whether a belt in this room would move something on the next world step.</summary>
+    private bool BeltsCanCarry() => Level.Conveyors.Values.Any(b => Level.RoomOriginOf(b.At) == ActiveRoom && IsRunning(b)
+        && (b.At == Head && CanCarryHead(b.Dir) || _crates.Contains(b.At) && CanPush(b.At, b.Dir) || StandingGuard(b.At) is { } g && CanCarry(g, b.Dir)));
 
     /// <summary>Whether the snake can move this way on its next step.</summary>
     public bool CanMove(Dir dir) => CanMove(dir, stayersOnly: false);
@@ -1084,8 +1195,8 @@ public sealed class Game
             return;
         }
         // With every awake guard posted for good, no turn changes anything.
-        // A running button timer can change a door too.
-        bool changing = Guards.Any(g => IsAwake(g) && !IsFixed(g)) || _timers.Keys.Any(b => Level.RoomOriginOf(b) == ActiveRoom);
+        // A running button timer can change a door too, and a belt can carry something out of the way.
+        bool changing = Guards.Any(g => IsAwake(g) && !IsFixed(g)) || _timers.Keys.Any(b => Level.RoomOriginOf(b) == ActiveRoom) || BeltsCanCarry();
         if (changing && _stuckTurns < MaxStuckTurns) IsStuck = true;
         else Status = GameStatus.Trapped;
     }
@@ -1154,12 +1265,18 @@ public sealed class Game
             world = ++_worldWait >= Factor;
             if (world) _worldWait = 0;
         }
-        UpdateGates();
+        UpdateLinks();
         if (world)
         {
             StepWorld();
+            if (Level.Conveyors.Count > 0)
+            {
+                // Buttons the guards have just stepped on or off work the belts on this step.
+                UpdateLinks();
+                RunConveyors(head: true);
+            }
             // Again, so a guard works a button on the step it walks on or off it, as the snake does.
-            UpdateGates(tick: true);
+            UpdateLinks(tick: true);
         }
         UpdateVision();
 
@@ -1244,14 +1361,21 @@ public sealed class Game
             if (!CanEat(bitten, dir)) return false;
             Eat(bitten, target);
         }
-        // Digested like a guard, from the cell the head is on. Gorge only doubles guards.
-        if (_rations.Remove(target)) _digests.Add(target);
-
         if (CanBreak(target))
         {
             if (IsSmashable(target)) _wallsSmashed++;
             _broken.Add(target);
         }
+        Moves++;
+        Advance(target, dir);
+        return true;
+    }
+
+    /// <summary>The head goes into a clear cell, moving there or carried by a belt, and the tail follows.</summary>
+    private void Advance(Cell target, Dir dir)
+    {
+        // Digested like a guard, from the cell the head is on. Gorge only doubles guards.
+        if (_rations.Remove(target)) _digests.Add(target);
         int before = _snake.Count;
         _snake.Insert(0, target);
         if (_snake.Count > Length) _snake.RemoveAt(_snake.Count - 1);
@@ -1267,7 +1391,6 @@ public sealed class Game
         Digest();
         Heading = dir;
         HasMoved = true;
-        Moves++;
         if (_intel.Remove(Head)) IntelCollected++;
         if (Keycards.Remove(Head, out int color))
         {
@@ -1280,7 +1403,6 @@ public sealed class Game
         // Entering a room wakes it for this beat; the room left behind goes to sleep, its living guards
         // walking home. After the pickups, so a restart keeps what the way in picked up.
         EnterRoomOfHead();
-        return true;
     }
 
     /// <summary>One step of the room the snake is in: its guards step and turn, and its grates cycle.</summary>
@@ -1909,9 +2031,9 @@ public sealed class Game
     public bool IsOut(GrateDef grate) => _deadGrates.Contains(grate.At);
 
     /// <summary>Whether the grate is lit this turn.</summary>
-    public bool IsLit(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)));
+    public bool IsLit(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)), Config.GrateLitSteps, IsTriggered(grate.At));
     /// <summary>Whether the grate will be lit after the snake's next move.</summary>
-    public bool IsLitNext(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + (WorldStepsNext ? 1 : 0));
+    public bool IsLitNext(GrateDef grate) => !_deadGrates.Contains(grate.At) && grate.IsActive(RoomTurn(Level.RoomOriginOf(grate.At)) + (WorldStepsNext ? 1 : 0), Config.GrateLitSteps, IsTriggered(grate.At));
 
     /// <summary>
     /// A grate burns once per move, and only the head: when the head moves onto a grate, it burns if the
