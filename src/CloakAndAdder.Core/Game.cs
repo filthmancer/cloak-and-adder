@@ -594,6 +594,23 @@ public sealed class Game
         return cells;
     }
 
+    /// <summary>
+    /// The guards that will turn on the next world step, each with the way it will then face, in degrees
+    /// clockwise from north. A guard that turns and walks off in the same step counts. Alerted guards are left
+    /// out: their turns follow the snake.
+    /// </summary>
+    public IReadOnlyDictionary<Guard, int> NextTurns()
+    {
+        var turns = new Dictionary<Guard, int>();
+        Peek(1, (real, copies) =>
+        {
+            for (int i = 0; i < real.Count; i++)
+                if (IsAwake(real[i]) && !real[i].IsAlerted && copies[i].FacingAngle != real[i].FacingAngle)
+                    turns[real[i]] = copies[i].FacingAngle;
+        });
+        return turns;
+    }
+
     /// <summary>Runs the guards' own steps on copies of them, showing them after each.</summary>
     private void Peek(int steps, Action<List<Guard>, List<Guard>> look)
     {
@@ -1085,32 +1102,6 @@ public sealed class Game
     /// <summary>Whether the snake moved into a new cell on this step.</summary>
     private bool _landed;
     /// <summary>Snake steps since the world last took a step, counted only on steps that can step the world.</summary>
-    /// <summary>
-    /// The dots over a guard standing out a wait: 1, 2 or 3, round again for each world step it has stood.
-    /// 0 when it is not waiting, or moves or turns on the next world step. A wait it has just arrived at shows
-    /// the first dot at once. Stunned, rattled and alerted guards have their own marks, or none.
-    /// </summary>
-    public int WaitDots(Guard g)
-    {
-        if (!IsAwake(g) || g.IsStunned || g.Rattled > 0) return 0;
-        // World steps stood so far, and until it next moves or turns.
-        int waited, left;
-        if (g.Mode == GuardMode.Search)
-        {
-            waited = Math.Max(0, Math.Max(1, Config.SearchSteps) - g.ModeClock);
-            // Its last count turns it for home; it sets off the step after.
-            left = g.ModeClock + 1;
-        }
-        else if (g.Mode == GuardMode.Patrol && g.Route.Count > 1 && !g.Crossed && g.Detour < 0)
-        {
-            waited = g.StepClock;
-            // A turn on the spot comes as the wait runs out; a walk on the step after.
-            left = g.Waits[g.RouteIndex] - waited + (g.Route[g.RouteAt(1)] == g.Position ? 0 : 1);
-        }
-        else return 0;
-        return left > 1 ? waited % 3 + 1 : 0;
-    }
-
     private int _worldWait;
     private int Factor => Math.Max(1, Config.EnvironmentFactor);
     /// <summary>Whether the world takes a step on the snake's next move.</summary>
