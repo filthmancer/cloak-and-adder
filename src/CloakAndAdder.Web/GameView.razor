@@ -129,6 +129,7 @@
                           transform="rotate(45 @(cell.X).5 @(cell.Y).5)" />
                 }
 
+                @{ UpdateSnakeMoves(game); }
                 @* The body under the guards, so a guard walking over the tail stays in sight. *@
                 @* Segments not out are drawn under the last one out, and coiled ones under the head, so both glide in and out. *@
                 @for (int i = game.Length - 1; i >= 1; i--)
@@ -138,52 +139,54 @@
                     var at = game.CellOf(i);
                     var sight = _tailSight != TailSight.None && game.Vision.Contains(at) ? _tailSight : TailSight.None;
                     <g @key="i" class="@(SnakeClass(game, i) + (sight == TailSight.Tint ? " seg-tint" : sight == TailSight.Fade ? " seg-faded" : ""))" style="@(SegmentStyle(game, i))">
-                        @* See-through, as guards cannot see it. Full of food (or a meal passing through), it is bigger, with a border. *@
-                        @{
-                            bool full = i >= game.Length - game.Food || game.Digests.Contains(at);
-                        }
-                        @if (full)
-                        {
-                            <rect x=".08" y=".08" width=".84" height=".84" rx=".21" class="snake-body full" />
-                        }
-                        else
-                        {
-                            <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="snake-body" />
-                        }
-                        @if (briefcase)
-                        {
-                            @BriefcaseIcon
-                        }
-                        else if (game.Powerups.TryGetValue(slot, out var power))
-                        {
-                            bool off = game.Off.Contains(slot), spent = game.IsSpent(slot);
-                            @* A ring marks an active one that is ready to tap. *@
-                            <g class="@(off ? "pu off" : spent ? "pu spent" : "pu")">
-                                <circle cx=".5" cy=".5" r=".24" class="pu-back" style="@(!spent && Powerups.Get(power).IsActive ? $"stroke: {PowerupIcon.Color(power)}" : null)" />
-                                <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
-                                @for (int u = 0; u < game.LevelOf(power); u++)
-                                {
-                                    <circle cx="@FormattableString.Invariant($"{.36 + u * .14}")" cy=".79" r=".045" class="pu-pip" />
-                                }
-                            </g>
-                            @if (off)
-                            {
-                                <path d="M.3 .7L.7 .3" class="pu-slash" />
+                        <g class="@StretchClass(game, i)" style="@StretchStyle(game, i)">
+                            @* See-through, as guards cannot see it. Full of food (or a meal passing through), it is bigger, with a border. *@
+                            @{
+                                bool full = i >= game.Length - game.Food || game.Digests.Contains(at);
                             }
-                        }
-                        @* Overlay: the guards' tint again, over the segment and its icon, so it looks to lie under it. *@
-                        @if (sight == TailSight.Overlay)
-                        {
-                            string veil = game.AlertVision.Contains(at) ? "vision near seg-veil" : "vision seg-veil";
                             @if (full)
                             {
-                                <rect x=".045" y=".045" width=".91" height=".91" rx=".245" class="@veil" />
+                                <rect x=".08" y=".08" width=".84" height=".84" rx=".21" class="snake-body full" />
                             }
                             else
                             {
-                                <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@veil" />
+                                <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="snake-body" />
                             }
-                        }
+                            @if (briefcase)
+                            {
+                                @BriefcaseIcon
+                            }
+                            else if (game.Powerups.TryGetValue(slot, out var power))
+                            {
+                                bool off = game.Off.Contains(slot), spent = game.IsSpent(slot);
+                                @* A ring marks an active one that is ready to tap. *@
+                                <g class="@(off ? "pu off" : spent ? "pu spent" : "pu")">
+                                    <circle cx=".5" cy=".5" r=".24" class="pu-back" style="@(!spent && Powerups.Get(power).IsActive ? $"stroke: {PowerupIcon.Color(power)}" : null)" />
+                                    <g transform="translate(.29 .29) scale(.42)"><PowerupIcon Kind="power" /></g>
+                                    @for (int u = 0; u < game.LevelOf(power); u++)
+                                    {
+                                        <circle cx="@FormattableString.Invariant($"{.36 + u * .14}")" cy=".79" r=".045" class="pu-pip" />
+                                    }
+                                </g>
+                                @if (off)
+                                {
+                                    <path d="M.3 .7L.7 .3" class="pu-slash" />
+                                }
+                            }
+                            @* Overlay: the guards' tint again, over the segment and its icon, so it looks to lie under it. *@
+                            @if (sight == TailSight.Overlay)
+                            {
+                                string veil = game.AlertVision.Contains(at) ? "vision near seg-veil" : "vision seg-veil";
+                                @if (full)
+                                {
+                                    <rect x=".045" y=".045" width=".91" height=".91" rx=".245" class="@veil" />
+                                }
+                                else
+                                {
+                                    <rect x=".194" y=".194" width=".612" height=".612" rx=".17" class="@veil" />
+                                }
+                            }
+                        </g>
                     </g>
                 }
 
@@ -247,17 +250,19 @@
                 </WorldLayer>
                 @* The head over the guards. *@
                 <g @key="0" class="@(SnakeClass(game, 0))" style="@(SegmentStyle(game, 0))">
-                    <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
-                        @if (game.Growing || game.Digests.Contains(game.Head))
-                        {
-                            <rect x=".05" y=".05" width=".9" height=".9" rx=".28" class="snake-head" />
-                        }
-                        else
-                        {
-                            <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="snake-head" />
-                        }
-                        <circle cx=".347" cy=".33" r=".068" class="snake-eye" />
-                        <circle cx=".653" cy=".33" r=".068" class="snake-eye" />
+                    <g class="@StretchClass(game, 0)" style="@StretchStyle(game, 0)">
+                        <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
+                            @if (game.Growing || game.Digests.Contains(game.Head))
+                            {
+                                <rect x=".05" y=".05" width=".9" height=".9" rx=".28" class="snake-head" />
+                            }
+                            else
+                            {
+                                <rect x=".126" y=".126" width=".748" height=".748" rx=".238" class="snake-head" />
+                            }
+                            <circle cx=".347" cy=".33" r=".068" class="snake-eye" />
+                            <circle cx=".653" cy=".33" r=".068" class="snake-eye" />
+                        </g>
                     </g>
                 </g>
                 @* A bitten chaser is already eaten: it is still drawn while it hits the head, then fades as the snake moves in. *@
@@ -623,6 +628,7 @@
         new(LevelSection, "Start length", c => c.SnakeLength, (c, v) => c.SnakeLength = v, 1, 20, 1),
         new(LevelSection, "Intel base", c => c.IntelBase, (c, v) => c.IntelBase = v, 0, 50, 1),
         new(LevelSection, "Level intel multiplier", c => c.LevelIntelMultiplier, (c, v) => c.LevelIntelMultiplier = v, 0, 20, 1),
+        new(DisplaySection, "Segment delay, ms", c => c.SegmentDelayMs, (c, v) => c.SegmentDelayMs = v, 0, 100, 5),
         new(DisplaySection, "World delay, ms", c => c.WorldDelayMs, (c, v) => c.WorldDelayMs = v, 0, 100, 10),
     };
 
@@ -762,13 +768,52 @@
     }
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
     private string SegmentStyle(Game game, int i) => Translate(game.CellOf(i))
-        + (game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount) ? "; transition: none" : Glide(1))
-        // A guard being bitten hits first: the snake waits for that before it moves in.
-        + (Striker(game) is null ? "" : FormattableString.Invariant($"; transition-delay: {StrikeMs}ms"));
+        + (Snapped(game) ? "; transition: none"
+            : Glide(1, SegmentStartMs(game, i)) + FormattableString.Invariant($"; transition-delay: {SegmentStartMs(game, i) + StrikeDelayMs(game)}ms"));
     /// <summary>How long a bitten guard's attack shows before the snake moves onto it.</summary>
     private const int StrikeMs = 200;
     /// <summary>The guard that hit the head as it was bitten on this step, if any.</summary>
     private static Guard? Striker(Game game) => game.LastStrike is var (guard, step) && step == game.StepCount ? guard : null;
+    private static int StrikeDelayMs(Game game) => Striker(game) is null ? 0 : StrikeMs;
+    private bool Snapped(Game game) => game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount);
+    /// <summary>
+    /// How late segment <paramref name="i"/> starts its move: the segment delay for each one ahead of it, spaced
+    /// closer on a long snake so that the last still starts within half a step and can arrive before the next.
+    /// </summary>
+    private int SegmentStartMs(Game game, int i) => _motionTenths == 0 ? 0
+        : (int)(i * Math.Min(_config.SegmentDelayMs, CurrentStepMs / 2.0 / Math.Max(1, game.Length - 1)));
+    // Squash and stretch: which way each segment went in the last step, from where it was last drawn.
+    private (Game, int)? _movedStep;
+    private Cell[] _drawnCells = Array.Empty<Cell>();
+    /// <summary>For each segment that moved in the last step, whether it went sideways (else up or down).</summary>
+    private bool?[] _movedSideways = Array.Empty<bool?>();
+
+    private void UpdateSnakeMoves(Game game)
+    {
+        var cells = Enumerable.Range(0, game.Length).Select(game.CellOf).ToArray();
+        if (_movedStep != (game, game.StepCount))
+        {
+            bool sameGame = _movedStep?.Item1 == game;
+            _movedStep = (game, game.StepCount);
+            _movedSideways = cells.Select((c, i) => !sameGame || i >= _drawnCells.Length || _drawnCells[i] == c
+                ? (bool?)null : Math.Abs(c.X - _drawnCells[i].X) >= Math.Abs(c.Y - _drawnCells[i].Y)).ToArray();
+        }
+        _drawnCells = cells;
+    }
+    /// <summary>
+    /// Stretches a segment along the way it is moving and squashes it as it lands. Two animation names take turns
+    /// by step, so that one move straight after another plays again.
+    /// </summary>
+    private string? StretchClass(Game game, int i) =>
+        _motionTenths == 0 || Snapped(game) || i >= _movedSideways.Length || _movedSideways[i] is not { } sideways ? null
+            : (game.StepCount % 2 == 0 ? "stretch-a" : "stretch-b") + (sideways ? " along-x" : " along-y");
+    /// <summary>The stretch starts and ends with the segment's glide.</summary>
+    private string StretchStyle(Game game, int i)
+    {
+        int delayMs = SegmentStartMs(game, i);
+        int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - delayMs);
+        return FormattableString.Invariant($"animation-duration: {glideMs}ms; animation-delay: {delayMs + StrikeDelayMs(game)}ms");
+    }
     /// <summary>In stealth the snake is see-through, so the segments that are not out fade away.</summary>
     private static string SnakeClass(Game game, int i) => !game.Hidden ? "mover"
         : i > 0 && !game.IsSegmentOut(i) ? "mover stealth folded" : "mover stealth";
