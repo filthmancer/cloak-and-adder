@@ -229,8 +229,8 @@ public sealed class Guard
 /// at no more than the snake's pace; one that runs into the head burns a tail segment and stands for a while,
 /// and one that gets there and sees nothing looks around, then walks back to the closest point of its route. No two guards
 /// share a cell: a patrolling one waits for the way to clear, and turns back along its route if it never would. Guards walk
-/// over the tail, which takes up no room. Moving the head into a guard from its side or back eats it and grows the snake;
-/// from the front (or into a tank) the way is blocked.
+/// over the tail, which takes up no room. With Gorge, moving the head into a guard from its side or back eats it, once in each room, and
+/// feeds the snake; otherwise the way is blocked.
 /// The tail is also the snake's health: guards, and fire grates lit as the head finishes a move onto them, take tail segments off, and losing
 /// the last one ends the run.
 /// Only the room the snake is in is awake: guards and fire grates elsewhere hold still until it enters.
@@ -288,7 +288,6 @@ public sealed class Game
     /// <summary>Whether an objective is met so far (no alerts, no trace: none yet; at the exit, met for good).</summary>
     public bool IsDone(Objective objective) => objective switch
     {
-        Objective.EatAllGuards => Level.Guards.Count > 0 && Guards.Count == 0,
         Objective.CollectAllIntel => Level.Intel.Count > 0 && _intel.Count == 0,
         Objective.RetrieveBriefcase => BriefcaseSlot is not null,
         // A kill however it happens: eaten, or shot by Auto Sentry.
@@ -391,7 +390,7 @@ public sealed class Game
         var timers = _timers.ToArray();
         var (briefcase, carried) = (Briefcase, BriefcaseSlot);
         var rations = _rations.ToArray();
-        var (rattles, shields) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray());
+        var (rattles, shields, gorged) = (_rattlesUsed.ToArray(), _heatShieldsUsed.ToArray(), _gorgedRooms.ToArray());
 
         static void Fill<T>(ICollection<T> into, IEnumerable<T> from)
         {
@@ -423,6 +422,7 @@ public sealed class Game
             Fill(_digests, digests);
             Fill(_rattlesUsed, rattles);
             Fill(_heatShieldsUsed, shields);
+            Fill(_gorgedRooms, gorged);
             _worldWait = 0;
         };
     }
@@ -523,6 +523,8 @@ public sealed class Game
     public int CountOf(PowerupKind kind) => SlotsOf(kind).Count();
     private int _ouroborosUsed, _sentryUsed, _wallsSmashed;
     private readonly Dictionary<Cell, int> _rattlesUsed = new(), _heatShieldsUsed = new();
+    /// <summary>The rooms (by origin) where Gorge has eaten its one guard.</summary>
+    private readonly HashSet<Cell> _gorgedRooms = new();
 
     /// <summary>How many times a powerup with limited uses works, per level or per room, as upgraded.</summary>
     private int Uses(PowerupKind kind) => kind switch
@@ -531,6 +533,7 @@ public sealed class Game
         PowerupKind.Rattle => LevelOf(kind) >= 1 ? 2 : 1,
         PowerupKind.AutoSentry => LevelOf(kind) switch { 0 => 1, 1 or 2 => 2, _ => 3 },
         PowerupKind.HeatProofScales => LevelOf(kind) switch { 0 => 1, 1 or 2 => 2, _ => 3 },
+        PowerupKind.Gorge => 1,
         _ => 0,
     };
 
@@ -540,6 +543,7 @@ public sealed class Game
         PowerupKind.Rattle => _rattlesUsed.GetValueOrDefault(ActiveRoom),
         PowerupKind.AutoSentry => _sentryUsed,
         PowerupKind.HeatProofScales => _heatShieldsUsed.GetValueOrDefault(ActiveRoom),
+        PowerupKind.Gorge => _gorgedRooms.Contains(ActiveRoom) ? 1 : 0,
         _ => 0,
     };
 
@@ -750,8 +754,8 @@ public sealed class Game
         foreach (int slot in SlotsOf(PowerupKind.Rattle).Where(s => !IsSpent(s)))
         {
             TurnGuardsTo(CellOf(slot));
-            // Its back is turned, or it now sees the head, which alerts it: an alerted guard can be bitten from any side.
-            frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (!Backwards(d)
+            // Its back is turned, or it now sees the head, which alerts it: Gorge can eat an alerted guard from any side.
+            frees |= DirExtensions.All.Any(d => CanMove(d, stayersOnly: true) || (ReadySlot(PowerupKind.Gorge) != null && !Backwards(d)
                 && Guards.Any(g => g.Position == Head.Step(d) && !g.IsTank && !_snake.Contains(g.Position) && VisibleCells(g).Contains(Head))));
             for (int i = 0; i < Guards.Count; i++) (Guards[i].Look, Guards[i].LookBeforeRattle) = looks[i];
         }
@@ -1163,7 +1167,8 @@ public sealed class Game
     public bool WouldBite(Dir dir)
     {
         var target = Head.Step(dir);
-        return Guards.Any(g => g.Position == target && CanHit(g) && g.Mode == GuardMode.Chase);
+        return ReadySlot(PowerupKind.Gorge) != null
+            && Guards.Any(g => g.Position == target && g.Mode == GuardMode.Chase && CanEat(g, dir));
     }
 
     /// <param name="stayersOnly">True to count only the guards in the way that will never move off (<see cref="Stays"/>).</param>
@@ -1176,7 +1181,10 @@ public sealed class Game
         if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)
             // A Sledgehammer that is switched off can be switched on, so it does not count as trapped.
             && !(stayersOnly && (IsCracked(target) || IsSmashable(target)) && _powerups.Any(p => p.Value == PowerupKind.Sledgehammer && !IsCoiled(p.Key)))) return false;
-        if (Guards.Any(g => g.Position == target && !CanHit(g) && !CanEat(g, dir) && (!stayersOnly || Stays(g)))) return false;
+        // A guard blocks the way unless it can be eaten. A switched off Gorge can be switched on, so it does not count as trapped.
+        bool gorge = ReadySlot(PowerupKind.Gorge) != null || stayersOnly && !_gorgedRooms.Contains(ActiveRoom)
+            && _powerups.Any(p => p.Value == PowerupKind.Gorge && !IsCoiled(p.Key));
+        if (Guards.Any(g => g.Position == target && !(gorge && CanEat(g, dir)) && (!stayersOnly || Stays(g)))) return false;
         // The tail tip moves out of the way unless the snake is still growing.
         int solid = body.Count < Length ? body.Count : body.Count - 1;
         for (int i = 0; i < solid; i++)
@@ -1201,7 +1209,7 @@ public sealed class Game
         IsStuck = false;
         if (Status != GameStatus.Playing) return;
         // Coiling lets guards move on and pulls the tail out of the way; it runs out, and this is asked again.
-        // Rattle can turn a guard's back to the snake, to be eaten. (Ouroboros needs a tail out.)
+        // Rattle can turn a guard's back to the snake, for Gorge to eat. (Ouroboros needs a tail out.)
         if (DirExtensions.All.Any(d => CanMove(d, stayersOnly: true)) || _snake.Count > 1 || RattleFrees())
         {
             _stuckTurns = 0;
@@ -1324,11 +1332,11 @@ public sealed class Game
         UpdateVision();
     }
 
-    /// <summary>Biting a guard from its side or back eats it. From in front, or into a tank, the way is blocked.</summary>
-    private static bool CanEat(Guard g, Dir dir) => !g.IsTank && dir.Dx() * g.Look.X + dir.Dy() * g.Look.Y >= 0;
-
-    /// <summary>An alerted guard (not a tank) can be hit from any side, so the snake is never stuck facing one.</summary>
-    private static bool CanHit(Guard g) => g.IsAlerted && !g.IsTank;
+    /// <summary>
+    /// Whether Gorge, if ready, can eat this guard: an alerted one from any side, so that its chase can be
+    /// ended head on, and any other from its side or back. Tanks cannot be eaten.
+    /// </summary>
+    private static bool CanEat(Guard g, Dir dir) => !g.IsTank && (g.IsAlerted || dir.Dx() * g.Look.X + dir.Dy() * g.Look.Y >= 0);
 
     /// <summary>
     /// Moves the head into the next cell, eating a guard there. A chasing guard hits the head first, and is
@@ -1347,7 +1355,7 @@ public sealed class Game
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
         if (bitten != null)
         {
-            if (!CanHit(bitten) && !CanEat(bitten, dir)) return false;
+            if (ReadySlot(PowerupKind.Gorge) == null || !CanEat(bitten, dir)) return false;
             if (bitten.Mode == GuardMode.Chase)
             {
                 StopWalk(bitten);
@@ -1370,7 +1378,7 @@ public sealed class Game
     /// <summary>The head goes into a clear cell, moving there or carried by a belt, and the tail follows.</summary>
     private void Advance(Cell target, Dir dir)
     {
-        // Digested like a guard, from the cell the head is on. Gorge only doubles guards.
+        // Digested like a guard, from the cell the head is on.
         if (_rations.Remove(target)) _digests.Add(target);
         int before = _snake.Count;
         _snake.Insert(0, target);
@@ -1786,8 +1794,7 @@ public sealed class Game
         GuardsEaten++;
         _splatters.Add(g.Position);
         _digests.Add(at);
-        if (CountOf(PowerupKind.Gorge) == 0) return;
-        _digests.Add(at);
+        _gorgedRooms.Add(ActiveRoom);
         if (LevelOf(PowerupKind.Gorge) < 1 || Hidden) return;
         foreach (var o in Guards.Where(o => !o.IsTank && VisibleCells(o).Contains(Head)).ToList())
         {

@@ -32,7 +32,8 @@ public class StuckTests
         var level = Room(new Cell(5, 3), c => c.X == 5 && c.Y is >= 3 and < 9);
         var at = new Cell(5, 4);
         level.Guards.Add(new GuardSpawn(new[] { at, at }, new[] { 3, 3 }, new[] { new Cell(0, -1), new Cell(0, 1) }, false));
-        var game = new Game(level, new GameConfig { GuardAlertSight = 0, GuardSussSight = 0 }, length: 3);
+        var game = new Game(level, new GameConfig { GuardAlertSight = 0, GuardSussSight = 0 }, length: 3,
+            powerups: new Dictionary<int, PowerupKind> { [2] = PowerupKind.Gorge });
         game.Step(Dir.S);
         Assert.Equal((GameStatus.Playing, true, true), (game.Status, game.IsStuck, game.CanCoil));
         for (int i = 0; i < 10 && game.IsStuck; i++) game.Step(null, coil: true);
