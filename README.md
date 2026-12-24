@@ -10,7 +10,8 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   dark red inner range, 2 cells ahead (`GameConfig.GuardAlertSight`), and the light red outer range,
   2 cells beyond that (`GameConfig.GuardSussSight`).
 - A guard only knows the last cell it saw your head in. That cell is marked, and the guard goes there.
-  If it sees your head again, the mark moves. It never follows you round a corner it did not see you take.
+  If it sees your head again, the mark moves. On the step your head leaves a
+  chasing guard's sight it sees where you went: it turns and makes for that cell. A sussing guard does not.
 - A guard that sees your head in its **outer** range susses (a yellow **?** over it and on the mark). It keeps
   facing the way it was on the step it spots you and turns to look on its next step; it stands for 1 step
   (`GameConfig.SussPauseSteps`), then walks to the mark.

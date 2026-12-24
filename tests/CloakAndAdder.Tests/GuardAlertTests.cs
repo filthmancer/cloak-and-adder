@@ -83,6 +83,7 @@ public class GuardAlertTests
         var guard = game.Guards.Single();
         var modes = new List<GuardMode> { guard.Mode };
         config.GuardAlertSight = config.GuardSussSight = 0; // blind from now on (it is chasing), so the head is never seen again
+        game.Step(Dir.E);   // it sees the head step out of its sight, and makes for that cell
         game.Step(Dir.E);   // off the cell it is making for
 
         for (int t = 0; t < 300 && !(guard.Mode == GuardMode.Patrol && modes.Count > 1); t++)
@@ -396,10 +397,10 @@ public class GuardAlertTests
     }
 
     [Fact]
-    public void ChaserOnlyKnowsTheLastCellItSawTheHeadIn()
+    public void ChasingGuardTurnsDiagonallyToTheHeadAsItLeavesView()
     {
         // A chaser at (2, 2) looking south at the head on (2, 7). The head runs east along row 7 and slips
-        // behind a wall at (5, 4..6); the guard is left making for the last cell it saw it in.
+        // behind a wall at (5, 4..6); the guard turns (diagonally) to the cell it went to.
         var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(2, 7) };
         for (int x = 0; x < level.Width; x++)
             for (int y = 0; y < level.Height; y++)
@@ -414,12 +415,14 @@ public class GuardAlertTests
         for (int t = 0; t < 80 && !slipped && game.Status == GameStatus.Playing; t++)
         {
             bool seen = game.Vision.Contains(game.Head);
-            var was = game.Head;
             game.Step(Dir.E);
             if (seen && !game.Vision.Contains(game.Head))
             {
                 slipped = true;
-                Assert.Equal(was, guard.LastSeen);
+                Assert.Equal(game.Head, guard.LastSeen);
+                var to = game.Head - guard.Position;
+                Assert.True(to.X != 0 && to.Y != 0);   // a diagonal turn
+                Assert.Equal(to.EighthAngle, guard.FacingAngle);
             }
         }
         Assert.True(slipped);

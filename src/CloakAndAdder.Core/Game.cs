@@ -107,7 +107,8 @@ public sealed class GameConfig
 /// <summary>
 /// Patrol: walking its route. Suss: saw the head in its outer sight and, after a pause, walks to where it saw it.
 /// Chase: saw the head in its inner sight (or ran into it) and runs to where it saw it, showing "!". Either
-/// only ever knows the last cell it saw the head in. Search: got there, or could not, with nothing in sight,
+/// only knows the last cell it saw the head in, except that a chaser also learns the cell the head steps to
+/// as it leaves its sight. Search: got there, or could not, with nothing in sight,
 /// and stands looking. Return: walks back to the closest cell of its route, then patrols on from there.
 /// </summary>
 public enum GuardMode { Patrol, Suss, Chase, Search, Return }
@@ -136,6 +137,8 @@ public sealed class Guard
     internal int Blocked;
     /// <summary>Set the step a guard spots the head: it keeps its facing until its next world step, then turns.</summary>
     internal bool HoldFacing;
+    /// <summary>Whether the guard saw the head last step, so a chaser notices the step the head slips out of view.</summary>
+    internal bool SawHead;
     /// <summary>Where an alerted guard last saw (or hit) the snake's head: where it heads, until it sees it again.</summary>
     public Cell LastSeen { get; internal set; }
     /// <summary>The route index a returning guard is walking back to: the route cell closest to where it gave up.</summary>
@@ -203,7 +206,7 @@ public sealed class Guard
         Look = Looks[at];
         Mode = GuardMode.Patrol;
         ModeClock = Blocked = StepClock = Stun = 0;
-        Crossed = TurnDue = HoldFacing = false;
+        Crossed = TurnDue = HoldFacing = SawHead = false;
         Detour = -1;
         Rattled = 0;
         LookBeforeRattle = null;
@@ -835,6 +838,7 @@ public sealed class Game
                 g.Mode = GuardMode.Return;
                 g.ReturnIndex = ClosestRouteIndex(g);
             }
+            g.SawHead = false;
             if (!chased) continue;
             // Frozen with the room, so the watch runs from the snake's return.
             g.Mode = GuardMode.Search;
@@ -2114,7 +2118,9 @@ public sealed class Game
         bool headSeen = !Hidden && _vision.Contains(Head), turned = false;
         foreach (var g in Guards.ToList())
         {
-            if (!IsAwake(g) || g.IsStunned) continue;
+            if (!IsAwake(g)) continue;
+            // Stunned, it loses track: nothing seen before counts once it comes round.
+            if (g.IsStunned) { g.SawHead = false; continue; }
             bool sees = headSeen && VisibleCells(g).Contains(Head);
             if (sees && g.Mode != GuardMode.Chase && InAlertSight(g, Head))
             {
@@ -2135,14 +2141,18 @@ public sealed class Game
             {
                 // Standing, an alerted guard turns to keep the head in view: towards it, or, once it has slipped
                 // out of sight, towards where it was last seen.
+                // The step the head slips out of view, a chaser sees where it went. A sussing guard does not.
+                bool slipped = !sees && !Hidden && g.SawHead && g.Mode == GuardMode.Chase
+                    && Math.Abs(Head.X - g.LastSeen.X) + Math.Abs(Head.Y - g.LastSeen.Y) == 1;
+                if (slipped) g.LastSeen = Head;
                 var aim = sees ? Head : g.LastSeen;
                 // A guard that has just spotted the head turns on its next world step, not before.
                 if (g.HoldFacing && worldStepped) g.HoldFacing = false;
-                if (!g.HoldFacing && g.StepClock == 0 && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
+                if (!g.HoldFacing && (g.StepClock == 0 || slipped) && aim != g.Position && Aim(g, aim - g.Position).EighthAngle != g.FacingAngle)
                 {
                     Face(g, aim);
                     turned = true;
-                    sees = headSeen && VisibleCells(g).Contains(Head);
+                    sees = !Hidden && VisibleCells(g).Contains(Head);
                 }
                 if (sees)
                 {
@@ -2158,6 +2168,7 @@ public sealed class Game
                     turned = true;
                 }
             }
+            g.SawHead = sees;
         }
         // A guard that spotted the head turned to face it: draw its cone the way it now looks.
         if (turned) UpdateVision(); // also clears the cone of a guard Auto Sentry shot
