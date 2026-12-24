@@ -283,6 +283,8 @@ public sealed class Game
     private readonly HashSet<Cell> _alertVision = new();
     /// <summary>Whether the level asks for no trace and none has been left, which earns points at the exit.</summary>
     public bool Traceless => Level.Objectives.Contains(Objective.NoTrace) && IsDone(Objective.NoTrace);
+    /// <summary>Whether the level asks for the briefcase and it is being carried, which earns points at the exit.</summary>
+    public bool BriefcaseRecovered => Level.Objectives.Contains(Objective.RetrieveBriefcase) && IsDone(Objective.RetrieveBriefcase);
     /// <summary>Whether an objective is met so far (no trace: not yet broken; at the exit, met for good).</summary>
     public bool IsDone(Objective objective) => objective switch
     {

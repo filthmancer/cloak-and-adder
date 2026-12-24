@@ -101,10 +101,10 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   with a reward spot for one: walk your head over it and carry it on a tail segment that has no powerup, one holding
   food will do; with none free you cannot pick it up, tapping it drops it where that segment is, and losing the
   segment destroys it) and **no trace** (levels with guards: no guard ever alerted, sussing is fine, and none killed,
-  by bite or by Auto Sentry; filled until broken). Only no trace scores at the exit, 100 points. Each piece of intel
+  by bite or by Auto Sentry; filled until broken). At the exit the briefcase and no trace score 100 points each. Each piece of intel
   collected is 10 points, and the level-clear panel shows what was earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your
-  tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
+  tail add nothing). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
 - The header shows the level of the run, your current medal and the moves made against its limit (for example 2/4 - 37 / 175; with no medal left, just the moves), with your points, the objective icons and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
