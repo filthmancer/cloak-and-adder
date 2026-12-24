@@ -440,7 +440,7 @@ const W = 11, H = 17;
 // and whenever one changes; the defaults here are for a browser it has never run in (a test holds them to
 // GameConfig's).
 const LIVE_KEY = "cloak-and-adder.live-settings";
-const DEFAULT_SETTINGS = { "GuardAlertSight": 2, "GuardSussSight": 2, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "GrateLitSteps": 1, "MoveMs": 180 };
+const DEFAULT_SETTINGS = { "GuardAlertSight": 2, "GuardSussSight": 2, "BoxSight": 0, "GuardSpeed": 1, "TankSpeed": 2, "EnvironmentFactor": 1, "GrateLitSteps": 1, "MoveMs": 180 };
 const readSettings = () => { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(LIVE_KEY) || "{}") }; } catch { return { ...DEFAULT_SETTINGS }; } };
 let settings = readSettings();
 const guardSight = () => settings.GuardAlertSight + settings.GuardSussSight;
@@ -1021,7 +1021,7 @@ function simulate(original, step) {
   return { guards: live, shut, triggered, room };
 }
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to the guards' sight,
-// and no further to the side than half the distance ahead.
+// and no further to the side than half the distance ahead, or than one cell with box sight on.
 function cone([lx, ly], reach = guardSight()) {
   const out = [];
   if (!lx && !ly) return out;
@@ -1030,7 +1030,7 @@ function cone([lx, ly], reach = guardSight()) {
   const ux = round(Math.sin(angle)), uy = round(-Math.cos(angle)), eps = 1e-9, r = Math.ceil(reach);
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const ahead = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
-    if (ahead > eps && ahead <= reach + eps && side <= ahead / 2 + eps) out.push([dx, dy]);
+    if (ahead > eps && ahead <= reach + eps && side <= (settings.BoxSight ? 1 : ahead / 2) + eps) out.push([dx, dy]);
   }
   return out;
 }

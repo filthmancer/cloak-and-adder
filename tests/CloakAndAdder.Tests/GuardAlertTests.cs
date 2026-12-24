@@ -631,7 +631,7 @@ public class EditorSettingsTests
         editor.Remove("MoveMs"); // the view's, not GameConfig's
 
         var config = new GameConfig();
-        Assert.All(editor, s => Assert.Equal((int)typeof(GameConfig).GetProperty(s.Key)!.GetValue(config)!, s.Value));
+        Assert.All(editor, s => Assert.Equal(Convert.ToInt32(typeof(GameConfig).GetProperty(s.Key)!.GetValue(config)), s.Value));
     }
 }
 
