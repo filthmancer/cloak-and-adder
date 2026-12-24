@@ -88,34 +88,26 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
   clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings change without closing the menu and, like the step length and
   motion time, are saved on the device.
-- **Runs:** the page opens on a title screen (the **i** button works there too). Choosing a level there
+- **Runs:** the page opens on a title screen (the **i** button works there too). **Start** there
   begins a run of 4 levels with the starting snake and no points. Rooms used in earlier levels of
   the run are left out of later ones wherever another room fits.
-- **Choosing a level:** before each level (after the shop) you pick one of three, shown with a facility name, their room
-  count, objective and the most they can score (keys 1 to 3 work too). Level N has 3 + N rooms as
-  standard, and each choice picks its own count, up to 1 + N/3 (rounded down) either way, so two or three
-  can be the same size. Clearing a level scores 20 points for each
-  room over the standard, and takes 20 for each room under it (never below zero points).
-- **Moves:** par is 25 moves plus 50 a room, and each coil counts as 3 moves. Gold (100 points) allows 60% of par, or 120% of
-  an estimated route through the level's objectives to the exit if that is more. Silver (50 points) allows another 30% of par on
-  top of gold. Slower is bronze, which scores nothing and never takes points away. The estimate walks the tiles, visiting
-  keycards and door buttons as needed, and leaves out guards, grates, crate pushing, powerups and not turning back.
-- **Objectives and points:** each level gets two different objectives, picked at random from those it allows:
-  **collect all the intel** (levels with
-  intel), **no alerts** (reach the exit with no guard ever alerted; sussing is fine), **no trace** (levels with guards: reach the exit with no guard killed, by bite or by Auto
-  Sentry), or **retrieve
-  the briefcase** (levels with a briefcase: walk your head over it and reach the exit
-  with it on a tail segment that has no powerup (one holding food will do); with none free you cannot pick it up, tapping
-  it drops it where that segment is, and losing the segment destroys it). Clearing the
-  level scores 100 points for each one done, and each piece of intel collected is 10 points. Every level with a
-  reward spot to put a briefcase on has one: where retrieving it is not an objective, carrying it to the exit
-  scores 50, and losing it costs nothing. The header shows both
-  objectives and how far along they are, and the level-clear panel what it earned. Points are what the shop takes.
+- **Levels:** there is no level to pick: **Start** begins level 1, and leaving the shop begins the next. Level N has
+  3 + N rooms.
+- **Moves:** par is 35 moves plus 35 a room, and each coil counts as 3 moves. Gold (150 points) allows par. Silver (100 points) allows
+  30% more than gold, and bronze (50 points) 30% more than silver, both rounded down. Slower earns no medal, which scores
+  nothing and never takes points away.
+- **Objectives and points:** every level has all the objectives it allows, each an icon at the top that fills in once
+  met: **collect all the intel** (levels with intel, with a count beside its icon), **retrieve the briefcase** (levels
+  with a reward spot for one: walk your head over it and carry it on a tail segment that has no powerup, one holding
+  food will do; with none free you cannot pick it up, tapping it drops it where that segment is, and losing the
+  segment destroys it) and **no trace** (levels with guards: no guard ever alerted, sussing is fine, and none killed,
+  by bite or by Auto Sentry; filled until broken). Only no trace scores at the exit, 100 points. Each piece of intel
+  collected is 10 points, and the level-clear panel shows what was earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your
   tail add nothing), multiplied by 1.1 for each level cleared with no guard alerted (rounded). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
   room pool also starts a new run.
-- The header shows the level of the run, your current medal and the moves made against its limit (for example 2/4 - 37 / 105; bronze has no limit), with your points, the objective and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
+- The header shows the level of the run, your current medal and the moves made against its limit (for example 2/4 - 37 / 175; with no medal left, just the moves), with your points, the objective icons and your keycards under them; on the right, the name of the room you are in above the room pool the level came from. The **i**
   button at the bottom left shows and hides how to play. At the bottom right, the hourglass button coils
   (Space too), and the backpack button shows your tail and what it carries until you press **Close**. To their
   left is a button for each powerup you carry: it does what tapping that powerup's segment does.
@@ -217,7 +209,7 @@ must be able to reach every door on the other sides and every reward spot that c
 still leave afterwards. Other areas may be cut off, and whatever lies behind a shut button door is not
 asked for (a door with no button counts as wall), so the check does not show such a door can be opened. Each exit tile is also tried as the level's exit,
 which must stay reachable. Guards and fire grates are left out, so it does not show that they can be
-passed, or that the "no alerts" objective can be done.
+passed, or that the "no trace" objective can be done.
 
 It needs a GitHub token, entered once with the **GitHub token** button and kept in that browser:
 a fine-grained personal access token (GitHub > Settings > Developer settings > Fine-grained
