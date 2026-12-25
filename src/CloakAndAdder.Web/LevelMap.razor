@@ -13,6 +13,11 @@
 {
     <rect x="@run.X" y="@run.Y" width="@run.Length" height="1" class="wall" />
 }
+@* A shaded foot wherever a wall stands over open floor, so walls read as having height. *@
+@foreach (var cell in Feet())
+{
+    <rect x="@cell.X" y="@(cell.Y).84" width="1" height=".16" class="wall-foot" />
+}
 @foreach (var run in Runs(Tile.Exit))
 {
     <rect x="@run.X" y="@run.Y" width="@run.Length" height="1" class="exit" />
@@ -26,6 +31,14 @@
 
     protected override bool ShouldRender() => !ReferenceEquals(_rendered, Level);
     protected override void OnAfterRender(bool firstRender) => _rendered = Level;
+
+    private IEnumerable<Cell> Feet()
+    {
+        for (int y = 0; y < Level.Height - 1; y++)
+            for (int x = 0; x < Level.Width; x++)
+                if (Level[new Cell(x, y)] == Tile.Wall && Level[new Cell(x, y + 1)] == Tile.Floor)
+                    yield return new Cell(x, y);
+    }
 
     private IEnumerable<(int X, int Y, int Length)> Runs(Tile tile)
     {

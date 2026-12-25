@@ -248,6 +248,7 @@
                             <g class="@(game.Turn == guard.StrikeTurn && !guard.IsTank ? "attack" : null)" style="@AttackDir(guard)">
                                 <g transform="rotate(@guard.FacingAngle .5 .5)">
                                     <circle cx=".5" cy=".5" r=".34" class="@((guard == game.Spotter ? "guard spotter" : "guard") + (guard.IsTank ? " tank" : "") + (guard.IsStunned ? " stunned" : ""))" />
+                                    <circle cx=".5" cy=".5" r=".17" class="guard-cap" />
                                     <polygon points=".5,.02 .7,.3 .3,.3" class="guard-nose" />
                                 </g>
                             </g>
@@ -487,8 +488,9 @@
         else if (_titleOpen)
         {
             <div class="overlay shop title-screen" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
-                <div class="shop-panel">
-                    <h1 class="title">Cloak <span>and</span> Adder</h1>
+                <div class="title-card">
+                    <h1 class="title">Cloak<br />and Adder</h1>
+                    @TitleScene
                     <button class="start-btn" @onclick="StartRun">Start</button>
                 </div>
             </div>
@@ -534,9 +536,16 @@
                         var level = LevelScore(game);
                         <p class="medal-award">
                             @MedalIcon(MedalNow(game))
-                            <span>@(MedalNow(game) == Medal.None ? "No medal" : $"{MedalNow(game)} medal")</span>
+                            <span>@(MedalNow(game) == Medal.None ? "No medal" : $"{MedalNow(game)} medal")<small>@game.Moves moves</small></span>
                         </p>
-                        <p class="medal-limits">@game.Moves moves (gold @MoveScore.GoldLimit(MoveScore.Par(game.Level)), silver @MoveScore.SilverLimit(MoveScore.Par(game.Level)), bronze @MoveScore.BronzeLimit(MoveScore.Par(game.Level)))</p>
+                        int par = MoveScore.Par(game.Level);
+                        @* The three limits side by side, the one reached lit, so the next one up is plain. *@
+                        <ul class="tiers" aria-label="Move limits">
+                            @foreach (var (tier, most) in new[] { (Medal.Gold, MoveScore.GoldLimit(par)), (Medal.Silver, MoveScore.SilverLimit(par)), (Medal.Bronze, MoveScore.BronzeLimit(par)) })
+                            {
+                                <li class="@(MedalNow(game) == tier ? "reached" : null)">@MedalIcon(tier) <span>@tier up to @most</span></li>
+                            }
+                        </ul>
                         <p class="score-total">@Signed(level.Total)<span> points</span></p>
                         <ul class="score-list">
                             @foreach (var line in level.Lines)
@@ -739,6 +748,36 @@
         (GuardSection, "3-wide box sight", c => c.BoxSight, (c, v) => c.BoxSight = v),
         (GuardSection, "Tail makes guards suss", c => c.TailSuss, (c, v) => c.TailSuss = v),
     };
+
+    /// <summary>
+    /// The title screen's picture of the game's one rule, drawn with the board's own shapes: a guard looks straight
+    /// across the tail and sees nothing, because the head is out of its sight.
+    /// </summary>
+    private RenderFragment TitleScene => __builder =>
+    {
+        <svg class="title-scene" viewBox="0 0 9 9" preserveAspectRatio="xMidYMid meet" role="img"
+             aria-label="A guard looks across the snake's see-through tail. Its head is just out of sight.">
+            <rect width="9" height="9" class="floor" />
+            <path d="M1 0v9M2 0v9M3 0v9M4 0v9M5 0v9M6 0v9M7 0v9M8 0v9M0 1h9M0 2h9M0 3h9M0 4h9M0 5h9M0 6h9M0 7h9M0 8h9" class="grid-line" />
+            <path d="M0 0h9v1h-9zM0 1h1v8h-1zM8 1h1v8h-1zM1 8h7v1h-7zM2 3h2v1h-2z" class="wall" />
+            <path d="M2 3.84h2V4h-2zM1 .84h7V1h-7z" class="wall-foot" />
+            <path d="M6 3h1v2h-1z" class="vision near" />
+            <path d="M5 5h3v2h-3z" class="vision" />
+            <circle cx="6.5" cy="2.5" r=".34" class="guard" />
+            <circle cx="6.5" cy="2.5" r=".17" class="guard-cap" />
+            <polygon points="6.5,2.98 6.3,2.7 6.7,2.7" class="guard-nose" />
+            @for (int i = 0; i < TitleTail.Length; i++)
+            {
+                var (x, y) = TitleTail[i];
+                <rect x="@FormattableString.Invariant($"{x + .12}")" y="@FormattableString.Invariant($"{y + .12}")" width=".76" height=".76" rx=".21"
+                      class="snake-body" style="animation-delay: @(150 + i * 70)ms; animation-fill-mode: backwards" />
+            }
+            <rect x="3.08" y="5.08" width=".84" height=".84" rx=".27" class="snake-head" />
+            <circle cx="3.3" cy="5.34" r=".075" class="snake-eye" />
+            <circle cx="3.3" cy="5.66" r=".075" class="snake-eye" />
+        </svg>
+    };
+    private static readonly (int X, int Y)[] TitleTail = { (4, 5), (5, 5), (6, 5), (7, 5), (7, 6), (7, 7), (6, 7), (5, 7), (4, 7) };
 
     private RenderFragment MenuList => __builder =>
     {

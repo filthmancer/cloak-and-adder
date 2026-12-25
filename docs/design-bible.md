@@ -200,22 +200,27 @@ Last checked against the code: 2026-12-26.
 
 | Meaning | Colour |
 | --- | --- |
-| Player and player actions | green `#37d67a`, body `#1f9a55` |
+| Player, player actions and the button that carries on | green `#37d67a`, body `#1f9a55` |
 | Threat | red `#e5484d` (vision at 16% and 42%) |
 | Attention, keys, awards | yellow `#f5c542` |
-| Goal, primary menu button | blue `#3b82f6` |
+| Goal (the exit) | blue `#3b82f6` |
 | Switches and what they work | teal `#2dd4bf` |
 | Background, floor, wall | `#0d1014`, `#232a31`, `#6f7b87` |
 
 - **Things that are linked show it**: a dashed line from a button to its door, brighter while active.
-- **Type:** a narrow signage face for the header and actions (Barlow Semi Condensed), a monospace for
-  numbers (IBM Plex Mono), tabular figures wherever a value changes.
+- **Type:** one narrow signage face everywhere (Barlow Semi Condensed, 500 and 600) with tabular figures.
+  Monospace only where code is pasted. Sentence case, no tracked capitals.
+- **Depth is one cue.** A wall standing over open floor gets a darker foot. Nothing else is shaded.
+- **Overlays are plates:** one dark panel colour, one thin edge, large rounded corners.
 - **Controls borrow the game's shapes.** The action bar is drawn as a length of the snake's body.
 - **Names have a voice.** Generated names (two-word facility names) are original and fit the theme.
 
 ## 9. Menus, shops and end screens
 
-- **Title screen:** the name and one Start button. No choice the player cannot yet judge.
+- **Title screen:** the name, a picture of the game's one rule drawn with the board's own shapes, and one
+  Start button at the bottom under the thumb. No choice the player cannot yet judge.
+- **One main button per screen**, full width, in the player's colour.
+- **Show limits side by side** with the one reached lit, not in a sentence.
 - **Result screens share one design:** headline, award, total, then a list of "what, how many, points".
 - **Always give a button to continue.** Never rely on "tap anywhere".
 - **Pace reveals by how often they are seen.** Between levels everything shows at once. The end of a run
@@ -280,6 +285,8 @@ Where no reason was recorded, the one given is the likely one.
 | Counters always showing "n / max" | "n", max on tap | Less header |
 | Meta buttons stacked bottom left | Top right | They covered the board |
 | 44 px action buttons | 38 px | The smaller size was preferred |
+| Monospace numbers beside a system font | One signage face | The screens looked unrelated to the header |
+| Blue main button | Green | One colour for what the player does next |
 | "Tap or press Enter" text | A button | Clearer on touch |
 | Restart and "you are stuck" overlays | Waiting always gets you out | Removed a whole failure state |
 | Negative move score | Gold, silver, bronze, none | Reward play, do not fine it |
