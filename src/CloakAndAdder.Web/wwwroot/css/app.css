@@ -222,16 +222,16 @@ html, body {
    ring moves inside the buttons so that it is not clipped with it. */
 .action-btns { clip-path: inset(-6px 0 -6px -6px); }
 .action-btns button.icon:focus-visible { outline: 2px solid var(--text); outline-offset: -6px; }
-.action-btns button.icon { position: relative; width: 44px; height: 44px; border-radius: 13px; border: 2px solid var(--snake); background: var(--snake); color: #0d1014; }
-.action-btns button.icon + button.icon::after { content: ""; position: absolute; left: calc(100% + 2px); top: 13px; width: 9px; height: 14px; background: var(--snake-body); pointer-events: none; }
+.action-btns button.icon { position: relative; width: 38px; height: 38px; border-radius: 11px; border: 2px solid var(--snake); background: var(--snake); color: #0d1014; }
+.action-btns button.icon + button.icon::after { content: ""; position: absolute; left: calc(100% + 2px); top: 11px; width: 9px; height: 12px; background: var(--snake-body); pointer-events: none; }
 .action-btns button.icon:active { transform: scale(.92); }
-.action-btns svg { width: 24px; height: 24px; }
+.action-btns svg { width: 22px; height: 22px; }
 .action-btns button.pu-btn { background: var(--scale-deep); border-color: var(--snake-body); color: var(--text); }
 .action-btns button.pu-btn.ready { border-color: var(--snake); box-shadow: inset 0 0 0 1px var(--snake); }
 .action-btns button.pu-btn:is(.off, .spent) { background: var(--plate); border-color: var(--plate-edge); }
 .action-btns button.pu-btn:is(.off, .spent) svg { opacity: .4; filter: grayscale(1); }
 /* A powerup's upgrades, the same dots its segment shows. */
-.pu-levels { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; gap: 3px; }
+.pu-levels { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; justify-content: center; gap: 3px; }
 .pu-levels i { width: 4px; height: 4px; border-radius: 50%; background: #fde047; }
 .info-btn[aria-expanded="true"] { background: var(--text); color: var(--void); border-color: var(--text); }
 .help-panel { position: absolute; z-index: 4; right: calc(8px + env(safe-area-inset-right)); top: calc(50px + env(safe-area-inset-top));
@@ -370,7 +370,7 @@ textarea {
 .pu.spent { opacity: .35; filter: grayscale(1); }
 .pu.off { opacity: .4; filter: grayscale(1); }
 .pu-slash { stroke: #fff; stroke-width: .08; stroke-linecap: round; }
-.pu-note { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: none; font: 500 14px var(--sign); background: var(--plate); border: 1px solid var(--plate-edge); padding: 6px 12px; border-radius: 10px; text-align: center; }
+.pu-note { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: none; font: 500 14px var(--sign); background: var(--plate); border: 1px solid var(--plate-edge); padding: 6px 12px; border-radius: 10px; text-align: center; }
 
 .overlay.shop { display: flex; flex-direction: column; z-index: 10; background: rgba(13, 16, 20, .8); padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); overflow: auto; }
 /* The debug shop's extra button, floating above the panel; the two centre together. */
