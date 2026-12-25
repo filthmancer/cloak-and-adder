@@ -99,8 +99,8 @@ Last checked against the code: 2026-12-26.
 - **Be generous.** A tap counts for an object within **0.9 cells** of its centre, because cells are small on
   a phone. Where the player character itself is nearer, the tap does nothing.
 - **Counters and disclosures open on touch up**, never on touch down, and a second tap closes them.
-- **Every action on the board also has a button.** Tapping a small object on the board is a shortcut, not
-  the only way.
+- **Frequent actions on the board also have a button**, so tapping a small object is a shortcut and not the
+  only way.
 - **A refused action says why** in a short note ("No empty slot to carry it."), shown for 2.5 s.
 
 ### 3.5 Make the browser behave like an app
@@ -263,6 +263,8 @@ Last checked against the code: 2026-12-26.
 
 ## 11. Tried and dropped
 
+Where no reason was recorded, the one given is the likely one.
+
 | Was | Now | Why |
 | --- | --- | --- |
 | Tap your own character to wait | A wait button and Space | A board tap is small and ambiguous |
@@ -277,7 +279,7 @@ Last checked against the code: 2026-12-26.
 | Choice of 3 levels with stats | Straight into the next level | An extra screen between play |
 | Counters always showing "n / max" | "n", max on tap | Less header |
 | Meta buttons stacked bottom left | Top right | They covered the board |
-| 44 px action buttons | 38 px | Covered more board than wanted |
+| 44 px action buttons | 38 px | The smaller size was preferred |
 | "Tap or press Enter" text | A button | Clearer on touch |
 | Restart and "you are stuck" overlays | Waiting always gets you out | Removed a whole failure state |
 | Negative move score | Gold, silver, bronze, none | Reward play, do not fine it |
