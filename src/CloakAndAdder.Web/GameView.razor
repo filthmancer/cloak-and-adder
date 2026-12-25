@@ -2024,6 +2024,10 @@
     private bool _backpack;
     /// <summary>The powerup whose details the shop shows: the card or segment last touched.</summary>
     private PowerupKind? _shopInfo;
+    /// <summary>The page of powerups on show, two to a row and six rows to a page. The shop opens on the first.</summary>
+    private int _shopPage;
+    private const int ShopPageSize = 12;
+    private static int ShopPages => (Powerups.All.Count() + ShopPageSize - 1) / ShopPageSize;
     /// <summary>The filled tail segment last tapped, offered for sale.</summary>
     private int? _shopSlot;
     /// <summary>What is being dragged: a powerup from a card (<see cref="_dragFrom"/> null) or from a segment.</summary>
@@ -2054,6 +2058,7 @@
         CancelHold();
         _shopOpen = true;
         _shopInfo = null;
+        _shopPage = 0;
         _shopSlot = null;
         _dragKind = null;
     }
@@ -2290,7 +2295,7 @@
                     }
                 </div>
                 @* Sized by its box, whose height is set from the width by padding: Safari sizes an SVG with height auto in a flex column wrongly. *@
-                <div class="shop-snake-box" style="@FormattableString.Invariant($"padding-top: {100.0 * (rows + .1) / (ShopColumns + .1):0.###}%")">
+                <div class="shop-snake-box" style="@FormattableString.Invariant($"padding-top: min({100.0 * (rows + .1) / (ShopColumns + .1):0.###}%, 17dvh)")">
                 <svg class="shop-snake" width="100%" height="100%" viewBox="-.05 -.05 @(ShopColumns + .1) @(rows + .1)" preserveAspectRatio="xMidYMid meet">
                     @* The body's joins first, under the segments. *@
                     @for (int k = 1; k < length; k++)
@@ -2412,7 +2417,7 @@
                     }
                 </div>
                 <div class="shop-cards @(_dragging && IsDropTarget("sell") ? "can-drop" : null) @(_dragging && _dragOver == "sell" && IsDropTarget("sell") ? "over" : null)" data-drop="sell">
-                    @foreach (var p in Powerups.All)
+                    @foreach (var p in Powerups.All.Skip(_shopPage * ShopPageSize).Take(ShopPageSize))
                     {
                         var def = p;
                         <div class="shop-card @(CanBuy(p) ? null : "poor") @(_shopInfo == p.Kind ? "selected" : null)"
@@ -2423,14 +2428,25 @@
                         </div>
                     }
                 </div>
-                @if (_debugShop is null)
-                {
-                    <button class="shop-next" @onclick="LeaveShop">Next level</button>
-                }
-                else
-                {
-                    <button class="shop-next" @onclick="CloseDebugShop">Close</button>
-                }
+                @* The pages turn beside the way on, so they take no row of their own. *@
+                <div class="shop-foot">
+                    @if (ShopPages > 1)
+                    {
+                        <div class="shop-pager">
+                            <button @onclick="() => _shopPage--" disabled="@(_shopPage == 0)" aria-label="Previous powerups">‹</button>
+                            <span role="status" aria-label="Page @(_shopPage + 1) of @ShopPages">@(_shopPage + 1)/@ShopPages</span>
+                            <button @onclick="() => _shopPage++" disabled="@(_shopPage == ShopPages - 1)" aria-label="More powerups">›</button>
+                        </div>
+                    }
+                    @if (_debugShop is null)
+                    {
+                        <button class="shop-next" @onclick="LeaveShop">Next level</button>
+                    }
+                    else
+                    {
+                        <button class="shop-next" @onclick="CloseDebugShop">Close</button>
+                    }
+                </div>
                 }
             </div>
             @if (_dragging && _dragKind is { } dk)

@@ -231,6 +231,10 @@ Last checked against the code: 2026-12-26.
 - **Show the next decision only.** Upgrade text appears once the item is owned.
 - **Show inventory as it is on the character.** The shop and the in-level "backpack" are the same view, the
   backpack read-only, with one Close button.
+- **No panel is taller than the screen.** What does not fit scrolls inside the panel, and its main button
+  stays in view. The description gives up height before the things being chosen.
+- **Page long shop lists** (6 rows of 2) instead of scrolling them. The page arrows sit beside the main
+  button, and the shop opens on page one.
 - **The page pauses** while any overlay is open.
 
 ## 10. Settings and authoring tools
