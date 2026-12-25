@@ -401,7 +401,7 @@
         }
 
         @* While the editor is open it has the whole screen; its own header has the way back to the game. *@
-        <div class="hud" hidden="@(_editorOpen || _titleOpen)" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
+        <div class="hud" hidden="@(_editorOpen || _titleOpen)" @onclick="HideTotal" @onpointerdown:stopPropagation>
             @if (!_editorOpen && !_titleOpen)
             {
             <span class="hud-stats">
@@ -422,9 +422,9 @@
                         string cls = broken ? "objective failed" : done ? "objective done" : "objective";
                         if (o == Objective.CollectAllIntel)
                         {
-                            <button class="@cls" aria-label="@label" title="@label" @onclick="() => _shownTotal = Counter.Intel">
+                            <button class="@cls" aria-label="@label" title="@label" @onclick="() => ToggleTotal(Counter.Intel)" @onclick:stopPropagation>
                                 @ObjectiveIcon(o, broken)
-                                <span>@game.IntelCollected@(_shownTotal == Counter.Intel ? $"/{game.Level.Intel.Count}" : "")</span>
+                                <span>@game.IntelCollected@Total(Counter.Intel, $"/{game.Level.Intel.Count}")</span>
                             </button>
                         }
                         else
@@ -432,7 +432,7 @@
                             <span class="@cls" role="img" aria-label="@label" title="@label">@ObjectiveIcon(o, broken)</span>
                         }
                     }
-                    <button class="hud-moves" aria-label="@MovesLabel(game)" title="@MovesLabel(game)" @onclick="() => _shownTotal = Counter.Moves">@MedalIcon(MedalNow(game)) @HudMoves(game)</button>
+                    <button class="hud-moves" aria-label="@MovesLabel(game)" title="@MovesLabel(game)" @onclick="() => ToggleTotal(Counter.Moves)" @onclick:stopPropagation>@MedalIcon(MedalNow(game)) <span>@game.Moves@Total(Counter.Moves, MedalLimit(game) is { } limit ? $" / {limit}" : "")</span></button>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
                         <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
@@ -447,29 +447,37 @@
             }
         </div>
 
-        @* Above the info button: the room editor over the menu (and, trying a room, restart over both). *@
-        @if (!_editorOpen && !_titleOpen)
+
+        @* Top right: how to play (on the title screen too), the room editor and the menu, and restart when trying a room. *@
+        @if (!_editorOpen)
         {
-            <div class="tool-btns" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
-                @if (_testRoom is not null)
+            <div class="tool-btns @(_titleOpen ? "on-title" : null)" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
+                @if (!_titleOpen && _testRoom is not null)
                 {
                     <button class="icon" @onclick="RestartRoomButton" disabled="@(!game.CanRestartRoom)" aria-label="Restart room, costs a tail segment" title="Restart room (R): costs a tail segment">
                         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M2.2 2.2v3.4h3.4z" fill="currentColor" /></svg>
                     </button>
                 }
-                <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+                <button class="icon info-btn" @onclick="() => _helpOpen = !_helpOpen"
+                        aria-label="How to play" aria-expanded="@(_helpOpen ? "true" : "false")" aria-controls="how-to-play">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4" /><circle cx="8" cy="4.9" r="1" fill="currentColor" /><path d="M8 7.2v4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
                 </button>
-                <span class="menu">
-                    <button class="icon" @onclick="() => _menuOpen = !_menuOpen" aria-label="More options" aria-haspopup="true" aria-expanded="@(_menuOpen ? "true" : "false")">
-                        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="13" cy="8" r="1.5" fill="currentColor" /></svg>
+                @if (!_titleOpen)
+                {
+                    <button class="icon" @onclick="OpenEditor" aria-label="Open the room editor" title="Room editor">
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6l2.8 2.8-8 8H2.6v-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M9 4.2l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
                     </button>
-                    @if (_menuOpen)
-                    {
-                        <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
-                        @MenuList
-                    }
-                </span>
+                    <span class="menu">
+                        <button class="icon" @onclick="() => _menuOpen = !_menuOpen" aria-label="More options" aria-haspopup="true" aria-expanded="@(_menuOpen ? "true" : "false")">
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor" /><circle cx="8" cy="8" r="1.5" fill="currentColor" /><circle cx="13" cy="8" r="1.5" fill="currentColor" /></svg>
+                        </button>
+                        @if (_menuOpen)
+                        {
+                            <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
+                            @MenuList
+                        }
+                    </span>
+                }
             </div>
         }
 
@@ -578,10 +586,6 @@
 
         @if (!_editorOpen)
         {
-            <button class="icon info-btn" @onpointerdown="HideTotal" @onpointerdown:stopPropagation @onclick="() => _helpOpen = !_helpOpen"
-                    aria-label="How to play" aria-expanded="@(_helpOpen ? "true" : "false")" aria-controls="how-to-play">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4" /><circle cx="8" cy="4.9" r="1" fill="currentColor" /><path d="M8 7.2v4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
-            </button>
             @if (_helpOpen)
             {
                 <div class="help-panel" id="how-to-play" @onpointerdown="HideTotal" @onpointerdown:stopPropagation>
@@ -1689,13 +1693,17 @@
         _ => null,
     };
 
-    /// <summary>A header count that shows its total, having been tapped, until a tap elsewhere or a move.</summary>
+    /// <summary>A header count that shows its total: tapped open, until tapped again, a tap elsewhere or a move.</summary>
     private enum Counter { None, Intel, Moves }
     private Counter _shownTotal;
     private void HideTotal() => _shownTotal = Counter.None;
+    private void ToggleTotal(Counter counter) => _shownTotal = _shownTotal == counter ? Counter.None : counter;
 
-    /// <summary>The header's move count, with the current medal's limit once tapped, as "37 / 105".</summary>
-    private string HudMoves(Game game) => _shownTotal == Counter.Moves && MedalLimit(game) is { } limit ? $"{game.Moves} / {limit}" : $"{game.Moves}";
+    /// <summary>A count's total, always drawn so that it can slide open and shut: the header's font is monospaced, so its length is its width.</summary>
+    private RenderFragment Total(Counter counter, string text) => __builder =>
+    {
+        <span class="total" style="max-width: @(_shownTotal == counter ? text.Length : 0)ch">@text</span>
+    };
 
     private static string MovesLabel(Game game) =>
         $"{game.Moves} moves, {(MedalNow(game) == Medal.None ? "no" : MedalName(MedalNow(game)))} medal" + (MedalLimit(game) is { } limit ? $" up to {limit}" : "");
