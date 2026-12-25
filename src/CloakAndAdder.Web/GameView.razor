@@ -579,6 +579,15 @@
                                 <path d="M.15 .85L.85 .15" class="pu-slash" />
                             }
                         </svg>
+                        @if (game.LevelOf(kind) > 0)
+                        {
+                            <span class="pu-levels" aria-hidden="true">
+                                @for (int u = 0; u < game.LevelOf(kind); u++)
+                                {
+                                    <i></i>
+                                }
+                            </span>
+                        }
                     </button>
                 }
             </div>

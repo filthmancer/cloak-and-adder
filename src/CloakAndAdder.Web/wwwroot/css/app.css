@@ -12,6 +12,11 @@
     --exit: #3b82f6;
     --keycard: #f5c542;
     --text: #e8edf2;
+    /* The header and buttons: facility signage for the words, the snake's own scales for its actions. */
+    --sign: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+    --plate: #1b222a;
+    --plate-edge: #3a4550;
+    --scale-deep: #15392a;
     color-scheme: dark;
 }
 
@@ -182,6 +187,7 @@ html, body {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 2px 16px;
     align-items: center;
+    font-family: var(--sign);
     padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
     background: rgba(13, 16, 20, .8);
     font-size: 14px;
@@ -196,24 +202,37 @@ html, body {
 /* Two lines, together the height of the header's buttons. */
 .hud-stats { display: flex; flex-direction: column; min-width: 0; padding-left: 4px; }
 .hud-line, .hud-objectives { display: flex; align-items: center; height: 17px; white-space: nowrap; }
-.hud-line { gap: 8px; font: 600 14px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
-.run-name { font-size: 11px; font-weight: 400; color: #9aa6b2; text-transform: uppercase; letter-spacing: .04em; }
-.hud-objectives { gap: 10px; font: 12px/17px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+.hud-line { gap: 7px; font: 600 17px/17px var(--sign); }
+/* The level number is set like the facility's name, one step back. */
+/* Taller than its line, so the clipping for a long name leaves descenders whole. */
+.run-name { overflow: hidden; text-overflow: ellipsis; line-height: 21px; margin: -2px 0; }
+.run-name + .run-name { flex: none; color: #8793a0; font-weight: 500; }
+.hud-objectives { gap: 12px; font: 600 15px/17px var(--sign); }
 /* Tappable counts look like the text around them, with a bigger target than the line. */
 .hud-objectives button { background: none; border: 0; border-radius: 4px; margin: -2px -4px -8px; padding: 2px 4px 8px; font: inherit; cursor: pointer; }
 /* A count's total slides open from nothing. */
 .total { display: inline-block; overflow: hidden; vertical-align: top; white-space: pre; transition: max-width .2s ease-out; }
 .hud-moves { display: inline-flex; align-items: center; gap: 3px; color: #c9d2db; }
 /* How to play: hidden behind the i button at the top right. */
-.info-btn { border-radius: 50%; }
-.info-btn svg { width: 20px; height: 20px; }
-/* Right to left: the hourglass, the backpack, then a button for each powerup, wrapping upwards. */
-.action-btns { position: absolute; z-index: 4; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 8px; max-width: calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
-.action-btns button.icon { border-radius: 6px; background: var(--snake); border-color: var(--snake); color: #0d1014; }
-.action-btns svg { width: 22px; height: 22px; }
-.action-btns button.pu-btn { background: #232a31; border: 2px solid #36404a; color: var(--text); }
-.action-btns button.pu-btn.ready { border-color: var(--snake); }
+.info-btn svg { width: 19px; height: 19px; }
+/* The actions, laid out as a length of tail: right to left the hourglass, the backpack, then a segment for each
+   powerup, joined like the body in the shop and wrapping upwards. */
+.action-btns { position: absolute; z-index: 4; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 9px; max-width: calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+/* Every row ends at the right edge, so clipping there hides the join a wrapped row would leave hanging. The focus
+   ring moves inside the buttons so that it is not clipped with it. */
+.action-btns { clip-path: inset(-6px 0 -6px -6px); }
+.action-btns button.icon:focus-visible { outline: 2px solid var(--text); outline-offset: -6px; }
+.action-btns button.icon { position: relative; width: 44px; height: 44px; border-radius: 13px; border: 2px solid var(--snake); background: var(--snake); color: #0d1014; }
+.action-btns button.icon + button.icon::after { content: ""; position: absolute; left: calc(100% + 2px); top: 13px; width: 9px; height: 14px; background: var(--snake-body); pointer-events: none; }
+.action-btns button.icon:active { transform: scale(.92); }
+.action-btns svg { width: 24px; height: 24px; }
+.action-btns button.pu-btn { background: var(--scale-deep); border-color: var(--snake-body); color: var(--text); }
+.action-btns button.pu-btn.ready { border-color: var(--snake); box-shadow: inset 0 0 0 1px var(--snake); }
+.action-btns button.pu-btn:is(.off, .spent) { background: var(--plate); border-color: var(--plate-edge); }
 .action-btns button.pu-btn:is(.off, .spent) svg { opacity: .4; filter: grayscale(1); }
+/* A powerup's upgrades, the same dots its segment shows. */
+.pu-levels { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; gap: 3px; }
+.pu-levels i { width: 4px; height: 4px; border-radius: 50%; background: #fde047; }
 .info-btn[aria-expanded="true"] { background: var(--text); color: var(--void); border-color: var(--text); }
 .help-panel { position: absolute; z-index: 4; right: calc(8px + env(safe-area-inset-right)); top: calc(50px + env(safe-area-inset-top));
     max-height: calc(100dvh - 62px); overflow-y: auto;
@@ -224,19 +243,23 @@ html, body {
 /* Narrow phones: a smaller level line and tighter gaps. */
 @media (max-width: 360px) {
     .hud-stats { padding-left: 0; }
-    .hud-line { gap: 5px; font-size: 12px; }
-    .run-name { font-size: 10px; letter-spacing: 0; }
-    .hud-objectives { gap: 7px; }
+    .hud-line { gap: 5px; font-size: 15px; }
+    .hud-objectives { gap: 8px; font-size: 14px; }
 }
-/* The info, editor and menu buttons, in a row over the header's right end, on the panel colour like the room editor's. */
-.tool-btns { position: absolute; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); display: flex; gap: 6px; }
+/* The info, editor and menu buttons: one plate over the header's right end, divided into three. */
+.tool-btns { position: absolute; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); display: flex; background: var(--plate); border: 1px solid var(--plate-edge); border-radius: 10px; }
 /* Above the title screen, where only the info button shows. */
 .tool-btns.on-title { z-index: 4; }
-.tool-btns button.icon { width: 34px; height: 34px; background: #232a31; border-color: #36404a; }
-.tool-btns button.icon:hover { border-color: #9aa6b2; }
-.tool-btns button.icon:disabled { opacity: .4; cursor: default; border-color: #36404a; }
-.tool-btns button.icon[aria-expanded="true"] { background: #e8edf2; color: #0d1014; border-color: #e8edf2; }
-@media (max-width: 360px) { .tool-btns { gap: 4px; } .tool-btns button.icon { width: 32px; height: 32px; } }
+.tool-btns button.icon { width: 36px; height: 34px; background: none; border: 0; border-radius: 0; color: #c9d2db; }
+.tool-btns > button.icon:first-child { border-radius: 9px 0 0 9px; }
+.tool-btns > button.icon:only-child { border-radius: 9px; }
+/* The divider between neighbours. */
+.tool-btns > * + * { box-shadow: -1px 0 0 var(--plate-edge); }
+.tool-btns > .menu > button.icon { border-radius: 0 9px 9px 0; }
+.tool-btns button.icon:hover { background: #2b343e; color: var(--text); }
+.tool-btns button.icon:disabled { opacity: .4; cursor: default; background: none; }
+.tool-btns button.icon[aria-expanded="true"] { background: var(--text); color: #0d1014; }
+@media (max-width: 360px) { .tool-btns button.icon { width: 32px; height: 32px; } }
 .editor-frame { position: absolute; inset: env(safe-area-inset-top) 0 0 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #0d1014; touch-action: auto; }
 button.icon { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; }
 button.icon svg { width: 16px; height: 16px; }
@@ -347,7 +370,7 @@ textarea {
 .pu.spent { opacity: .35; filter: grayscale(1); }
 .pu.off { opacity: .4; filter: grayscale(1); }
 .pu-slash { stroke: #fff; stroke-width: .08; stroke-linecap: round; }
-.pu-note { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: none; font: 12px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; background: rgba(13, 16, 20, .85); padding: 6px 10px; border-radius: 6px; text-align: center; }
+.pu-note { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: none; font: 500 14px var(--sign); background: var(--plate); border: 1px solid var(--plate-edge); padding: 6px 12px; border-radius: 10px; text-align: center; }
 
 .overlay.shop { display: flex; flex-direction: column; z-index: 10; background: rgba(13, 16, 20, .8); padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); overflow: auto; }
 /* The debug shop's extra button, floating above the panel; the two centre together. */
@@ -397,6 +420,7 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
     .camera, .mover { transition: none; }
+    .action-btns button.icon:active { transform: none; }
     .stretch-a, .stretch-b { animation: none; }
     .attack, .attack-mark, .snake-body { animation: none; }
     .pop-out, .pop-in { display: none; }
