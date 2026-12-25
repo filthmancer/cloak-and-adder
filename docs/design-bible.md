@@ -233,7 +233,7 @@ Last checked against the code: 2026-12-26.
   backpack read-only, with one Close button.
 - **No panel is taller than the screen.** What does not fit scrolls inside the panel, and its main button
   stays in view. The description gives up height before the things being chosen.
-- **Page long shop lists** (6 rows of 2) instead of scrolling them. The page arrows sit beside the main
+- **Page long shop lists** (4 rows of 2) instead of scrolling them. The page arrows sit beside the main
   button, and the shop opens on page one.
 - **The page pauses** while any overlay is open.
 

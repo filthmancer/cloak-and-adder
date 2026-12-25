@@ -541,8 +541,8 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* The shop fits without scrolling: the description and the cards give up height first. */
 .shop-panel { flex: 0 1 auto; gap: clamp(4px, 1.2dvh, 10px); padding: clamp(8px, 2dvh, 16px); }
-.shop-info { height: clamp(62px, 17dvh, 132px); min-height: 0; overflow: auto; touch-action: pan-y; }
-.shop-cards { grid-template-rows: repeat(6, clamp(32px, 5.6dvh, 46px)); gap: clamp(3px, .8dvh, 6px); }
+.shop-info { height: clamp(96px, 26dvh, 150px); min-height: 0; overflow: auto; touch-action: pan-y; }
+.shop-cards { grid-template-rows: repeat(4, clamp(32px, 5.6dvh, 46px)); gap: clamp(3px, .8dvh, 6px); }
 .shop-card { min-height: 0; padding-block: 0; }
 /* The description is the one part that shrinks to whatever room is left, its buttons kept in view. */
 .shop-panel > .shop-info { flex: 0 1 auto; min-height: 56px; }

@@ -2024,9 +2024,9 @@
     private bool _backpack;
     /// <summary>The powerup whose details the shop shows: the card or segment last touched.</summary>
     private PowerupKind? _shopInfo;
-    /// <summary>The page of powerups on show, two to a row and six rows to a page. The shop opens on the first.</summary>
+    /// <summary>The page of powerups on show, two to a row and four rows to a page. The shop opens on the first.</summary>
     private int _shopPage;
-    private const int ShopPageSize = 12;
+    private const int ShopPageSize = 8;
     private static int ShopPages => (Powerups.All.Count() + ShopPageSize - 1) / ShopPageSize;
     /// <summary>The filled tail segment last tapped, offered for sale.</summary>
     private int? _shopSlot;
