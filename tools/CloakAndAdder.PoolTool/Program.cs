@@ -142,7 +142,7 @@ static int Check(string poolPath)
     Console.WriteLine($"{pool.Rooms.Count} rooms, {levels} levels: unwinnable {unwinnable}, door problems {badDoors}, empty filler rooms {filler}, unsolvable rooms {unsolved.Count}.");
     if (filler > 0) Console.WriteLine($"::warning::{filler} times in {levels} levels no pool room fit a slot and an empty room was used instead.");
     if (unwinnable > 0) problems.Add($"{unwinnable} of {levels} levels cannot be won (seeds {string.Join(", ", unwinnableSeeds)}).");
-    if (badDoors > 0) problems.Add($"{badDoors} doors between rooms are blocked or doubled up.");
+    if (badDoors > 0) problems.Add($"{badDoors} doorway cells between rooms are blocked.");
     problems.ForEach(m => Fail(m));
     return problems.Count > 0 || unsolved.Count > 0 ? 1 : 0;
 }
@@ -172,20 +172,16 @@ static bool Winnable(Level level)
     }
 }
 
-// Each shared edge between rooms should have exactly one opening, with floor on both sides of it.
+// Every opening between rooms should have floor on both sides of it.
 static int BadDoors(Level level)
 {
     int bad = 0;
     foreach (var r in level.Rooms)
         foreach (var side in DirExtensions.All)
-        {
-            var open = Enumerable.Range(0, RoomDef.EdgeLength(side)).Where(i => level[r.Origin + RoomDef.EdgeCell(side, i)] == Tile.Floor).ToList();
-            if (open.Count > 1) bad++;
-            foreach (int i in open)
+            foreach (int i in Enumerable.Range(0, RoomDef.EdgeLength(side)))
             {
                 var c = r.Origin + RoomDef.EdgeCell(side, i);
-                if (!level.IsWalkable(c.Step(side)) || !level.IsWalkable(c.Step(side.Opposite()))) bad++;
+                if (level[c] == Tile.Floor && (!level.IsWalkable(c.Step(side)) || !level.IsWalkable(c.Step(side.Opposite())))) bad++;
             }
-        }
     return bad;
 }

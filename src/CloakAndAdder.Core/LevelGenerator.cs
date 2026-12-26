@@ -83,16 +83,16 @@ public static class LevelGenerator
             used.Add(picked[slot].Id);
         }
 
-        // Where two rooms meet, one door slot they both have becomes the door.
-        var doorAt = new Dictionary<(Cell Slot, Dir Side), int>();
+        // Where two rooms meet, every door slot they both have is open.
+        var doorAt = new Dictionary<(Cell Slot, Dir Side), int[]>();
         foreach (var slot in slots)
             foreach (var side in doors[slot].Where(d => d is Dir.E or Dir.S).OrderBy(d => d))
             {
                 var other = slot.Step(side);
-                var shared = picked[slot].SlotsOn(side).Intersect(picked[other].SlotsOn(side.Opposite())).OrderBy(i => i).ToList();
-                int index = shared.Count > 0 ? shared[rng.Next(shared.Count)] : RoomDef.MiddleOf(side);
-                doorAt[(slot, side)] = index;
-                doorAt[(other, side.Opposite())] = index;
+                var shared = picked[slot].SlotsOn(side).Intersect(picked[other].SlotsOn(side.Opposite())).OrderBy(i => i).ToArray();
+                if (shared.Length == 0) shared = new[] { RoomDef.MiddleOf(side) };
+                doorAt[(slot, side)] = shared;
+                doorAt[(other, side.Opposite())] = shared;
             }
 
         var origins = new Dictionary<Cell, Cell>();
@@ -103,7 +103,7 @@ public static class LevelGenerator
             var room = picked[slot];
             var origin = new Cell((slot.X - minX) * strideX, (slot.Y - minY) * strideY);
             origins[slot] = origin;
-            marks[slot] = Stamp(level, room, origin, doors[slot].Select(d => RoomDef.EdgeCell(d, doorAt[(slot, d)])).ToHashSet());
+            marks[slot] = Stamp(level, room, origin, doors[slot].SelectMany(d => doorAt[(slot, d)].Select(i => RoomDef.EdgeCell(d, i))).ToHashSet());
             pendingGuards.AddRange(room.Guards.Select(g => (g, origin)));
         }
 
@@ -122,12 +122,12 @@ public static class LevelGenerator
         }
 
         // 4. Fill reward spots with intel and keycards, then lock a door beyond each keycard.
-        var doorCells = Enumerable.Range(0, path.Count - 1).Select(i =>
+        var doorways = Enumerable.Range(0, path.Count - 1).Select(i =>
         {
             var side = DirExtensions.Between(path[i], path[i + 1]);
-            return origins[path[i]] + RoomDef.EdgeCell(side, doorAt[(path[i], side)]);
+            return doorAt[(path[i], side)].Select(slot => origins[path[i]] + RoomDef.EdgeCell(side, slot)).ToList();
         }).ToList();
-        PlaceRewards(level, rng, doorCells, Math.Min(Level.MaxKeycards(slots.Count), Level.KeyColors), intel);
+        PlaceRewards(level, rng, doorways, Math.Min(Level.MaxKeycards(slots.Count), Level.KeyColors), intel);
 
         // 5. Scatter intel on free floor until there are as many as asked for.
         TopUpIntel(level, rng, intel);
@@ -193,8 +193,9 @@ public static class LevelGenerator
         if (level.Intel.Count >= count) return;
         var taken = new HashSet<Cell>(level.Crates.Concat(level.Buttons.Keys).Concat(level.Gates.Keys)
             .Concat(level.Keycards.Keys).Concat(level.RewardSpots.Select(r => r.At)).Concat(level.Grates.Select(g => g.At)).Concat(level.Conveyors.Keys)
-            .Concat(level.Guards.Select(g => g.Route[0])).Append(level.Spawn));
-        var roomsWithIntel = level.Intel.Select(Level.RoomOriginOf).ToHashSet();
+            .Concat(level.Guards.Select(g => g.Route[0])).Concat(level.Intel).Append(level.Spawn));
+        // Intel topped up earlier does not count: the briefcase can take a spot's intel after that, leaving it to make up.
+        var roomsWithIntel = level.Intel.Where(c => level.RewardSpots.Any(r => r.At == c)).Select(Level.RoomOriginOf).ToHashSet();
         var free = new List<Cell>();
         for (int y = 0; y < level.Height; y++)
             for (int x = 0; x < level.Width; x++)
@@ -367,15 +368,15 @@ public static class LevelGenerator
     /// Decides what each reward spot holds, in a random order: one of the items it allows that the level
     /// still has room for, picked at random, or nothing. A level holds at most <paramref name="intel"/>
     /// intel and <paramref name="maxKeys"/> keycards, and a keycard only goes where some main-path door
-    /// lies beyond it. Then each keycard gets its own door (<paramref name="doors"/>, in order from the
-    /// start) that the snake can only reach after it, locked in its colour; colours go up from the start.
+    /// lies beyond it. Then each keycard gets its own doorway (<paramref name="doors"/>, the open cells between
+    /// each pair of main-path rooms, in order from the start) that the snake can only reach after it, locked in its colour; colours go up from the start.
     /// A keycard left without a door becomes intel if its spot allows one and there is room, or nothing.
     /// </summary>
-    private static void PlaceRewards(Level level, Random rng, List<Cell> doors, int maxKeys, int intel)
+    private static void PlaceRewards(Level level, Random rng, List<List<Cell>> doors, int maxKeys, int intel)
     {
         // For each spot, the first door it lies before: the first door that, shut, still lets the snake
         // reach the spot (every door after it does too).
-        var before = doors.Select(d => level.Reachable(level.Spawn, c => c == d)).ToList();
+        var before = doors.Select(d => level.Reachable(level.Spawn, d.Contains)).ToList();
         int? FirstDoor(Cell c) { for (int i = 0; i < doors.Count; i++) if (before[i].Contains(c)) return i; return null; }
 
         var keys = new List<(Cell At, RewardDef Spot, int First)>();
@@ -405,7 +406,7 @@ public static class LevelGenerator
         int color = 0;
         foreach (var (door, key) in lockedBy.OrderBy(d => d.Key))
         {
-            level.LockedDoors[doors[door]] = color;
+            foreach (var cell in doors[door]) level.LockedDoors[cell] = color;
             level.Keycards[key] = color++;
         }
     }
