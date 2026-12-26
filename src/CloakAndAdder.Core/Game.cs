@@ -362,7 +362,7 @@ public sealed class Game
         Guards = level.Guards.Select((g, i) => new Guard(g, Config) { Seed = i + 1 }).ToList();
         Keycards = new Dictionary<Cell, int>(level.Keycards);
         LockedDoors = new Dictionary<Cell, int>(level.LockedDoors);
-        _crates.UnionWith(level.Crates);
+        PlaceCrates(level.Crates);
         _intel.UnionWith(level.Intel);
         _rations.UnionWith(level.Rations);
         Briefcase = level.Briefcase;
@@ -392,7 +392,7 @@ public sealed class Game
         var (echo, cold, coiled, dead) = (_echo, _cold, _coiled, _deadGrates.ToArray());
         var guards = Guards.Select(g => g.Copy()).ToList();
         var (keycards, doors, keys) = (Keycards.ToArray(), LockedDoors.ToArray(), KeysHeld.ToArray());
-        var (crates, intel, shut, held) = (_crates.ToArray(), _intel.ToArray(), _shut.ToArray(), _held.ToArray());
+        var (crates, intel, shut, held) = (_crates.Keys.ToArray(), _intel.ToArray(), _shut.ToArray(), _held.ToArray());
         var (broken, splatters, digests) = (_broken.ToArray(), _splatters.ToArray(), _digests.ToArray());
         var timers = _timers.ToArray();
         var (briefcase, carried) = (Briefcase, BriefcaseSlot);
@@ -416,7 +416,7 @@ public sealed class Game
             Fill(Keycards, keycards);
             Fill(LockedDoors, doors);
             Fill(KeysHeld, keys);
-            Fill(_crates, crates);
+            PlaceCrates(crates);
             Fill(_intel, intel);
             Fill(_rations, rations);
             Fill(_shut, shut);
@@ -459,7 +459,7 @@ public sealed class Game
     }
 
     /// <summary>The snake, crates and button doors as they are now.</summary>
-    public PuzzleState Save() => new(_snake.ToArray(), Heading, HasMoved, _crates.ToArray(), _held.ToArray(), _shut.ToArray(), _timers.ToArray());
+    public PuzzleState Save() => new(_snake.ToArray(), Heading, HasMoved, _crates.Keys.ToArray(), _held.ToArray(), _shut.ToArray(), _timers.ToArray());
 
     /// <summary>Puts the snake, crates and button doors back as <see cref="Save"/> found them.</summary>
     public void Load(PuzzleState state)
@@ -469,8 +469,7 @@ public sealed class Game
         _coiled = 0;
         Heading = state.Heading;
         HasMoved = state.HasMoved;
-        _crates.Clear();
-        _crates.UnionWith(state.Crates);
+        PlaceCrates(state.Crates);
         _held.Clear();
         _held.UnionWith(state.Held);
         _shut.Clear();
@@ -662,7 +661,7 @@ public sealed class Game
             Turn = turn;
             _roomTurns[ActiveRoom] = roomTurn;
             _crates.Clear();
-            _crates.UnionWith(crates);
+            foreach (var (at, id) in crates) _crates[at] = id;
         }
     }
 
@@ -817,7 +816,7 @@ public sealed class Game
         {
             var reach = Distances(g, g.Position, null);
             return Enumerable.Range(0, g.Route.Count)
-                .Where(i => g.IsNode?[i] != false && reach.ContainsKey(g.Route[i]) && !_crates.Contains(g.Route[i])
+                .Where(i => g.IsNode?[i] != false && reach.ContainsKey(g.Route[i]) && !_crates.ContainsKey(g.Route[i])
                     && (i == 0 || !guards.Any(o => o != g && o.Route[0] == g.Route[i])))
                 .ToList();
         });
@@ -882,7 +881,7 @@ public sealed class Game
             {
                 int i = g.RouteAt(k);
                 var c = g.Route[i];
-                if (Beside(c) || !reach.ContainsKey(c) || _crates.Contains(c) || Level.Buttons.ContainsKey(c) || Guards.Any(o => o.Position == c)) continue;
+                if (Beside(c) || !reach.ContainsKey(c) || _crates.ContainsKey(c) || Level.Buttons.ContainsKey(c) || Guards.Any(o => o.Position == c)) continue;
                 g.RouteIndex = i;
                 g.Position = g.WalkFrom = g.WalkTo = c;
                 g.StepClock = 0;
@@ -897,7 +896,7 @@ public sealed class Game
     private bool SeeThrough(Cell c, bool screened) => IsOpen(c) && !(screened && c != Head && _snake.Contains(c));
 
     /// <summary>Floor that is not behind a locked door. Locked doors block movement and sight.</summary>
-    public bool IsOpen(Cell c) => (Level.IsWalkable(c) || _broken.Contains(c)) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.Contains(c);
+    public bool IsOpen(Cell c) => (Level.IsWalkable(c) || _broken.Contains(c)) && !LockedDoors.ContainsKey(c) && !_shut.Contains(c) && !_crates.ContainsKey(c);
 
     private readonly HashSet<Cell> _broken = new();
     /// <summary>Destructible walls smashed this level: floor from then on.</summary>
@@ -938,7 +937,9 @@ public sealed class Game
         return true;
     }
 
-    private readonly HashSet<Cell> _crates = new();
+    /// <summary>The crates by cell, each with a number that stays with it as it moves.</summary>
+    private readonly Dictionary<Cell, int> _crates = new();
+    private int _crateIds;
     private readonly HashSet<Cell> _intel = new();
     /// <summary>Intel still lying in the level. The head picks one up by moving onto it.</summary>
     public IReadOnlyCollection<Cell> Intel => _intel;
@@ -948,7 +949,24 @@ public sealed class Game
     /// Where the crates are now. A crate blocks guards and their sight like a wall, presses a button it sits
     /// on, and moves a cell when the head pushes into it.
     /// </summary>
-    public IReadOnlyCollection<Cell> Crates => _crates;
+    public IReadOnlyCollection<Cell> Crates => _crates.Keys;
+
+    /// <summary>
+    /// The crates with their numbers, in number order, so a move can be told apart from one crate going and another
+    /// coming. Crates put back by a restart get new numbers.
+    /// </summary>
+    public IEnumerable<(int Id, Cell At)> NumberedCrates => _crates.OrderBy(c => c.Value).Select(c => (c.Value, c.Key));
+
+    private void PlaceCrates(IEnumerable<Cell> cells)
+    {
+        _crates.Clear();
+        foreach (var at in cells) _crates[at] = ++_crateIds;
+    }
+
+    private void MoveCrate(Cell from, Cell to)
+    {
+        if (_crates.Remove(from, out int id)) _crates[to] = id;
+    }
 
     /// <summary>
     /// Whether the head can push the crate at <paramref name="crate"/> one cell <paramref name="dir"/>: into an
@@ -999,7 +1017,7 @@ public sealed class Game
         _pressed.Clear();
         foreach (var b in Level.Buttons.Keys)
         {
-            if (_snake.Contains(b) || _crates.Contains(b) || Guards.Any(g => g.Position == b))
+            if (_snake.Contains(b) || _crates.ContainsKey(b) || Guards.Any(g => g.Position == b))
             {
                 _pressed.Add(b);
                 if (Level.ButtonTimers.TryGetValue(b, out int timer)) _timers[b] = timer;
@@ -1024,7 +1042,7 @@ public sealed class Game
         foreach (var (gate, startsOpen) in Level.Gates)
         {
             bool shut = startsOpen == _triggered.Contains(gate);
-            if (shut && (_snake.Contains(gate) || _crates.Contains(gate) || Guards.Any(g => g.Position == gate))) shut = false;
+            if (shut && (_snake.Contains(gate) || _crates.ContainsKey(gate) || Guards.Any(g => g.Position == gate))) shut = false;
             if (shut) _shut.Add(gate); else _shut.Remove(gate);
         }
     }
@@ -1086,7 +1104,7 @@ public sealed class Game
         var room = ActiveRoom;
         var belts = Level.Conveyors.Values.Where(b => Level.RoomOriginOf(b.At) == room && IsRunning(b)).ToList();
         if (belts.Count == 0) return;
-        var crates = belts.Where(b => _crates.Contains(b.At)).ToList();
+        var crates = belts.Where(b => _crates.ContainsKey(b.At)).ToList();
         var guards = belts.Select(b => (Belt: b, Guard: StandingGuard(b.At))).Where(r => r.Guard != null).ToList();
         var under = head ? belts.FirstOrDefault(b => b.At == Head) : null;
         bool moved;
@@ -1096,8 +1114,7 @@ public sealed class Game
             for (int i = crates.Count - 1; i >= 0; i--)
                 if (CanPush(crates[i].At, crates[i].Dir))
                 {
-                    _crates.Remove(crates[i].At);
-                    _crates.Add(crates[i].At.Step(crates[i].Dir));
+                    MoveCrate(crates[i].At, crates[i].At.Step(crates[i].Dir));
                     crates.RemoveAt(i);
                     moved = true;
                 }
@@ -1122,7 +1139,7 @@ public sealed class Game
 
     /// <summary>Whether a belt in this room would move something on the next world step.</summary>
     private bool BeltsCanCarry() => Level.Conveyors.Values.Any(b => Level.RoomOriginOf(b.At) == ActiveRoom && IsRunning(b)
-        && (b.At == Head && CanCarryHead(b.Dir) || _crates.Contains(b.At) && CanPush(b.At, b.Dir) || StandingGuard(b.At) is { } g && CanCarry(g, b.Dir)));
+        && (b.At == Head && CanCarryHead(b.Dir) || _crates.ContainsKey(b.At) && CanPush(b.At, b.Dir) || StandingGuard(b.At) is { } g && CanCarry(g, b.Dir)));
 
     /// <summary>Whether the snake can move this way on its next step.</summary>
     public bool CanMove(Dir dir) => CanMove(dir, stayersOnly: false);
@@ -1174,7 +1191,7 @@ public sealed class Game
         var body = _snake;
         if (Backwards(dir)) return false;
         var target = body[0].Step(dir);
-        if (!IsOpen(target) && !(_crates.Contains(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)
+        if (!IsOpen(target) && !(_crates.ContainsKey(target) && CanPush(target, dir, stayersOnly)) && !CanBreak(target)
             // A Sledgehammer that is switched off can be switched on, so it does not count as trapped.
             && !(stayersOnly && (IsCracked(target) || IsSmashable(target)) && _powerups.Any(p => p.Value == PowerupKind.Sledgehammer && !IsCoiled(p.Key)))) return false;
         // A guard blocks the way unless it can be eaten. A switched off Gorge can be switched on, so it does not count as trapped.
@@ -1341,12 +1358,11 @@ public sealed class Game
     private bool MoveSnake(Dir dir)
     {
         var target = Head.Step(dir);
-        if (_crates.Contains(target))
+        if (_crates.ContainsKey(target))
         {
             // Pushing a crate: it moves on a cell, or, if something got in its way since the move began, the head stays put.
             if (!CanPush(target, dir)) return false;
-            _crates.Remove(target);
-            _crates.Add(target.Step(dir));
+            MoveCrate(target, target.Step(dir));
         }
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
         if (bitten != null)

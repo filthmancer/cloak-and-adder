@@ -187,6 +187,8 @@ Last checked against the code: 2026-12-26.
 
 - **Glide, stretch, squash.** A mover stretches along its direction and squashes as it lands. A chain moves
   head first, each part a moment later.
+- **Everything that changes cell glides**, pushed and carried objects too. A pushed object moves with the
+  player; one the world moves follows with the world.
 - **Motion blur is a short trailing smear** along the travel axis, gone by the time the mover arrives.
 - **Animation never delays logic or input**, and never moves what counts for hit tests.
 - **Jump, do not glide,** on level start, restart or teleport.

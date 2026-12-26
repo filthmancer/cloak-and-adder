@@ -117,11 +117,23 @@
                     }
                 </WorldLayer>
                 @* Crates over the buttons they press (the button's ring shows round the crate). *@
-                @foreach (var crate in game.Crates)
+                @{ UpdateCrateMoves(game); }
+                @foreach (var (id, at) in game.NumberedCrates)
                 {
-                    <rect x="@(crate.X).12" y="@(crate.Y).24" width=".76" height=".68" rx=".06" class="crate-side" />
-                    <rect x="@(crate.X).12" y="@(crate.Y).08" width=".76" height=".68" rx=".06" class="crate" />
-                    <path d="M@(crate.X).24 @(crate.Y).2l.52 .44M@(crate.X).76 @(crate.Y).2l-.52 .44" class="crate-cross" />
+                    var (style, smear, time, filter, smearGlide) = CrateLook(game, id, at);
+                    if (BlurOn)
+                    {
+                        <g @key='("blur", game, id)' class="mover" style="@smearGlide">
+                            <g class="@smear" style="@time">
+                                <rect x=".12" y=".08" width=".76" height=".84" rx=".06" class="crate" filter="@filter" />
+                            </g>
+                        </g>
+                    }
+                    <g @key="(game, id)" class="mover" style="@style">
+                        <rect x=".12" y=".24" width=".76" height=".68" rx=".06" class="crate-side" />
+                        <rect x=".12" y=".08" width=".76" height=".68" rx=".06" class="crate" />
+                        <path d="M.24 .2l.52 .44M.76 .2l-.52 .44" class="crate-cross" />
+                    </g>
                 }
                 @foreach (var (cell, color) in game.LockedDoors)
                 {
@@ -1053,6 +1065,37 @@
         }
         return (move.Flip ? "smear smear-a" : "smear smear-b", SmearTime(glideMs, 0), BlurFilter(move.Sideways), SmearGlide(guard.Position, glideMs, 0));
     }
+    /// <summary>
+    /// Each crate's last move, by its number: a pushed one glides with the head, one a belt carries follows with the
+    /// rest of the world.
+    /// </summary>
+    private readonly Dictionary<int, (Cell Cell, int Step, int Delay, bool Sideways, bool Flip)> _crateMoves = new();
+    private Game? _crateMovesGame;
+
+    private void UpdateCrateMoves(Game game)
+    {
+        if (_crateMovesGame != game) _crateMoves.Clear();
+        _crateMovesGame = game;
+        foreach (var (id, at) in game.NumberedCrates)
+        {
+            if (!_crateMoves.TryGetValue(id, out var was)) _crateMoves[id] = (at, -1, 0, false, false);
+            else if (was.Cell != at)
+                _crateMoves[id] = (at, game.StepCount, was.Cell == game.Head ? 0 : WorldDelayMs, at.X != was.Cell.X, !was.Flip);
+        }
+    }
+
+    private (string Style, string Class, string? Time, string? Filter, string SmearStyle) CrateLook(Game game, int id, Cell at)
+    {
+        var move = _crateMoves[id];
+        bool moving = move.Step == game.StepCount;
+        int delayMs = moving ? move.Delay : 0;
+        int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - delayMs);
+        string style = Translate(at) + Glide(1, delayMs) + FormattableString.Invariant($"; transition-delay: {delayMs}ms");
+        string smearStyle = SmearGlide(at, glideMs, delayMs);
+        return !moving ? (style, "smear", null, null, smearStyle)
+            : (style, move.Flip ? "smear smear-a" : "smear smear-b", SmearTime(glideMs, delayMs), BlurFilter(move.Sideways), smearStyle);
+    }
+
     /// <summary>In stealth the snake is see-through, so the segments that are not out fade away.</summary>
     private static string SnakeClass(Game game, int i) => !game.Hidden ? "mover"
         : i > 0 && !game.IsSegmentOut(i) ? "mover stealth folded" : "mover stealth";
