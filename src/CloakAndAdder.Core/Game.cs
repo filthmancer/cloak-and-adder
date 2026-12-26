@@ -1846,6 +1846,19 @@ public sealed class Game
     }
 
     /// <summary>
+    /// A meal that lands on the tail at once (a ration bought while this level is in play): it fills the next
+    /// segment, and if that is the head the snake grows on its next move.
+    /// </summary>
+    public void Feed()
+    {
+        // Still growing: the tail empties when the new segment comes out, so the meal waits on the head's cell.
+        if (_growPops > 0 || Food >= Length) { _digests.Add(Head); return; }
+        if (++Food < Length) return;
+        Length++;
+        _growPops++;
+    }
+
+    /// <summary>
     /// A guard is eaten: gone, with a splatter left on its cell. Its body is digested from
     /// <paramref name="at"/>, the cell the head is on, and becomes a new tail segment once the end of the
     /// tail reaches the full segments, filling one more.

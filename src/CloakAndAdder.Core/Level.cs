@@ -58,7 +58,7 @@ public sealed class Level
     public HashSet<Cell> Intel { get; } = new();
     /// <summary>Where the briefcase starts, in a level with a reward spot for it, whether or not retrieving it is an objective.</summary>
     public Cell? Briefcase { get; set; }
-    /// <summary>Rations, in reward spots that got neither intel nor a keycard: each is a meal.</summary>
+    /// <summary>Rations, on reward spots left over or else on free floor: each is a meal.</summary>
     public HashSet<Cell> Rations { get; } = new();
     /// <summary>How many keycard colours exist. Colours are numbered from 0.</summary>
     public const int KeyColors = 4;

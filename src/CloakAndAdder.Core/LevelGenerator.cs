@@ -138,16 +138,42 @@ public static class LevelGenerator
         TopUpIntel(level, rng, intel);
         level.Objectives = ObjectivesFor(level);
 
-        // 7. Rations in the reward spots left over, once intel, keycards and the briefcase have theirs.
-        PlaceRations(level);
+        // 7. Rations, once intel, keycards and the briefcase have their spots.
+        PlaceRations(level, rng);
         return level;
     }
 
-    private static void PlaceRations(Level level)
+    /// <summary>How many rations a generated level has.</summary>
+    public const int RationsPerLevel = 3;
+
+    /// <summary>
+    /// Puts <see cref="RationsPerLevel"/> rations on reward spots left over, picked at random, and makes up
+    /// any shortfall on random free floor cells: floor inside a room (not a doorway) with nothing else on it.
+    /// Only cells the snake can walk to from the spawn get one.
+    /// </summary>
+    internal static void PlaceRations(Level level, Random rng)
     {
-        foreach (var at in level.RewardSpots.Select(r => r.At))
-            if (at != level.Spawn && at != level.Briefcase && !level.Intel.Contains(at) && !level.Keycards.ContainsKey(at) && !level.Crates.Contains(at))
-                level.Rations.Add(at);
+        var reach = level.Reachable(level.Spawn, _ => false);
+        var taken = new HashSet<Cell>(level.Crates.Concat(level.Buttons.Keys).Concat(level.Gates.Keys)
+            .Concat(level.Keycards.Keys).Concat(level.Grates.Select(g => g.At)).Concat(level.Conveyors.Keys)
+            .Concat(level.Guards.Select(g => g.Route[0])).Concat(level.Intel).Append(level.Spawn));
+        if (level.Briefcase is { } briefcase) taken.Add(briefcase);
+        void Place(List<Cell> free)
+        {
+            while (level.Rations.Count < RationsPerLevel && free.Count > 0)
+            {
+                int i = rng.Next(free.Count);
+                level.Rations.Add(free[i]);
+                taken.Add(free[i]);
+                free.RemoveAt(i);
+            }
+        }
+
+        // A reward spot holds its ration whatever else its cell is, as long as nothing is lying on it.
+        Place(level.RewardSpots.Select(r => r.At).Distinct().Where(c => reach.Contains(c) && c != level.Spawn && c != level.Briefcase
+            && !level.Intel.Contains(c) && !level.Keycards.ContainsKey(c) && !level.Crates.Contains(c)).ToList());
+        Place(reach.Where(c => level[c] == Tile.Floor && !Level.IsOnRoomBorder(c) && !taken.Contains(c))
+            .OrderBy(c => c.Y).ThenBy(c => c.X).ToList());
     }
 
     /// <summary>Reward spots the briefcase can start on: reachable, with no keycard or crate on them.</summary>

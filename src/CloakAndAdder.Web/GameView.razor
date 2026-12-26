@@ -157,9 +157,7 @@
                 @* Rations: a tin with a pull tab. *@
                 @foreach (var ration in game.Rations)
                 {
-                    <rect x="@(ration.X).24" y="@(ration.Y).32" width=".52" height=".4" rx=".1" class="ration" />
-                    <path d="M@(ration.X).24 @(ration.Y).46h.52M@(ration.X).24 @(ration.Y).58h.52" class="ration-band" />
-                    <circle cx="@(ration.X).5" cy="@(ration.Y).29" r=".07" class="ration-tab" />
+                    @RationIcon(ration.X, ration.Y)
                 }
                 @if (game.Briefcase is { } lying)
                 {
@@ -2130,10 +2128,10 @@
     private bool _backpack;
     /// <summary>The powerup whose details the shop shows: the card or segment last touched.</summary>
     private PowerupKind? _shopInfo;
-    /// <summary>The page of powerups on show, two to a row and four rows to a page. The shop opens on the first.</summary>
+    /// <summary>The page of cards on show (the ration, then the powerups), two to a row and four rows to a page. The shop opens on the first.</summary>
     private int _shopPage;
     private const int ShopPageSize = 8;
-    private static int ShopPages => (Powerups.All.Count() + ShopPageSize - 1) / ShopPageSize;
+    private static int ShopPages => (Powerups.All.Count() + ShopPageSize) / ShopPageSize;
     /// <summary>The filled tail segment last tapped, offered for sale.</summary>
     private int? _shopSlot;
     /// <summary>What is being dragged: a powerup from a card (<see cref="_dragFrom"/> null) or from a segment.</summary>
@@ -2148,15 +2146,39 @@
     private const int ShopColumns = 5;
 
     /// <summary>The snake's length in the next level, head included, as the shop shows it.</summary>
-    private int ShopLength
+    private int ShopLength => _debugShop is not null && _game is { } game ? game.Length : NextTail.Length;
+
+    /// <summary>The length and food the next level starts with: food enough to fill the tail and head grows it then.</summary>
+    private (int Length, int Food) NextTail
     {
         get
         {
-            if (_debugShop is not null && _game is { } game) return game.Length;
             int length = Math.Max(1, _startLength ?? _config.SnakeLength);
-            // Food enough to fill the tail and head grows it as the level starts.
-            return length > 1 && _startFood >= length ? length + 1 : length;
+            return length > 1 && _startFood >= length ? (length + 1, 0) : (length, _startFood);
         }
+    }
+
+    private const int RationCost = 100;
+    /// <summary>The shop shows the ration's details rather than a powerup's.</summary>
+    private bool _shopRation;
+
+    private void SelectRation()
+    {
+        _shopRation = true;
+        _shopInfo = null;
+        _shopSlot = null;
+    }
+
+    /// <summary>Buys a ration, eaten straight away: it fills the next tail segment, or the head to grow the tail.</summary>
+    private void BuyRation()
+    {
+        if (_points < RationCost) return;
+        _points -= RationCost;
+        var (length, food) = NextTail;
+        if (++food >= length) (length, food) = (length + 1, 0);
+        (_startLength, _startFood) = (length, food);
+        // Shopping over the level in play: the snake there eats it too.
+        if (_debugShop is not null) _game?.Feed();
     }
 
     private void OpenShop()
@@ -2166,6 +2188,7 @@
         _shopInfo = null;
         _shopPage = 0;
         _shopSlot = null;
+        _shopRation = false;
         _dragKind = null;
     }
 
@@ -2255,6 +2278,7 @@
 
     private void CardDown(PointerEventArgs e, PowerupDef p)
     {
+        _shopRation = false;
         _shopInfo = p.Kind;
         // One already carried: show that one, to sell or upgrade.
         _shopSlot = Carried(p) ? _startPowerups.First(s => s.Value == p.Kind).Key : null;
@@ -2294,6 +2318,7 @@
         else if (_dragFrom is { } k)
         {
             // A tap on a filled segment offers it for sale.
+            _shopRation = false;
             _shopSlot = k;
             _shopInfo = kind;
         }
@@ -2339,6 +2364,7 @@
             Buy(kind, k);
             return;
         }
+        _shopRation = false;
         _shopSlot = k;
         _shopInfo = kind;
     }
@@ -2351,6 +2377,7 @@
         _points -= def.Cost;
         _startOff.Remove(k);
         _startPowerups[k] = kind;
+        _shopRation = false;
         _shopSlot = k;
         _shopInfo = kind;
     }
@@ -2376,6 +2403,14 @@
         _points -= def.Upgrades[level].Cost;
         _startUpgrades[kind] = level + 1;
     }
+
+    /// <summary>A ration's tin, filling the cell at (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    private static RenderFragment RationIcon(int x, int y) => __builder =>
+    {
+        <rect x="@(x).24" y="@(y).32" width=".52" height=".4" rx=".1" class="ration" />
+        <path d="M@(x).24 @(y).46h.52M@(x).24 @(y).58h.52" class="ration-band" />
+        <circle cx="@(x).5" cy="@(y).29" r=".07" class="ration-tab" />
+    };
 
     private RenderFragment ShopPanel => __builder =>
     {
@@ -2431,9 +2466,10 @@
                             continue;
                         }
                         bool filled = carried.TryGetValue(k, out var kind);
-                        bool briefcase = pack?.BriefcaseSlot == k, food = pack is not null && k >= length - pack.Food;
+                        bool briefcase = pack?.BriefcaseSlot == k;
+                        bool food = k >= length - (pack?.Food ?? (_debugShop is not null ? _game?.Food ?? 0 : NextTail.Food));
                         bool beingMoved = _dragging && _dragFrom == k;
-                        string cls = "shop-seg" + (pack is not null ? (filled || briefcase ? " held" : " bare") + (food ? " food" : "") : filled ? " filled" : " empty")
+                        string cls = "shop-seg" + (pack is not null ? (filled || briefcase ? " held" : " bare") + (food ? " food" : "") : filled ? " filled" : " empty") + (pack is null && food ? " food" : "")
                             + (_dragging && IsDropTarget($"seg:{k}") ? " can-drop" : "")
                             + (_dragging && _dragOver == $"seg:{k}" && IsDropTarget(_dragOver) ? " over" : "")
                             + (_shopSlot == k && !_dragging ? " selected" : "");
@@ -2469,7 +2505,23 @@
                 else
                 {
                 <div class="shop-info">
-                    @if (info is not null)
+                    @if (_shopRation)
+                    {
+                        var (tail, eaten) = _debugShop is not null && _game is { } g ? (g.Length, g.Food) : NextTail;
+                        <p class="shop-info-name">Ration <span class="tag">Food</span></p>
+                        <p>A meal, eaten as you buy it. @(tail - eaten) more @(tail - eaten == 1 ? "meal grows" : "meals grow") your tail.</p>
+                        @if (_points < RationCost)
+                        {
+                            <p class="shop-hint">Not enough points.</p>
+                        }
+                        else
+                        {
+                            <div class="shop-actions">
+                                <button class="buy" @onclick="BuyRation">Buy for @RationCost<span class="pts-unit">pts</span></button>
+                            </div>
+                        }
+                    }
+                    else if (info is not null)
                     {
                         <p class="shop-info-name">@info.Name <span class="tag">@(info.IsActive ? "Active" : "Passive")</span></p>
                         <p>@info.Effect</p>
@@ -2523,7 +2575,17 @@
                     }
                 </div>
                 <div class="shop-cards @(_dragging && IsDropTarget("sell") ? "can-drop" : null) @(_dragging && _dragOver == "sell" && IsDropTarget("sell") ? "over" : null)" data-drop="sell">
-                    @foreach (var p in Powerups.All.Skip(_shopPage * ShopPageSize).Take(ShopPageSize))
+                    @* The ration is the first card of the first page. *@
+                    @if (_shopPage == 0)
+                    {
+                        <div class="shop-card @(_points >= RationCost ? null : "poor") @(_shopRation ? "selected" : null)"
+                             @onpointerdown="SelectRation">
+                            <svg viewBox="0 0 1 1" aria-hidden="true">@RationIcon(0, 0)</svg>
+                            <span class="shop-card-name">Ration</span>
+                            <span class="shop-card-cost">@RationCost<span class="pts-unit">pts</span></span>
+                        </div>
+                    }
+                    @foreach (var p in Powerups.All.Skip(Math.Max(0, _shopPage * ShopPageSize - 1)).Take(_shopPage == 0 ? ShopPageSize - 1 : ShopPageSize))
                     {
                         var def = p;
                         <div class="shop-card @(CanBuy(p) ? null : "poor") @(_shopInfo == p.Kind ? "selected" : null)"

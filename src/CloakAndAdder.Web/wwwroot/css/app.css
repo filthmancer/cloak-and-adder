@@ -382,7 +382,7 @@ textarea {
 .shop-seg.filled { cursor: grab; }
 /* The backpack's segments: as the body looks in play, those with food bigger. */
 .shop-seg.bare .shop-seg-box { fill: #18603a; stroke: #2bb66a; }
-.shop-seg.food .shop-seg-box { fill: var(--snake-body); stroke: var(--snake); }
+.shop-seg.food .shop-seg-box { fill: var(--snake-body); stroke: var(--snake); stroke-dasharray: none; }
 .shop-seg.can-drop .shop-seg-box { stroke: #fde047; stroke-dasharray: none; }
 .shop-seg.over .shop-seg-box { fill: #3a8f5e; stroke: #fff; stroke-width: .09; }
 .shop-seg.selected .shop-seg-box { stroke: #fff; stroke-width: .08; stroke-dasharray: none; }
