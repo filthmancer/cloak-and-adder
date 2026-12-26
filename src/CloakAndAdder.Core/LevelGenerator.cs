@@ -83,7 +83,7 @@ public static class LevelGenerator
             used.Add(picked[slot].Id);
         }
 
-        // Where two rooms meet, every door slot they both have is open.
+        // Where two rooms meet, every door slot they both have is open, unless the doorway ends up locked.
         var doorAt = new Dictionary<(Cell Slot, Dir Side), int[]>();
         foreach (var slot in slots)
             foreach (var side in doors[slot].Where(d => d is Dir.E or Dir.S).OrderBy(d => d))
@@ -114,20 +114,20 @@ public static class LevelGenerator
         level[exits[rng.Next(exits.Count)]] = Tile.Exit;
         WallUnusedExits(level, marks.Values.SelectMany(m => m));
 
-        // 3. Turn guard waypoints into walkable patrol cycles.
-        foreach (var (def, origin) in pendingGuards)
-        {
-            var spawn = BuildRoute(level, def, origin);
-            if (spawn != null) level.Guards.Add(spawn);
-        }
-
-        // 4. Fill reward spots with intel and keycards, then lock a door beyond each keycard.
+        // 3. Fill reward spots with intel and keycards, then lock a door beyond each keycard.
         var doorways = Enumerable.Range(0, path.Count - 1).Select(i =>
         {
             var side = DirExtensions.Between(path[i], path[i + 1]);
             return doorAt[(path[i], side)].Select(slot => origins[path[i]] + RoomDef.EdgeCell(side, slot)).ToList();
         }).ToList();
         PlaceRewards(level, rng, doorways, Math.Min(Level.MaxKeycards(slots.Count), Level.KeyColors), intel);
+
+        // 4. Turn guard waypoints into walkable patrol cycles.
+        foreach (var (def, origin) in pendingGuards)
+        {
+            var spawn = BuildRoute(level, def, origin);
+            if (spawn != null) level.Guards.Add(spawn);
+        }
 
         // 5. Scatter intel on free floor until there are as many as asked for.
         TopUpIntel(level, rng, intel);
@@ -406,7 +406,12 @@ public static class LevelGenerator
         int color = 0;
         foreach (var (door, key) in lockedBy.OrderBy(d => d.Key))
         {
-            foreach (var cell in doors[door]) level.LockedDoors[cell] = color;
+            // A locked doorway is only one or two of its openings wide; the rest are walled up. Any one of them
+            // will do: the room check has every door slot lead to every keycard spot and other side.
+            var cells = doors[door].OrderBy(_ => rng.Next()).ToList();
+            int open = rng.Next(1, Math.Min(2, cells.Count) + 1);
+            foreach (var cell in cells.Take(open)) level.LockedDoors[cell] = color;
+            foreach (var cell in cells.Skip(open)) level[cell] = Tile.Wall;
             level.Keycards[key] = color++;
         }
     }
