@@ -29,7 +29,7 @@ public static class MoveScore
         : moves <= BronzeLimit(par) ? Medal.Bronze
         : Medal.None;
 
-    public static int Points(Medal medal) => medal switch { Medal.Gold => 150, Medal.Silver => 100, Medal.Bronze => 50, _ => 0 };
+    public static int Points(Medal medal) => medal switch { Medal.Gold => 100, Medal.Silver => 50, Medal.Bronze => 20, _ => 0 };
 
     /// <summary>Moves par allows for each room of the level. Tune this first.</summary>
     private const int MovesPerRoom = 35;

@@ -4,12 +4,12 @@ using Xunit;
 public class MoveScoreTests
 {
     [Theory]
-    [InlineData(20, 150)]
-    [InlineData(225, 150)]
-    [InlineData(226, 100)]
-    [InlineData(292, 100)]
-    [InlineData(293, 50)]
-    [InlineData(379, 50)]
+    [InlineData(20, 100)]
+    [InlineData(225, 100)]
+    [InlineData(226, 50)]
+    [InlineData(292, 50)]
+    [InlineData(293, 20)]
+    [InlineData(379, 20)]
     [InlineData(380, 0)]
     public void GoldSilverBronzeAndNone(int moves, int points) => Assert.Equal(points, MoveScore.Points(MoveScore.MedalFor(moves, 225)));
 

@@ -641,7 +641,7 @@
                         <li>Guards only see your head, and run to the square where they last saw it, marked <b>!</b> (chasing) or <b>?</b> (coming to look). A chaser beside you (a tank: with you in view) for @(_config.AttackSteps == 1 ? "a turn" : $"{_config.AttackSteps} turns") targets your square and strikes it next turn, so move off it.</li>
                         <li>Guards block your way. The Gorge powerup eats one in each room, from the side or behind (from any side while it's <b>?</b> coming to look; never tanks or <b>!</b> chasers). Guards and rations are food that grows your tail, and a level with no alerts and no guards eaten earns a segment.</li>
                         <li>Your tail is your health. Guards and fire cost segments, and losing the last one ends your run. Belts carry guards, crates and your head; buttons switch them, and grates too.</li>
-                        <li>Reach the exit of all @RunLevels levels, keeping your moves low for a gold, silver or bronze medal. The icons at the top are objectives: all the intel, the briefcase (it rides on a tail segment with no powerup, tap it to drop it) and no trace (no alerts, no kills). The briefcase and no trace are worth @ObjectivePoints each. Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
+                        <li>Reach the exit of all @RunLevels levels, keeping your moves low for a gold, silver or bronze medal. The icons at the top are objectives: all the intel, the briefcase (it rides on a tail segment with no powerup, tap it to drop it) and no trace (no alerts, no kills). The briefcase is worth @BriefcasePoints and no trace @NoTracePoints. Buy and upgrade powerups between levels, and tap their buttons at the bottom (or on your tail) to use or switch off.</li>
                     </ul>
                 </div>
             }
@@ -1641,10 +1641,10 @@
     /// <summary>Medals won in the levels already cleared this run.</summary>
     private int _runGold, _runSilver, _runBronze;
     /// <summary>Points a piece of intel is worth.</summary>
-    private const int IntelPoints = 10;
-    /// <summary>Points each for bringing the briefcase out, and for no guard alerted or killed.</summary>
-    private const int ObjectivePoints = 100;
-    private static int ObjectiveBonus(Game game) => ((game.BriefcaseRecovered ? 1 : 0) + (game.Traceless ? 1 : 0)) * ObjectivePoints;
+    private const int IntelPoints = 20;
+    /// <summary>Points for bringing the briefcase out, and for no guard alerted or killed.</summary>
+    private const int BriefcasePoints = 50, NoTracePoints = 100;
+    private static int ObjectiveBonus(Game game) => (game.BriefcaseRecovered ? BriefcasePoints : 0) + (game.Traceless ? NoTracePoints : 0);
 
     /// <summary>The snake died, or cleared the last level: the run's score shows. There is no retrying a level.</summary>
     private bool RunOver => _testRoom is null && !_shopOpen && !_titleOpen && _game is { Status: not GameStatus.Playing } game
@@ -1705,7 +1705,7 @@
     {
         Objective.CollectAllIntel => $"Collect all the intel: {game.IntelCollected} of {game.Level.Intel.Count}",
         Objective.RetrieveBriefcase => game.BriefcaseLost ? "Briefcase lost" : game.BriefcaseSlot is null ? "Retrieve the briefcase" : "Carrying the briefcase",
-        _ => game.IsDone(objective) ? $"No trace (+{ObjectivePoints} at the exit)" : "No trace broken",
+        _ => game.IsDone(objective) ? $"No trace (+{NoTracePoints} at the exit)" : "No trace broken",
     };
 
     /// <summary>An objective's header icon: an outline, filled by the style once done, and struck through once it cannot be.</summary>
@@ -1753,13 +1753,13 @@
     {
         int intel = game.IntelCollected * IntelPoints, moves = MovePoints(game);
         var lines = new List<ScoreLine> { new("Intel collected", $"{game.IntelCollected} × {IntelPoints}", Signed(intel), intel) };
-        foreach (var o in game.Level.Objectives)
+        // Intel has its own line above, so collecting all of it gets none of its own.
+        foreach (var o in game.Level.Objectives.Where(o => o != Objective.CollectAllIntel))
         {
             bool done = game.IsDone(o);
-            bool scores = o != Objective.CollectAllIntel;
-            int points = done && scores ? ObjectivePoints : 0;
+            int points = !done ? 0 : o == Objective.RetrieveBriefcase ? BriefcasePoints : NoTracePoints;
             string name = ObjectiveName(o);
-            lines.Add(new(char.ToUpperInvariant(name[0]) + name[1..], done ? "done" : "missed", scores ? Signed(points) : "", points));
+            lines.Add(new(char.ToUpperInvariant(name[0]) + name[1..], done ? "done" : "missed", Signed(points), points));
         }
         lines.Add(new("Medal", MedalName(MedalNow(game)), Signed(moves), moves));
         int total = lines.Sum(l => l.Value);
@@ -1785,12 +1785,12 @@
         var won = new[] { (gold, "gold"), (silver, "silver"), (bronze, "bronze") }.Where(m => m.Item1 > 0).Select(m => $"{m.Item1} {m.Item2}");
         string medals = gold + silver + bronze == 0 ? "none" : string.Join(" · ", won);
         int held = _points + game.IntelCollected * IntelPoints + (cleared ? ObjectiveBonus(game) : 0) + levelMoves;
-        int earned = intel * IntelPoints + (briefcases + noTrace) * ObjectivePoints + moves;
+        int earned = intel * IntelPoints + briefcases * BriefcasePoints + noTrace * NoTracePoints + moves;
         var lines = new List<ScoreLine>
         {
             new("Intel collected", $"{intel} × {IntelPoints}", (intel * IntelPoints).ToString(), intel * IntelPoints),
-            new("Briefcases recovered", $"{briefcases} × {ObjectivePoints}", (briefcases * ObjectivePoints).ToString(), briefcases * ObjectivePoints),
-            new("No trace", $"{noTrace} × {ObjectivePoints}", (noTrace * ObjectivePoints).ToString(), noTrace * ObjectivePoints),
+            new("Briefcases recovered", $"{briefcases} × {BriefcasePoints}", (briefcases * BriefcasePoints).ToString(), briefcases * BriefcasePoints),
+            new("No trace", $"{noTrace} × {NoTracePoints}", (noTrace * NoTracePoints).ToString(), noTrace * NoTracePoints),
             new("Medals", medals, Signed(moves), moves),
         };
         if (held != earned) lines.Add(new("Spent in shop", "", (held - earned).ToString(), held - earned));

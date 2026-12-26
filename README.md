@@ -98,16 +98,16 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   the run are left out of later ones wherever another room fits.
 - **Levels:** there is no level to pick: **Start** begins level 1, and leaving the shop begins the next. Level N has
   3 + N rooms.
-- **Moves:** par is 35 moves plus 35 a room, and each coil counts as 3 moves. Gold (150 points) allows par. Silver (100 points) allows
-  30% more than gold, and bronze (50 points) 30% more than silver, both rounded down. Slower earns no medal, which scores
+- **Moves:** par is 35 moves plus 35 a room, and each coil counts as 3 moves. Gold (100 points) allows par. Silver (50 points) allows
+  30% more than gold, and bronze (20 points) 30% more than silver, both rounded down. Slower earns no medal, which scores
   nothing and never takes points away.
 - **Objectives and points:** every level has all the objectives it allows, each an icon at the top that fills in once
   met: **collect all the intel** (levels with intel, with a count beside its icon), **retrieve the briefcase** (levels
   with a reward spot for one: walk your head over it and carry it on a tail segment that has no powerup, one holding
   food will do; with none free you cannot pick it up, tapping it drops it where that segment is, and losing the
   segment destroys it) and **no trace** (levels with guards: no guard ever alerted, sussing is fine, and none killed,
-  by bite or by Auto Sentry; filled until broken). At the exit the briefcase and no trace score 100 points each. Each piece of intel
-  collected is 10 points, and the level-clear panel shows what was earned. Points are what the shop takes.
+  by bite or by Auto Sentry; filled until broken). At the exit the briefcase scores 50 points and no trace 100. Each piece of intel
+  collected is 20 points, and the level-clear panel shows what was earned. Points are what the shop takes.
   Clearing the last level ends the run with its score: the points you have left (powerups on your
   tail add nothing). Guards eaten
   and tail length no longer score. **Continue** (or Enter) goes back to the title screen. Loading a new
@@ -303,7 +303,7 @@ can be a door slot.
 - `rewards[]`: reward spots on floor cells, `{"at":[x,y],"item":"intel"|"keycard"|"random"}` (the Reward tool;
   its **Holds** setting). When a level is built each spot gets its item, or for `random` intel or a
   keycard, or nothing once the level has all of that item it can hold (see below). The head picks intel
-  up by moving onto it; each is worth 10 points, which the header adds to your points. Rooms from before rewards had
+  up by moving onto it; each is worth 20 points, which the header adds to your points. Rooms from before rewards had
   `intel[]`, which load as intel rewards, and `k` tiles, which load as keycard rewards.
 - `grates[]`: fire grates on floor cells. Each is lit for `on` steps, then off for `off` steps,
   starting on step `delay` (defaults: on 1, off 4, delay 0). Guards ignore them. Tail segments lost per burn is

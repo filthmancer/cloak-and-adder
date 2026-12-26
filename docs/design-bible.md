@@ -226,6 +226,7 @@ Last checked against the code: 2026-12-26.
 - **One main button per screen**, full width, in the player's colour.
 - **Show limits side by side** with the one reached lit, not in a sentence.
 - **Result screens share one design:** headline, award, total, then a list of "what, how many, points".
+  A thing gets one line: a goal already counted on its own line is not listed again as done or missed.
 - **Always give a button to continue.** Never rely on "tap anywhere".
 - **Pace reveals by how often they are seen.** Between levels everything shows at once. The end of a run
   reveals one line every 2 s while the total counts up.
