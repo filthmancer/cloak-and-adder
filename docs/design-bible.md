@@ -210,7 +210,9 @@ Last checked against the code: 2026-12-26.
 - **Things that are linked show it**: a dashed line from a button to its door, brighter while active.
 - **Type:** one narrow signage face everywhere (Barlow Semi Condensed, 500 and 600) with tabular figures.
   Monospace only where code is pasted. Sentence case, no tracked capitals.
-- **Depth is one cue.** A wall standing over open floor gets a darker foot. Nothing else is shaded.
+- **Depth is one cue: a darker side showing underneath.** Walls and shut doors show it over open floor;
+  crates, grates, belts and buttons sit on their own side. A pressed button sinks almost flush. No
+  gradients or drop shadows, and footprints stay inside the cell.
 - **Overlays are plates:** one dark panel colour, one thin edge, large rounded corners.
 - **Controls borrow the game's shapes.** The action bar is drawn as a length of the snake's body.
 - **Names have a voice.** Generated names (two-word facility names) are original and fit the theme.
@@ -254,6 +256,8 @@ Last checked against the code: 2026-12-26.
 ### Level editor
 
 - **It uses the player's current settings and the game's rules**, so what you test is what plays.
+- **It looks like the game:** same shapes on the board and in the tool palette, same face, plates and
+  button colours. A visual change to the game lands in the editor in the same commit.
 - It opens **on the room being played**, and can launch straight back into it.
 - **Tap a tool to paint with it, or drag it onto a cell**, with a ghost under the finger and the target
   cell highlighted.

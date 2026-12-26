@@ -563,3 +563,12 @@ button:disabled { opacity: .45; cursor: default; }
     .shop-card { font-size: 12px; line-height: 1; }
     .shop-info .shop-actions button { padding-block: 4px; }
 }
+/* Depth, as on the walls: a darker side showing under whatever stands or sits on the floor. */
+.foot-shade { fill: rgba(0, 0, 0, .32); pointer-events: none; }
+.crate-side { fill: #4f391f; }
+.grate-side { fill: #2b211c; }
+.grate-side.warm { fill: #6b2f12; }
+.grate-side.lit { fill: #a8420c; }
+.grate-side.out { fill: #080a0d; }
+.button-side { fill: #14776c; }
+.belt-side { fill: #47525f; }

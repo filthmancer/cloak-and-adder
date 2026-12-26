@@ -66,19 +66,23 @@
                     @* Conveyors: chevrons the way they carry, sliding while they run. *@
                     @foreach (var belt in game.Level.Conveyors.Values)
                     {
-                        <g class="@(game.IsRunning(belt) ? "belt running" : "belt")" transform="translate(@belt.At.X @belt.At.Y) rotate(@((int)belt.Dir * 90) .5 .5)">
-                            <rect x=".04" y=".04" width=".92" height=".92" rx=".06" class="belt-bed" />
-                            <svg x=".04" y=".04" width=".92" height=".92" viewBox="0 0 1 1">
-                                <path d="M.28 .38L.5 .18L.72 .38M.28 .72L.5 .52L.72 .72M.28 1.06L.5 .86L.72 1.06M.28 1.4L.5 1.2L.72 1.4" class="belt-marks" />
-                            </svg>
+                        <g class="@(game.IsRunning(belt) ? "belt running" : "belt")" transform="translate(@belt.At.X @belt.At.Y)">
+                            <rect x=".04" y=".12" width=".92" height=".86" rx=".06" class="belt-side" />
+                            <rect x=".04" y=".02" width=".92" height=".82" rx=".06" class="belt-bed" />
+                            <g transform="rotate(@((int)belt.Dir * 90) .5 .43)">
+                                <svg x=".12" y=".05" width=".76" height=".76" viewBox="0 0 1 1">
+                                    <path d="M.28 .38L.5 .18L.72 .38M.28 .72L.5 .52L.72 .72M.28 1.06L.5 .86L.72 1.06M.28 1.4L.5 1.2L.72 1.4" class="belt-marks" />
+                                </svg>
+                            </g>
                         </g>
                     }
                     @foreach (var grate in game.Level.Grates)
                     {
                         var c = grate.At;
-                        <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08"
-                              class="@(game.IsOut(grate) ? "grate out" : game.IsLit(grate) ? "grate lit" : game.IsLitNext(grate) ? "grate warm" : "grate")" />
-                        <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
+                        string heat = game.IsOut(grate) ? "out" : game.IsLit(grate) ? "lit" : game.IsLitNext(grate) ? "warm" : "";
+                        <rect x="@(c.X).06" y="@(c.Y).14" width=".88" height=".82" rx=".08" class="@($"grate-side {heat}")" />
+                        <rect x="@(c.X).06" y="@(c.Y).02" width=".88" height=".8" rx=".08" class="@($"grate {heat}")" />
+                        <path d="M@(c.X).3 @(c.Y).1v.64M@(c.X).5 @(c.Y).1v.64M@(c.X).7 @(c.Y).1v.64" class="grate-bars" />
                     }
                     @* Buttons, the doors they work, and a line for each link, lit while the button triggers it. *@
                     @foreach (var (button, links) in game.Level.Buttons)
@@ -97,23 +101,35 @@
                         else
                         {
                             <rect x="@gate.X" y="@gate.Y" width="1" height="1" class="gate" />
-                            <path d="M@(gate.X).2 @(gate.Y).5h.6" class="gate-bar" />
+                            if (HasFoot(game, gate))
+                            {
+                                <rect x="@gate.X" y="@(gate.Y).84" width="1" height=".16" class="foot-shade" />
+                            }
+                            <path d="M@(gate.X).2 @(gate.Y).44h.6" class="gate-bar" />
                         }
                     }
                     @foreach (var button in game.Level.Buttons.Keys)
                     {
-                        <circle cx="@(button.X).5" cy="@(button.Y).5" r=".44" class="@(game.IsPressed(button) ? "button pressed" : "button")" />
+                        @* A raised cap that sinks almost flush while pressed. *@
+                        bool down = game.IsPressed(button);
+                        <circle cx="@(button.X).5" cy="@(button.Y).56" r=".42" class="button-side" />
+                        <circle cx="@(button.X).5" cy="@(button.Y + (down ? ".53" : ".44"))" r=".42" class="@(down ? "button pressed" : "button")" />
                     }
                 </WorldLayer>
                 @* Crates over the buttons they press (the button's ring shows round the crate). *@
                 @foreach (var crate in game.Crates)
                 {
-                    <rect x="@(crate.X).12" y="@(crate.Y).12" width=".76" height=".76" rx=".06" class="crate" />
-                    <path d="M@(crate.X).24 @(crate.Y).24l.52 .52M@(crate.X).76 @(crate.Y).24l-.52 .52" class="crate-cross" />
+                    <rect x="@(crate.X).12" y="@(crate.Y).24" width=".76" height=".68" rx=".06" class="crate-side" />
+                    <rect x="@(crate.X).12" y="@(crate.Y).08" width=".76" height=".68" rx=".06" class="crate" />
+                    <path d="M@(crate.X).24 @(crate.Y).2l.52 .44M@(crate.X).76 @(crate.Y).2l-.52 .44" class="crate-cross" />
                 }
                 @foreach (var (cell, color) in game.LockedDoors)
                 {
                     <rect x="@cell.X" y="@cell.Y" width="1" height="1" fill="@KeyColors[color]" />
+                    if (HasFoot(game, cell))
+                    {
+                        <rect x="@cell.X" y="@(cell.Y).84" width="1" height=".16" class="foot-shade" />
+                    }
                     <rect x="@(cell.X).34" y="@(cell.Y).44" width=".32" height=".28" class="lock-body" />
                     <path d="M@(cell.X).4 @(cell.Y).44v-.08a.1 .1 0 0 1 .2 0v.08" class="lock-shackle" />
                 }
@@ -650,6 +666,14 @@
 
     private static string PathPoints(Cell from, IReadOnlyList<Cell> path) =>
         string.Join(" ", path.Prepend(from).Select(c => FormattableString.Invariant($"{c.X + .5},{c.Y + .5}")));
+
+    /// <summary>A door shows its foot where open floor lies below it, as a wall does.</summary>
+    private static bool HasFoot(Game g, Cell door)
+    {
+        var below = new Cell(door.X, door.Y + 1);
+        return g.Level[below] == Tile.Floor && !g.LockedDoors.ContainsKey(below)
+            && !(g.Level.Gates.ContainsKey(below) && !g.IsGateOpen(below));
+    }
 
     private static string FogPath(Game g)
     {

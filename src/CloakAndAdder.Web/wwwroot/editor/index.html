@@ -6,14 +6,14 @@
 <title>Cloak and Adder room editor</title>
 <meta name="claude:search" content="A level design tool for the stealth snake game Cloak and Adder. Paint an 11 by 11 room of walls and floor, set its doors, place guards with patrol routes and preview their vision cones, then save the room to a shared pool and export the pool as rooms.json. A dark grid editor with a tool palette, also called a room builder or map editor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
 <style>
 /* Layout: the room canvas on the left with its tools; room details, guards, checks and the pool stack on the right.
    One dark theme on purpose, matching the game's whitebox colours so a room looks the same here as in play. */
 :root {
   --void: #0d1014;
-  --panel: #171c22;
-  --line: #36404a;
+  --panel: #1b222a;
+  --line: #3a4550;
   --floor: #232a31;
   --wall: #6f7b87;
   --text: #e8edf2;
@@ -24,8 +24,8 @@
   --keycard: #f5c542;
   --fire: #f97316;
   --switch: #2dd4bf;
-  --display: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
-  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: var(--display);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -207,7 +207,7 @@ button[aria-pressed="true"] { background: var(--text); color: var(--void); borde
 :focus-visible { outline: 2px solid var(--exit); outline-offset: 2px; }
 input, select { width: 100%; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-textarea { width: 100%; height: 110px; font: 12px var(--display); resize: vertical; }
+textarea { width: 100%; height: 110px; font: 12px ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
 
 .tool { display: inline-flex; align-items: center; gap: 8px; padding: 3px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .tool svg { width: 24px; height: 24px; display: block; border-radius: 4px; pointer-events: none; }
@@ -312,6 +312,34 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* The game's look: its signage type, plates and rounded controls, and green for the way on. */
+body { font-weight: 500; font-variant-numeric: tabular-nums; }
+h2, .badge { text-transform: none; letter-spacing: 0; }
+h2 { font-size: 16px; color: var(--text); }
+.badge { font-weight: 600; font-size: 13px; }
+button, select, input, textarea { background: #252e37; border-radius: 10px; }
+button { font-weight: 600; }
+button.primary { background: var(--snake); border-color: var(--snake); color: var(--void); }
+button.play { background: #252e37; border-color: var(--snake); color: var(--snake); }
+button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--void); }
+button.danger.confirm { background: var(--guard); border-color: var(--guard); color: #fff; }
+.tool.trash[aria-pressed="true"] { background: var(--guard); border-color: var(--guard); }
+:focus-visible { outline-color: var(--snake); }
+section, body.room-mode.pool-open #pool-panel, .float, .box, .tool-panel, #trash-slot, .pv-float, #toast { border-radius: 12px; }
+.tool-panel .sq, #trash-slot .sq, .pv-float .sq, .pop-head .sq, .node-row .sq { border-radius: 8px; }
+.stepper .dec, .box .stepper .dec { border-radius: 10px 0 0 10px; }
+.stepper .inc, .box .stepper .inc { border-radius: 0 10px 10px 0; }
+.wall-foot { fill: #4c5762; pointer-events: none; }
+.foot-shade { fill: rgba(0, 0, 0, .32); pointer-events: none; }
+.guard-cap { fill: #a82f36; pointer-events: none; }
+.side { pointer-events: none; }
+.m-crate-side { fill: #4f391f; }
+.m-grate-side { fill: #2b211c; }
+.m-grate-side.warm { fill: #6b2f12; }
+.m-grate-side.lit { fill: #a8420c; }
+.m-button-side { fill: #14776c; }
+.m-belt-side { fill: #47525f; }
 </style>
 </head>
 <body>
@@ -475,16 +503,16 @@ const speedOf = g => Math.max(1, g.tank ? settings.TankSpeed : settings.GuardSpe
 const DEFAULT_WAIT = 2;
 // icon: SVG drawn in a 1x1 box, matching how the element looks on the grid.
 const TOOLS = [
-  { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/>' },
+  { id: "#", label: "Wall", icon: '<rect width="1" height="1" fill="var(--wall)"/><rect y=".8" width="1" height=".2" fill="#4c5762"/>' },
   { id: "S", label: "Start", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".126" y=".126" width=".748" height=".748" rx=".238" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
   { id: "k", label: "Reward", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".22" y=".22" width=".56" height=".56" fill="none" stroke="var(--keycard)" stroke-width=".07" transform="rotate(45 .5 .5)"/><circle cx=".5" cy=".5" r=".12" fill="#f2c335" stroke="#a8811a" stroke-width=".05"/>' },
-  { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
-  { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".5" r=".44" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
-  { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><path d="M.2 .5H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
-  { id: "v", label: "Conveyor", icon: '<rect width="1" height="1" fill="#1b2129" stroke="#7f8fa3" stroke-width=".08"/><path d="M.34 .2L.62 .5L.34 .8M.56 .2L.84 .5L.56 .8" fill="none" stroke="#d9c27a" stroke-width=".1" stroke-linecap="round" stroke-linejoin="round"/>' },
-  { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".12" width=".76" height=".76" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .24L.76 .76M.76 .24L.24 .76" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
-  { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
+  { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".18" width=".76" height=".72" rx=".08" fill="#a8420c"/><rect x=".12" y=".08" width=".76" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .16V.72M.5 .16V.72M.68 .16V.72" stroke="var(--void)" stroke-width=".07"/>' },
+  { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".56" r=".4" fill="#14776c"/><circle cx=".5" cy=".45" r=".4" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
+  { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><rect y=".8" width="1" height=".2" fill="#27393e"/><path d="M.2 .42H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
+  { id: "v", label: "Conveyor", icon: '<rect y=".08" width="1" height=".92" rx=".08" fill="#47525f"/><rect width="1" height=".86" rx=".08" fill="#1b2129" stroke="#7f8fa3" stroke-width=".08"/><path d="M.34 .15L.62 .43L.34 .71M.56 .15L.84 .43L.56 .71" fill="none" stroke="#d9c27a" stroke-width=".1" stroke-linecap="round" stroke-linejoin="round"/>' },
+  { id: "c", label: "Crate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".24" width=".76" height=".68" rx=".06" fill="#4f391f"/><rect x=".12" y=".08" width=".76" height=".68" rx=".06" fill="#8a6a3f" stroke="#5c4426" stroke-width=".07"/><path d="M.24 .2L.76 .64M.76 .2L.24 .64" stroke="#5c4426" stroke-width=".06" stroke-linecap="round"/>' },
+  { id: "G", label: "Guard", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".55" r=".3" fill="var(--guard)"/><circle cx=".5" cy=".55" r=".15" fill="#a82f36"/><polygon points=".5,.06 .7,.32 .3,.32" fill="#fff"/>' },
   { id: "del", label: "Delete", trash: true, icon: '<g fill="none" stroke="var(--guard)" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round"><path d="M.16 .28H.84M.38 .28V.16H.62V.28M.26 .28L.31 .86H.69L.74 .28M.42 .42V.72M.58 .42V.72"/></g>' },
 ];
 const SVG = "http://www.w3.org/2000/svg";
@@ -1661,16 +1689,26 @@ function renderBoard() {
     if (edge) cls = door ? "t-door" : "t-door-off";
     svg.append(sv("rect", { x, y, width: 1, height: 1, class: cls }));
     if (!inside(x, y)) continue;
+    // Depth, as in the game: a foot under a wall or shut door that stands over open floor.
+    const solid = (cx, cy) => tileAt(room, cx, cy) === "#" || now.shut.has(cx + "," + cy);
+    if (y + 1 < H && inside(x, y + 1) && !solid(x, y + 1)) {
+      if (ch === "#") svg.append(sv("rect", { x, y: y + .84, width: 1, height: .16, class: "wall-foot" }));
+    }
     if (ch === "S") svg.append(sv("rect", { x: x + .126, y: y + .126, width: .748, height: .748, rx: .238, class: "m-spawn" }));
     if (ch === "v") {
-      const b = beltAt(room, x, y), g = sv("g", { class: b.on !== now.triggered.has(x + "," + y) ? "running" : "", transform: `translate(${x} ${y}) rotate(${SIDES.indexOf(b.dir) * 90} .5 .5)` });
-      g.append(sv("rect", { x: .04, y: .04, width: .92, height: .92, rx: .06, class: "m-belt-bed" }), sv("path", { d: "M.28 .42L.5 .22L.72 .42M.28 .76L.5 .56L.72 .76", class: "m-belt-marks" }));
+      const b = beltAt(room, x, y), g = sv("g", { class: b.on !== now.triggered.has(x + "," + y) ? "running" : "", transform: `translate(${x} ${y})` });
+      const marks = sv("g", { transform: `rotate(${SIDES.indexOf(b.dir) * 90} .5 .43)` });
+      const face = sv("svg", { x: .12, y: .05, width: .76, height: .76, viewBox: "0 0 1 1" });
+      face.append(sv("path", { d: "M.28 .42L.5 .22L.72 .42M.28 .76L.5 .56L.72 .76", class: "m-belt-marks" }));
+      marks.append(face);
+      g.append(sv("rect", { x: .04, y: .12, width: .92, height: .86, rx: .06, class: "side m-belt-side" }), sv("rect", { x: .04, y: .02, width: .92, height: .82, rx: .06, class: "m-belt-bed" }), marks);
       svg.append(g);
     }
     if (ch === "f") {
       const gr = grateAt(room, x, y), on = now.triggered.has(x + "," + y), lit = grateLit(gr, worldStep(preview.step), on) ? " lit" : grateLit(gr, worldStep(preview.step + 1), on) ? " warm" : "";
-      svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
-      svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
+      svg.append(sv("rect", { x: x + .06, y: y + .14, width: .88, height: .82, rx: .08, class: "side m-grate-side" + lit }));
+      svg.append(sv("rect", { x: x + .06, y: y + .02, width: .88, height: .8, rx: .08, class: "m-grate" + lit }));
+      svg.append(sv("path", { d: `M${x + .3} ${y + .1}v.64M${x + .5} ${y + .1}v.64M${x + .7} ${y + .1}v.64`, class: "m-grate-bars" }));
     }
     if (ch === "k") {
       // A keycard is a diamond and intel a sheet of paper; a random reward shows both.
@@ -1684,13 +1722,18 @@ function renderBoard() {
     }
     if (ch === "d") {
       if (!now.shut.has(x + "," + y)) svg.append(sv("rect", { x: x + .08, y: y + .08, width: .84, height: .84, rx: .06, class: "m-gate open" }));
-      else { svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" })); svg.append(sv("path", { d: `M${x + .2} ${y + .5}h.6`, class: "m-gate-bar" })); }
+      else {
+        svg.append(sv("rect", { x, y, width: 1, height: 1, class: "m-gate" }));
+        if (y + 1 < H && inside(x, y + 1) && !solid(x, y + 1)) svg.append(sv("rect", { x, y: y + .84, width: 1, height: .16, class: "foot-shade" }));
+        svg.append(sv("path", { d: `M${x + .2} ${y + .44}h.6`, class: "m-gate-bar" }));
+      }
     }
-    if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .44, class: "m-button" }));
+    if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .56, r: .42, class: "side m-button-side" }), sv("circle", { cx: x + .5, cy: y + .44, r: .42, class: "m-button" }));
     if (ch === "#" && room.breakable[x + "," + y]) svg.append(sv("path", { d: `M${x + .5} ${y}l-.14 .34 .22 .2-.18 .46M${x + .36} ${y + .34}l-.36 .14M${x + .58} ${y + .54}l.42 .12`, class: "m-crack" }));
     if (now.room.crates[x + "," + y]) {
-      svg.append(sv("rect", { x: x + .12, y: y + .12, width: .76, height: .76, rx: .06, class: "m-crate" }));
-      svg.append(sv("path", { d: `M${x + .24} ${y + .24}l.52 .52M${x + .76} ${y + .24}l-.52 .52`, class: "m-crate-cross" }));
+      svg.append(sv("rect", { x: x + .12, y: y + .24, width: .76, height: .68, rx: .06, class: "side m-crate-side" }));
+      svg.append(sv("rect", { x: x + .12, y: y + .08, width: .76, height: .68, rx: .06, class: "m-crate" }));
+      svg.append(sv("path", { d: `M${x + .24} ${y + .2}l.52 .44M${x + .76} ${y + .2}l-.52 .44`, class: "m-crate-cross" }));
     }
     if (ch === "S" || ch === "X") svg.append(sv("text", { x: x + .5, y: y + .66, class: "letter", text: ch }));
   }
@@ -1722,6 +1765,7 @@ function renderBoard() {
   for (const { guard, on } of live) {
     const [x, y] = guard.pos, rot = `rotate(${eighthAngle(guard.look)} ${x + .5} ${y + .5})`;
     svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .34, class: "guard" + on, transform: rot }));
+    svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .17, class: "guard-cap" }));
     svg.append(sv("polygon", { points: `${x + .5},${y + .02} ${x + .7},${y + .3} ${x + .3},${y + .3}`, class: "nose", transform: rot }));
   }
   // Path nodes: always for the selected guard, and for every guard while the Guard path tool is picked.
