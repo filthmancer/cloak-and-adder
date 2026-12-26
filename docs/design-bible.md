@@ -167,6 +167,7 @@ Last checked against the code: 2026-12-26.
 - **Enemies know only what they saw.** Chase logic that uses information the player cannot see reads as
   cheating. Go to the mark, look around, go home.
 - **Warn about hazards on a rhythm** with an in-between state (a grate glows the move before it is lit).
+- **Write the number on anything timed.** A timed button shows its steps, and counts them down once left.
 - **What enemies cannot see looks see-through.** Stealth is a pale, translucent body with a dotted outline
   in the normal colour.
 - **State is shape and size, not only colour.** A segment holding something is bigger and bordered.
@@ -213,8 +214,8 @@ Last checked against the code: 2026-12-26.
 - **Type:** one narrow signage face everywhere (Barlow Semi Condensed, 500 and 600) with tabular figures.
   Monospace only where code is pasted. Sentence case, no tracked capitals.
 - **Depth is one cue: a darker side showing underneath.** Walls and shut doors show it over open floor;
-  crates, grates, belts and buttons sit on their own side. A pressed button sinks almost flush. No
-  gradients or drop shadows, and footprints stay inside the cell.
+  crates, belts and buttons sit on their own side. A pressed button sinks almost flush. Fire grates are
+  flat, level with the floor. No gradients or drop shadows, and footprints stay inside the cell.
 - **Overlays are plates:** one dark panel colour, one thin edge, large rounded corners.
 - **Controls borrow the game's shapes.** The action bar is drawn as a length of the snake's body.
 - **Names have a voice.** Generated names (two-word facility names) are original and fit the theme.
@@ -294,6 +295,7 @@ Where no reason was recorded, the one given is the likely one.
 | Opaque body | See-through body | Signals "not seen", cuts clutter |
 | Choice of 3 levels with stats | Straight into the next level | An extra screen between play |
 | Counters always showing "n / max" | "n", max on tap | Less header |
+| Depth on fire grates | Flat grates | A grate is part of the floor |
 | Meta buttons stacked bottom left | Top right | They covered the board |
 | 44 px action buttons | 38 px | The smaller size was preferred |
 | Monospace numbers beside a system font | One signage face | The screens looked unrelated to the header |

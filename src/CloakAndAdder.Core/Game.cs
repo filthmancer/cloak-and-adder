@@ -999,6 +999,16 @@ public sealed class Game
     public bool IsGateOpen(Cell c) => Level.Gates.ContainsKey(c) && !_shut.Contains(c);
     /// <summary>Whether a button is pressed: something lies on it, its timer is running, or it triggered a door that keeps its state.</summary>
     public bool IsPressed(Cell button) => _pressed.Contains(button);
+    /// <summary>
+    /// The number a timed button shows: the steps it will stay pressed once left, counting down while its
+    /// timer runs. Null for a button with no timer, and for one held down for good.
+    /// </summary>
+    public int? CountdownOf(Cell button)
+    {
+        if (!Level.ButtonTimers.TryGetValue(button, out int timer)) return null;
+        if (_timers.TryGetValue(button, out int left)) return Math.Min(left + 1, timer);
+        return IsPressed(button) ? null : timer;
+    }
     /// <summary>Whether a button is pressed, lighting its links.</summary>
     public bool IsActive(Cell button) => _pressed.Contains(button);
 

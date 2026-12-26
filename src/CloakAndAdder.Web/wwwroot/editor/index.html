@@ -335,11 +335,9 @@ section, body.room-mode.pool-open #pool-panel, .float, .box, .tool-panel, #trash
 .guard-cap { fill: #a82f36; pointer-events: none; }
 .side { pointer-events: none; }
 .m-crate-side { fill: #4f391f; }
-.m-grate-side { fill: #2b211c; }
-.m-grate-side.warm { fill: #6b2f12; }
-.m-grate-side.lit { fill: #a8420c; }
 .m-button-side { fill: #14776c; }
 .m-belt-side { fill: #47525f; }
+.countdown { fill: var(--switch); font: 600 .44px var(--display); text-anchor: middle; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -507,7 +505,7 @@ const TOOLS = [
   { id: "S", label: "Start", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".126" y=".126" width=".748" height=".748" rx=".238" fill="var(--snake)"/>' },
   { id: "X", label: "Exit", icon: '<rect width="1" height="1" fill="var(--exit)"/><rect x=".25" y=".25" width=".5" height=".5" fill="none" stroke="#fff" stroke-width=".08"/>' },
   { id: "k", label: "Reward", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".22" y=".22" width=".56" height=".56" fill="none" stroke="var(--keycard)" stroke-width=".07" transform="rotate(45 .5 .5)"/><circle cx=".5" cy=".5" r=".12" fill="#f2c335" stroke="#a8811a" stroke-width=".05"/>' },
-  { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".12" y=".18" width=".76" height=".72" rx=".08" fill="#a8420c"/><rect x=".12" y=".08" width=".76" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .16V.72M.5 .16V.72M.68 .16V.72" stroke="var(--void)" stroke-width=".07"/>' },
+  { id: "f", label: "Fire grate", icon: '<rect width="1" height="1" fill="var(--floor)"/><rect x=".14" y=".14" width=".72" height=".72" rx=".08" fill="var(--fire)"/><path d="M.32 .2V.8M.5 .2V.8M.68 .2V.8" stroke="var(--void)" stroke-width=".07"/>' },
   { id: "b", label: "Button", icon: '<rect width="1" height="1" fill="var(--floor)"/><circle cx=".5" cy=".56" r=".4" fill="#14776c"/><circle cx=".5" cy=".45" r=".4" fill="var(--floor)" stroke="var(--switch)" stroke-width=".08"/>' },
   { id: "d", label: "Door", icon: '<rect width="1" height="1" fill="#3d5c63"/><rect y=".8" width="1" height=".2" fill="#27393e"/><path d="M.2 .42H.8" stroke="var(--switch)" stroke-width=".1" stroke-linecap="round"/>' },
   { id: "v", label: "Conveyor", icon: '<rect y=".08" width="1" height=".92" rx=".08" fill="#47525f"/><rect width="1" height=".86" rx=".08" fill="#1b2129" stroke="#7f8fa3" stroke-width=".08"/><path d="M.34 .15L.62 .43L.34 .71M.56 .15L.84 .43L.56 .71" fill="none" stroke="#d9c27a" stroke-width=".1" stroke-linecap="round" stroke-linejoin="round"/>' },
@@ -1045,7 +1043,7 @@ function simulate(original, step) {
     if (belts.length) { updateLinks(); runBelts(); }
     updateLinks(true);
   }
-  return { guards: live, shut, triggered, room };
+  return { guards: live, shut, triggered, room, timers };
 }
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to the guards' sight,
 // and no further to the side than half the distance ahead or one cell (with box sight on, one cell all the way).
@@ -1706,9 +1704,8 @@ function renderBoard() {
     }
     if (ch === "f") {
       const gr = grateAt(room, x, y), on = now.triggered.has(x + "," + y), lit = grateLit(gr, worldStep(preview.step), on) ? " lit" : grateLit(gr, worldStep(preview.step + 1), on) ? " warm" : "";
-      svg.append(sv("rect", { x: x + .06, y: y + .14, width: .88, height: .82, rx: .08, class: "side m-grate-side" + lit }));
-      svg.append(sv("rect", { x: x + .06, y: y + .02, width: .88, height: .8, rx: .08, class: "m-grate" + lit }));
-      svg.append(sv("path", { d: `M${x + .3} ${y + .1}v.64M${x + .5} ${y + .1}v.64M${x + .7} ${y + .1}v.64`, class: "m-grate-bars" }));
+      svg.append(sv("rect", { x: x + .06, y: y + .06, width: .88, height: .88, rx: .08, class: "m-grate" + lit }));
+      svg.append(sv("path", { d: `M${x + .3} ${y + .14}v.72M${x + .5} ${y + .14}v.72M${x + .7} ${y + .14}v.72`, class: "m-grate-bars" }));
     }
     if (ch === "k") {
       // A keycard is a diamond and intel a sheet of paper; a random reward shows both.
@@ -1729,6 +1726,11 @@ function renderBoard() {
       }
     }
     if (ch === "b") svg.append(sv("circle", { cx: x + .5, cy: y + .56, r: .42, class: "side m-button-side" }), sv("circle", { cx: x + .5, cy: y + .44, r: .42, class: "m-button" }));
+    if (ch === "b") {
+      // As in the game: the steps a timed button stays pressed once left, counting down as the preview runs.
+      const timer = buttonAt(room, x, y).timer, left = now.timers.get(x + "," + y);
+      if (timer) svg.append(sv("text", { x: x + .5, y: y + .59, class: "countdown", text: left === undefined ? timer : Math.min(left + 1, timer) }));
+    }
     if (ch === "#" && room.breakable[x + "," + y]) svg.append(sv("path", { d: `M${x + .5} ${y}l-.14 .34 .22 .2-.18 .46M${x + .36} ${y + .34}l-.36 .14M${x + .58} ${y + .54}l.42 .12`, class: "m-crack" }));
     if (now.room.crates[x + "," + y]) {
       svg.append(sv("rect", { x: x + .12, y: y + .24, width: .76, height: .68, rx: .06, class: "side m-crate-side" }));

@@ -80,9 +80,8 @@
                     {
                         var c = grate.At;
                         string heat = game.IsOut(grate) ? "out" : game.IsLit(grate) ? "lit" : game.IsLitNext(grate) ? "warm" : "";
-                        <rect x="@(c.X).06" y="@(c.Y).14" width=".88" height=".82" rx=".08" class="@($"grate-side {heat}")" />
-                        <rect x="@(c.X).06" y="@(c.Y).02" width=".88" height=".8" rx=".08" class="@($"grate {heat}")" />
-                        <path d="M@(c.X).3 @(c.Y).1v.64M@(c.X).5 @(c.Y).1v.64M@(c.X).7 @(c.Y).1v.64" class="grate-bars" />
+                        <rect x="@(c.X).06" y="@(c.Y).06" width=".88" height=".88" rx=".08" class="@($"grate {heat}")" />
+                        <path d="M@(c.X).3 @(c.Y).14v.72M@(c.X).5 @(c.Y).14v.72M@(c.X).7 @(c.Y).14v.72" class="grate-bars" />
                     }
                     @* Buttons, the doors they work, and a line for each link, lit while the button triggers it. *@
                     @foreach (var (button, links) in game.Level.Buttons)
@@ -114,6 +113,11 @@
                         bool down = game.IsPressed(button);
                         <circle cx="@(button.X).5" cy="@(button.Y).56" r=".42" class="button-side" />
                         <circle cx="@(button.X).5" cy="@(button.Y + (down ? ".53" : ".44"))" r=".42" class="@(down ? "button pressed" : "button")" />
+                        if (game.CountdownOf(button) is { } count)
+                        {
+                            @* Built as markup: Razor keeps the <text> tag for itself. *@
+                            @((MarkupString)FormattableString.Invariant($"<text x=\"{button.X + .5}\" y=\"{button.Y + (down ? .68 : .59)}\" class=\"{(down ? "countdown running" : "countdown")}\">{count}</text>"))
+                        }
                     }
                 </WorldLayer>
                 @* Crates over the buttons they press (the button's ring shows round the crate). *@
