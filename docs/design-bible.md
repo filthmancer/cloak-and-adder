@@ -159,6 +159,8 @@ Last checked against the code: 2026-12-26.
 
 - **Show the danger itself.** Threat vision is drawn on the cells, in two strengths: faint where you will be
   noticed, strong where you will be caught.
+  Overlapping threats never add up: a cell is tinted once, with the strongest of them, so shade always
+  means the same thing. The level editor draws it the same way as the game.
 - **Signpost attacks one step early.** After 2 adjacent turns the enemy marks the target cell with a pulsing
   crosshair and stands still; next step it strikes that cell only. A ranged attack also draws its aim line.
 - **Signpost turns one step early** with a small chevron on the side the enemy will face.

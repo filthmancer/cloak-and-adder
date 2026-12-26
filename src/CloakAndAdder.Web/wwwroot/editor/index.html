@@ -1752,7 +1752,8 @@ function renderBoard() {
       svg.append(sv("rect", { x: cx + .04, y: cy + .04, width: .92, height: .92, class: "drop" + (linkDrag.ok ? "" : " bad") }));
     }
   }
-  const live = [];
+  // Sight from every guard is drawn once per cell, as in the game, so overlaps don't darken: near if any guard's is.
+  const live = [], sight = new Map();
   room.guards.forEach((g, i) => {
     const route = buildRoute(room, g);
     if (!route) return;
@@ -1760,10 +1761,14 @@ function renderBoard() {
     const on = sel && sel.kind === "guard" && sel.i === i ? " sel" : "";
     if (route.cells.length > 1) svg.append(sv("polygon", { class: "route" + on, points: route.cells.map(c => `${c[0] + .5},${c[1] + .5}`).join(" ") }));
     const near = new Set(cone(guard.look, Math.min(settings.GuardAlertSight, guardSight())).map(([dx, dy]) => `${guard.pos[0] + dx},${guard.pos[1] + dy}`));
-    for (const c of visionCells(now.room, guard.pos, guard.look, now.shut))
-      svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: near.has(`${c[0]},${c[1]}`) ? "vision near" : "vision" }));
+    for (const c of visionCells(now.room, guard.pos, guard.look, now.shut)) {
+      const key = `${c[0]},${c[1]}`;
+      sight.set(key, { c, near: near.has(key) || !!sight.get(key)?.near });
+    }
     live.push({ guard, on: on + (g.tank ? " tank" : "") });
   });
+  for (const { c, near } of sight.values())
+    svg.append(sv("rect", { x: c[0], y: c[1], width: 1, height: 1, class: near ? "vision near" : "vision" }));
   for (const { guard, on } of live) {
     const [x, y] = guard.pos, rot = `rotate(${eighthAngle(guard.look)} ${x + .5} ${y + .5})`;
     svg.append(sv("circle", { cx: x + .5, cy: y + .5, r: .34, class: "guard" + on, transform: rot }));
