@@ -23,6 +23,8 @@ public sealed class GameConfig
     public int HeldDecreaseEvery { get; set; } = 2;
     /// <summary>The step time after <paramref name="heldSteps"/> steps of one hold, from a normal one of <paramref name="stepMs"/>.</summary>
     public int HeldStepMs(int stepMs, int heldSteps) => Math.Min(stepMs, Math.Max(HeldMinStepMs, stepMs - HeldDecreaseMs * (heldSteps / Math.Max(1, HeldDecreaseEvery))));
+    /// <summary>How many moves one coil counts as against par. 1 counts it the same as a move.</summary>
+    public int CoilMoves { get; set; } = 1;
     /// <summary>Segments in the snake at full length, head included.</summary>
     public int SnakeLength { get; set; } = 3;
     /// <summary>
@@ -264,7 +266,7 @@ public sealed class Game
     public Dir Heading { get; private set; } = Dir.N;
     public bool HasMoved { get; private set; }
     public int Length { get; private set; }
-    /// <summary>Snake moves, and <see cref="MoveScore.CoilMoves"/> for each coil, which <see cref="MoveScore"/> judges at the exit.</summary>
+    /// <summary>Snake moves, and <see cref="GameConfig.CoilMoves"/> for each coil, which <see cref="MoveScore"/> judges at the exit.</summary>
     public int Moves { get; private set; }
     /// <summary>World steps taken in the whole level.</summary>
     public int Turn { get; private set; }
@@ -1290,7 +1292,7 @@ public sealed class Game
             // A coil that takes Cold Blood's segment in shows the snake, and the moves after it stay seen.
             bool takenIn = _powerups.Any(p => p.Value == PowerupKind.ColdBlood && !_off.Contains(p.Key) && !IsSegmentOut(p.Key));
             _cold = takenIn ? 0 : 1 + LevelOf(PowerupKind.ColdBlood);
-            Moves += MoveScore.CoilMoves;
+            Moves += Config.CoilMoves;
             if (IsStuck) _stuckTurns++;
             // Coiling on a lit grate burns, as moving onto one does.
             _landed = true;

@@ -257,7 +257,7 @@ html, body {
 .tool-btns > button.icon:only-child { border-radius: 9px; }
 /* The divider between neighbours. */
 .tool-btns > * + * { box-shadow: -1px 0 0 var(--plate-edge); }
-.tool-btns > .menu > button.icon { border-radius: 0 9px 9px 0; }
+.tool-btns > button.icon:last-child:not(:only-child) { border-radius: 0 9px 9px 0; }
 .tool-btns button.icon:hover { background: #2b343e; color: var(--text); }
 .tool-btns button.icon:disabled { opacity: .4; cursor: default; background: none; }
 .tool-btns button.icon[aria-expanded="true"] { background: var(--text); color: #0d1014; }
@@ -265,20 +265,11 @@ html, body {
 .editor-frame { position: absolute; inset: env(safe-area-inset-top) 0 0 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #0d1014; touch-action: auto; }
 button.icon { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; }
 button.icon svg { width: 16px; height: 16px; }
-.menu { position: relative; display: inline-flex; }
-.menu-backdrop { position: fixed; inset: 0; z-index: 5; }
-.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: grid; gap: 4px; padding: 6px; min-width: 240px; max-height: calc(100dvh - 70px); overflow-y: auto; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
-.menu-list button { text-align: left; white-space: nowrap; }
-/* Collapsible groups of settings, headed like the room editor's sections. */
-.menu-list .menu-section { background: none; border-color: transparent; padding: 6px 8px; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9aa6b2; }
-.menu-section::before { content: "▸ "; }
-.menu-section[aria-expanded="true"]::before { content: "▾ "; }
-.menu-section-body { display: grid; gap: 4px; padding: 0 4px 6px 12px; }
 /* The room editor's number: a label beside a stepper, two flush buttons with the value over the seam. */
 .num { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; font-size: 13px; color: #9aa6b2; }
 .num > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stepper { position: relative; display: flex; flex: none; width: 64px; height: 30px; }
-.menu-list .stepper button { flex: 1 1 0; height: 30px; padding: 0 5px; display: flex; align-items: center; color: #5d6874; font-weight: 400; background: #232a31; border-color: #36404a; }
+.settings-panel .stepper button { flex: 1 1 0; height: 30px; padding: 0 5px; display: flex; align-items: center; color: #5d6874; font-weight: 400; background: #232a31; border-color: #36404a; }
 .stepper button:active:not(:disabled) { background: #2d353e; }
 .stepper button:disabled { opacity: .45; cursor: not-allowed; }
 .stepper .dec { justify-content: flex-start; border-radius: 6px 0 0 6px; border-right-color: #4a545e; }
@@ -476,8 +467,7 @@ button { background: #252e37; border-color: var(--plate-edge); border-radius: 10
 button:hover:not(:disabled) { border-color: #6f7b87; }
 button:disabled { opacity: .45; cursor: default; }
 .overlay .panel h1, .shop-panel h1 { font-size: 30px; line-height: 1.05; font-weight: 600; }
-.shop-panel, .score-panel, .rooms-panel, .help-panel, .menu-list { background: var(--plate); border: 1px solid var(--plate-edge); border-radius: 16px; }
-.menu-list { border-radius: 12px; font-size: 16px; }
+.shop-panel, .score-panel, .rooms-panel, .help-panel, .settings-panel { background: var(--plate); border: 1px solid var(--plate-edge); border-radius: 16px; }
 .help-panel { font-size: 16px; line-height: 1.35; }
 .help-panel h2 { font-size: 20px; }
 .help-panel li::marker { color: var(--snake); }
@@ -520,8 +510,6 @@ button:disabled { opacity: .45; cursor: default; }
 .shop-card.selected { border-color: var(--snake); background: var(--scale-deep); }
 .shop-card-cost { font: 600 16px var(--sign); }
 
-/* Settings groups: plain headings between hairlines. */
-.menu-list .menu-section { text-transform: none; letter-spacing: 0; font-size: 17px; color: var(--text); border-radius: 0; border-top: 1px solid var(--plate-edge); }
 .num { font-size: 15px; }
 .rooms-panel { max-width: 420px; }
 .rooms-panel h1 { margin-top: 0; }
@@ -571,3 +559,20 @@ button:disabled { opacity: .45; cursor: default; }
 /* A timed button's steps: faint while it waits to be pressed, dark on the lit cap while it holds. */
 .countdown { fill: #2dd4bf; font: 600 .44px var(--sign); text-anchor: middle; pointer-events: none; }
 .countdown.running { fill: #0d1014; }
+
+/* Settings: a window with a tab for each group. One height for every tab, so nothing jumps between them. */
+.overlay.settings { z-index: 11; display: flex; align-items: center; justify-content: center;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); }
+.settings-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; width: 100%; height: min(560px, var(--panel-max)); padding: 14px; text-align: left; }
+.settings-panel > * { flex: none; }
+.settings-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.overlay .panel.settings-panel h1 { margin: 0; font-size: 24px; }
+.settings-close { width: 38px; height: 34px; padding: 0; }
+.settings-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.settings-tabs button { padding: 6px 4px; color: #9aa6b2; }
+.settings-tabs button[aria-selected="true"] { background: var(--scale-deep); border-color: var(--snake); color: var(--text); }
+.settings-panel > .settings-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; padding-right: 4px; }
+.settings-body > * { flex: none; }
+.settings-body h2 { margin: 4px 0 0; font-size: 17px; font-weight: 600; border-bottom: 1px solid var(--plate-edge); padding-bottom: 3px; }
+.settings-body > button { text-align: left; }
+.settings-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

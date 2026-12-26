@@ -26,6 +26,6 @@ public class MoveScoreTests
         var game = new Game(level, length: 3);
         game.Step(Dir.S);
         game.Step(null, coil: true);
-        Assert.Equal(1 + MoveScore.CoilMoves, game.Moves);
+        Assert.Equal(1 + new GameConfig().CoilMoves, game.Moves);
     }
 }

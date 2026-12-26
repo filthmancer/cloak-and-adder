@@ -5,9 +5,6 @@ public enum Medal { None, Bronze, Silver, Gold }
 /// <summary>The medal for clearing a level quickly: moves (coils included) against par.</summary>
 public static class MoveScore
 {
-    /// <summary>How many moves one coil counts as.</summary>
-    public const int CoilMoves = 3;
-
     /// <summary>
     /// How much further silver's limit is than gold's, and bronze's than silver's, as a percentage. Gold's is par.
     /// Tune this.

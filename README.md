@@ -21,7 +21,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   cone's angle, rather than snapping between two facings as it walks. A guard never chases faster than you
   move. Walking into your head does no harm by itself.
 - A chasing guard attacks in two parts. Once your head has been beside it (orthogonally) for 2 steps in a
-  row (`GameConfig.AttackSteps`, "Turns before attack" in the menu), it marks the cell you are in with a red
+  row (`GameConfig.AttackSteps`, "Turns before attack" in the settings), it marks the cell you are in with a red
   crosshair and stands still. On its next step it strikes that cell: you lose a tail segment only if your
   head is still there. A chasing **tank** does the same from any distance, as long as your head is in its
   sight. After a strike that lands the guard stands for 3 steps, so you can get away; after a miss it starts
@@ -59,46 +59,46 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   guards see nothing, until you enter. Leaving a room sends its living guards back to where they
   started, patrolling and unhurt.
 - Everything runs on one clock, counted in **steps**, the game's one unit of time: one step is one
-  snake move, a cell, every 180 ms ("Step, ms" in the menu, in 10 ms steps). Every speed and duration
+  snake move, a cell, every 180 ms ("Step, ms" in the settings, in 10 ms steps). Every speed and duration
   is a whole number of steps, never less than one. Guards walk a cell a step (`GameConfig.GuardSpeed`)
   and tanks a cell every 2 steps (`GameConfig.TankSpeed`), counting as being in the cell they walk into
   from halfway through. Every step the snake moves, then the guards and grates take their step, and only
   then is anything judged, so moving into a cell a guard is looking at on the step it turns or walks away
   is safe, and reaching the exit gets you out even if a guard turns to face it that step.
   On screen the snake moves first and the rest of the step follows a moment later ("World delay, ms"
-  under Other in the menu, `GameConfig.WorldDelayMs`, default 100, never more than half a step).
-- **Environment speed factor** (under Other in the menu, default 1): the world (guards, tanks, grates and
+  under Display in the settings, `GameConfig.WorldDelayMs`, default 100, never more than half a step).
+- **Environment speed factor** (under Display in the settings, default 1): the world (guards, tanks, grates and
   every guard timer) takes one step every this many snake moves. At 1 it keeps pace with the snake; at 2
   the snake moves twice for every step of everything else, so raising it makes the snake faster than the
   rest of the level, for example for a speed boost.
 - One input sets the snake going and it keeps going until it runs head-first into something,
   where it waits for you to turn. A turn you give mid-move happens when that move ends, and the
   head turns when the snake does. A turn into a wall you are sliding along is ignored.
-- **Motion time** (under Other in the menu, 0 to 1 in steps of 0.1, default 1): how long the snake and
+- **Motion time** (under Display in the settings, 0 to 1 in steps of 0.1, default 1): how long the snake and
   guards take to glide into the cell they count as being in, as a share of the time that move takes (step
   length times the steps it needs). At 1 the snake glides for its whole move; at 0 everything snaps.
   Only the drawing changes. Saved on the device.
 - **Coil** (the hourglass button, or Space): a turn without moving that pulls the segment behind your head
   into it. The rest of the tail slides up, and coiled segments come back out as you move, the last one in
-  first. A coil counts as 3 moves against par and disables the segment's powerup for as long as it is coiled.
+  first. A coil counts as 1 move against par ("Coil cost, moves" in the settings) and disables the segment's powerup for as long as it is coiled.
   Its food is kept. With the whole tail coiled you may turn right round.
 - Dying ends the run: the score shows and there is no retrying the level. A snake coiled right up with
   no move passes turns (tap the hourglass) until something lets it out; if nothing ever could, the run ends.
   While trying a room from the editor, the restart button (or R) puts it back for one tail segment.
-- **Held step time change** (menu section): while a movement input is held, each step shortens the step
+- **Held step time change** (under Speed in the settings): while a movement input is held, each step shortens the step
   time by "Decrease amount" (default 10 ms; 0 turns this off), once every "Decrease step interval" steps
   (default 2), no shorter than "Step time threshold" (default 80 ms). Letting go puts it back to normal.
-- **Update** (under Other in the menu): Step (default; one cell per input, or one after another while held, and
+- **Update** (under Display in the settings): Step (default; one cell per input, or one after another while held, and
   the guards and grates only move while the snake does) or Real-time (one input sets the snake going
   and the world keeps running). In Step, an input steps the game at once instead of waiting for the
-  clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings change without closing the menu and, like the step length and
+  clock, and the clock restarts from that moment, so held input carries on at the step rate. Settings are in a window with tabs (the **⋯** button); the game waits while it is open, and they, like the step length and
   motion time, are saved on the device.
 - **Runs:** the page opens on a title screen (the **i** button works there too). **Start** there
   begins a run of 4 levels with the starting snake and no points. Rooms used in earlier levels of
   the run are left out of later ones wherever another room fits.
 - **Levels:** there is no level to pick: **Start** begins level 1, and leaving the shop begins the next. Level N has
   3 + N rooms.
-- **Moves:** par is 35 moves plus 35 a room, and each coil counts as 3 moves. Gold (100 points) allows par. Silver (50 points) allows
+- **Moves:** par is 35 moves plus 35 a room, and each coil counts as 1 move by default. Gold (100 points) allows par. Silver (50 points) allows
   30% more than gold, and bronze (20 points) 30% more than silver, both rounded down. Slower earns no medal, which scores
   nothing and never takes points away.
 - **Objectives and points:** every level has all the objectives it allows, each an icon at the top that fills in once
@@ -122,7 +122,7 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   entered it with.
 - **Powerup shop:** after clearing a level (but the last of a run) the shop opens before the next one. It shows your snake coiled
   in a grid five wide (head top left, left to right, then back) and the powerups for sale. Each powerup
-  takes up one tail segment and shows on it, in the shop and in the level. **Tail in guard sight** (under Display in the menu) changes how segments in a guard's view are drawn: None (default), Tint (red), Overlay (under the red of the guard's sight) or Fade (faint, as solid as **Fade opacity** says, default 16%). Tap a powerup and press **Buy** to put it on
+  takes up one tail segment and shows on it, in the shop and in the level. **Tail in guard sight** (under Display in the settings) changes how segments in a guard's view are drawn: None (default), Tint (red), Overlay (under the red of the guard's sight) or Fade (faint, as solid as **Fade opacity** says, default 16%). Tap a powerup and press **Buy** to put it on
   the first empty tail segment, counting from the head, or **drag** it from the list onto the empty segment you want. You can carry one of each (Body Armour
   excepted). Drag one between segments to move it (onto a filled segment swaps them). Tap one on your
   tail to **upgrade** it, or to sell it for half of what you paid for it and its upgrades, rounded down
@@ -188,7 +188,7 @@ is set to "GitHub Actions" in the repository settings.
 
 Tunables (snake length, vision range, guard alert timings and damage, turn-based or
 real-time guards) are in `GameConfig` in `src/CloakAndAdder.Core/Game.cs`. Every one of them can also
-be changed while playing from the **⋯** menu, which the room editor's pool header opens too; changes
+be changed while playing in the settings window (the **⋯** button); changes
 apply at once and are saved on the device. Tests: `dotnet test`. Colours are CSS variables at the top of `wwwroot/css/app.css`.
 
 ## Live room pool
@@ -291,7 +291,7 @@ can be a door slot.
   in between, not how far away it is. Every guard sees a cone that way, out to
   `GameConfig.GuardAlertSight` + `GameConfig.GuardSussSight` cells (2 + 2: the inner range alerts,
   the outer one only susses), as wide on each side as half the distance ahead, up to 3 cells across;
-  walls and locked doors block it. With **3-wide box sight** on (under Guards in the menu, off by default) the
+  walls and locked doors block it. With **3-wide box sight** on (under Guards in the settings, off by default) the
   shape is a box instead, 3 cells across from the first row on, to the same distance. A single node is a guard that stands looking one way. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
@@ -333,8 +333,8 @@ can be a door slot.
 
 Rewards are filled before any door is locked, going through the level's reward spots in random order:
 
-- **Intel:** up to `IntelBase + level number × LevelIntelMultiplier` (defaults 3 and 1, under Other in the
-  menu). If the spots give fewer, more intel go on random free floor cells, only in rooms with no reward
+- **Intel:** up to `IntelBase + level number × LevelIntelMultiplier` (defaults 3 and 1, under Level in the
+  settings). If the spots give fewer, more intel go on random free floor cells, only in rooms with no reward
   spots of their own, until the level has that many.
 - **Keycards:** up to rooms in the level ÷ 4 (rounded down), at most 3. A spot only gets a keycard if
   there is a door between rooms on the main route after it. Each keycard then locks one of those doorways,

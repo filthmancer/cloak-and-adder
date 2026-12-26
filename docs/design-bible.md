@@ -239,6 +239,9 @@ Last checked against the code: 2026-12-26.
   backpack read-only, with one Close button.
 - **No panel is taller than the screen.** What does not fit scrolls inside the panel, and its main button
   stays in view. The description gives up height before the things being chosen.
+- **Settings are a window with tabs**, not a dropdown: a title and close button, the tabs all visible without
+  scrolling, one height for every tab, a body that scrolls, and the window-wide actions fixed at the foot.
+  Close with the button, Escape or a tap outside.
 - **Page long shop lists** (4 rows of 2) instead of scrolling them. The page arrows sit beside the main
   button, and the shop opens on page one.
 - **The page pauses** while any overlay is open.
@@ -249,8 +252,8 @@ Last checked against the code: 2026-12-26.
 
 - Every feel value is editable **while playing**, applies at once, is saved on the device, and has one
   "Reset settings".
-- **Group by what the player sees** (Game speed, Guards, Environment, Display, Motion blur, Debug).
-  Sections start closed. One big group beats four small overlapping ones.
+- **Group by what the player sees**, one tab each (Speed, Guards, Level, Motion, Display, Debug), with a
+  heading where a tab holds more than one group. One big group beats four small overlapping ones.
 - Numbers use a **minus and plus stepper** with the value in the middle. No free typing.
 - **Ship comparisons as toggles** (two sight shapes, four ways to draw the body in danger), decide by
   playing, then remove the losers or keep them.
@@ -285,7 +288,7 @@ Where no reason was recorded, the one given is the likely one.
 | Was | Now | Why |
 | --- | --- | --- |
 | Tap your own character to wait | A wait button and Space | A board tap is small and ambiguous |
-| Waiting free | A wait costs 3 moves and switches off that segment's ability | Free waiting dodged every threat |
+| Waiting free | A wait counts as a move (a setting) and switches off that segment's ability | Free waiting dodged every threat |
 | No ability buttons, tap the body only | Buttons as well as body taps | Body taps alone were too fiddly |
 | Looping dots counting an enemy's wait | A chevron one step before it turns | Show what will happen, not a timer |
 | Enemies knowing where you went out of sight | Run to the last seen cell (plus one step of tracking) | Chases were hard to read |
@@ -305,6 +308,7 @@ Where no reason was recorded, the one given is the likely one.
 | Negative move score | Gold, silver, bronze, none | Reward play, do not fine it |
 | Tap a selected cell to toggle its popup (editor) | Tap cycles; an arrow opens | Stacked items were unreachable |
 | Four enemy settings sections | One | Hunting across sections |
+| Settings in a dropdown of fold-out sections | A window with tabs | One long list was hard to move around |
 
 ## 12. Open questions and known gaps
 
