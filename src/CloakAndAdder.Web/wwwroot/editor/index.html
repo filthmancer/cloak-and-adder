@@ -1048,7 +1048,7 @@ function simulate(original, step) {
   return { guards: live, shut, triggered, room };
 }
 // Mirrors Game.Cone: ahead in the look's direction (its length does not matter), out to the guards' sight,
-// and no further to the side than half the distance ahead, or than one cell with box sight on.
+// and no further to the side than half the distance ahead or one cell (with box sight on, one cell all the way).
 function cone([lx, ly], reach = guardSight()) {
   const out = [];
   if (!lx && !ly) return out;
@@ -1057,7 +1057,7 @@ function cone([lx, ly], reach = guardSight()) {
   const ux = round(Math.sin(angle)), uy = round(-Math.cos(angle)), eps = 1e-9, r = Math.ceil(reach);
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const ahead = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
-    if (ahead > eps && ahead <= reach + eps && side <= (settings.BoxSight ? 1 : ahead / 2) + eps) out.push([dx, dy]);
+    if (ahead > eps && ahead <= reach + eps && side <= (settings.BoxSight ? 1 : Math.min(1, ahead / 2)) + eps) out.push([dx, dy]);
   }
   return out;
 }

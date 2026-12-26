@@ -203,7 +203,7 @@ public class GuardAlertTests
     public void LeavingARoomSendsItsGuardsBackToTheirStart()
     {
         // Two rooms side by side, sharing the wall at x = 10 with a doorway at (10, 7).
-        var level = new Level(Level.RoomStrideX * 2 + 1, RoomDef.Height) { Spawn = new Cell(7, 7) };
+        var level = new Level(Level.RoomStrideX * 2 + 1, RoomDef.Height) { Spawn = new Cell(6, 7) };
         for (int x = 0; x < level.Width; x++)
             for (int y = 0; y < level.Height; y++)
                 level[new Cell(x, y)] = x % Level.RoomStrideX == 0 || y == 0 || y == level.Height - 1 ? Tile.Wall : Tile.Floor;
