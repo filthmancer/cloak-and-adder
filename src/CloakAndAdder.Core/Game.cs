@@ -2079,9 +2079,9 @@ public sealed class Game
     /// <summary>
     /// The cells of a sight cone, as offsets from the guard: everything ahead in the direction of the look
     /// offset (its length does not matter), out to <paramref name="sight"/> cells, that is no further to the
-    /// side than half its distance ahead. Looking straight along an axis, each row ahead is one cell wider on
-    /// each side every two rows. With <paramref name="box"/> it is <see cref="GameConfig.BoxSight"/>'s shape
-    /// instead: no more than one cell to either side, all the way out.
+    /// side than half its distance ahead nor than one cell, so it is never more than 3 cells across. With
+    /// <paramref name="box"/> it is <see cref="GameConfig.BoxSight"/>'s shape instead: one cell to either side
+    /// from the start.
     /// </summary>
     public static IEnumerable<Cell> Cone(Cell look, int sight, bool box = false)
     {
@@ -2098,7 +2098,7 @@ public sealed class Game
         double angle = look.EighthAngle * Math.PI / 180, ux = Math.Round(Math.Sin(angle), 12), uy = Math.Round(-Math.Cos(angle), 12);
         const double eps = 1e-9;
         double ahead = d.X * ux + d.Y * uy, side = Math.Abs(d.X * uy - d.Y * ux);
-        return ahead > eps && ahead <= reach + eps && side <= (box ? 1 : ahead / 2) + eps;
+        return ahead > eps && ahead <= reach + eps && side <= (box ? 1 : Math.Min(1, ahead / 2)) + eps;
     }
 
     private bool HasLineOfSight(Cell a, Cell b, bool screened)

@@ -290,9 +290,9 @@ can be a door slot.
 - Looking: only the look target's direction from the guard counts, in any of eight directions or
   in between, not how far away it is. Every guard sees a cone that way, out to
   `GameConfig.GuardAlertSight` + `GameConfig.GuardSussSight` cells (2 + 2: the inner range alerts,
-  the outer one only susses), as wide on each side as half the distance ahead; walls and locked doors block
-  it. With **3-wide box sight** on (under Guards in the menu, off by default) they see a box 3 cells wide
-  to the same distance instead. A single node is a guard that stands looking one way. Biting a
+  the outer one only susses), as wide on each side as half the distance ahead, up to 3 cells across;
+  walls and locked doors block it. With **3-wide box sight** on (under Guards in the menu, off by default) the
+  shape is a box instead, 3 cells across from the first row on, to the same distance. A single node is a guard that stands looking one way. Biting a
   guard is safe unless the snake comes at it from in front, where it is looking.
 - `guards[].tank`: `true` for a tank, drawn as a guard with a grey rim. It walks at the tank speed
   and cannot be eaten: it blocks the snake from any side. Otherwise it is a guard.
