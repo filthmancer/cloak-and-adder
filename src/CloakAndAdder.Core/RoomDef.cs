@@ -92,7 +92,7 @@ public sealed record RewardDef(Cell At, RewardItem Item)
 /// <summary>
 /// A room template. Every room is a Width x Height grid. Any cell of the border except the corners
 /// can be a door slot; <see cref="DoorSlots"/> lists them per side. Where two rooms meet, the level
-/// generator opens one slot they both have and walls up the rest of the border.
+/// generator opens every slot they both have and walls up the rest of the border.
 ///
 /// Tile characters: '#' wall, '.' floor, 'S' possible snake spawn, 'X' possible exit,
 /// 'k' a keycard-only reward spot (rooms from before rewards). Guards, fire grates, conveyors, buttons, gates and

@@ -273,8 +273,8 @@ can be a door slot.
   middle of the side.
 - `doorCells`: optional, replaces `doors`. Door slots per side as positions along the edge (1 to 9,
   x for north and south, y for east and west), for example `{ "N": [2, 5], "E": [5] }`. The
-  generator rotates rooms to fit. Where two rooms meet it opens one slot they both have in the
-  same place, picked at random, and walls up the rest of the edge.
+  generator rotates rooms to fit. Where two rooms meet it opens every slot they both have in the
+  same place, and walls up the rest of the edge.
 - `guards[].path`: path nodes as `[x, y, wait, lookX, lookY, backX, backY]`: the guard stands at the
   node for `wait` steps looking at the cell `lookX, lookY`, then walks on to the next node with that
   look. It turns to a node's look on the step after it walks onto the node. A guard starts on its first
@@ -337,8 +337,8 @@ Rewards are filled before any door is locked, going through the level's reward s
   menu). If the spots give fewer, more intel go on random free floor cells, only in rooms with no reward
   spots of their own, until the level has that many.
 - **Keycards:** up to rooms in the level ÷ 4 (rounded down), at most 3. A spot only gets a keycard if
-  there is a door between rooms on the main route after it. Each keycard then locks one of those doors
-  in its colour, so the snake can always reach a keycard while its door is still shut. A keycard that
+  there is a door between rooms on the main route after it. Each keycard then locks one of those doorways,
+  every opening in it, in its colour, so the snake can always reach a keycard while its door is still shut. A keycard that
   finds no door to lock becomes intel if the level still has room for one, or else nothing.
 
 - **Rations:** every reward spot left over, once intel, keycards and the briefcase have theirs, holds one.

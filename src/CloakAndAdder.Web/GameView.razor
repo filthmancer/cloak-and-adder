@@ -436,8 +436,8 @@
                     <button class="hud-moves" aria-label="@MovesLabel(game)" title="@MovesLabel(game)" @onclick="() => ToggleTotal(Counter.Moves)" @onclick:stopPropagation>@MedalIcon(MedalNow(game)) <span>@game.Moves@Total(Counter.Moves, MedalLimit(game) is { } limit ? $" / {limit}" : "")</span></button>
                     @if (game.Level.LockedDoors.Count > 0)
                     {
-                        <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Count">
-                            @foreach (int color in game.Level.LockedDoors.Values)
+                        <span class="keys" aria-label="Keycards: @game.KeysHeld.Count of @game.Level.LockedDoors.Values.Distinct().Count()">
+                            @foreach (int color in game.Level.LockedDoors.Values.Distinct())
                             {
                                 <span class="key @(game.KeysHeld.Contains(color) ? "held" : "")" style="--key: @KeyColors[color]"></span>
                             }
