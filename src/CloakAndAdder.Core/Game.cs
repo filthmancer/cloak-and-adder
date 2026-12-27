@@ -326,10 +326,6 @@ public sealed class Game
     /// takes <see cref="Length"/> meals.
     /// </summary>
     public int Food { get; private set; }
-    /// <summary>The level was cleared with no guard alerted or eaten, which earns a tail segment.</summary>
-    public bool GhostBonus => Status == GameStatus.Escaped && !Alerted && GuardsEaten == 0;
-    /// <summary>The length to start the next level with: the ghost bonus's segment included.</summary>
-    public int CarriedLength => Length + (GhostBonus ? 1 : 0);
     /// <summary>The food to start the next level with: the food level plus any meals still on their way down.</summary>
     public int CarriedFood => _growPops > 0 ? 0 : Food + _digests.Count;
     private readonly List<TailEffect> _effects = new();

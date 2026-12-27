@@ -1517,7 +1517,7 @@
             if (medal == Medal.Bronze) _runBronze++;
             _points += MoveScore.Points(medal);
             // The tail carries over to the next level.
-            _startLength = _game.CarriedLength;
+            _startLength = _game.Length;
             _startFood = _game.CarriedFood;
             _startPowerups = new Dictionary<int, PowerupKind>(_game.Powerups);
             _startOff = new(_game.Off);
@@ -1829,7 +1829,6 @@
         }
         lines.Add(new("Medal", MedalName(MedalNow(game)), Signed(moves), moves));
         int total = lines.Sum(l => l.Value);
-        if (game.GhostBonus) lines.Add(new("Ghost bonus", "+1 tail segment", "", 0));
         return new Score(total, lines);
     }
 

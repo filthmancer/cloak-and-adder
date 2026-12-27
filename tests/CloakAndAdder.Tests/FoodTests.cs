@@ -32,17 +32,6 @@ public class FoodTests
         Assert.Equal(1, game.Food + game.Digests.Count);
     }
 
-    [Fact]
-    public void ACleanLevelEarnsASegment()
-    {
-        var level = Open();
-        level[new Cell(5, 3)] = Tile.Exit;
-        var game = new Game(level, length: 3);
-        game.Step(Dir.S);
-        game.Step(Dir.S);
-        Assert.Equal((true, 4), (game.GhostBonus, game.CarriedLength));
-    }
-
     private static Level Open()
     {
         var level = new Level(RoomDef.Width, RoomDef.Height) { Spawn = new Cell(5, 1) };

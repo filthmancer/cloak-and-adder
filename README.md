@@ -44,8 +44,6 @@ see your **head**, never your tail, which is drawn see-through. Reach the exit o
   meals still on their way down included, carries over to the next level with your tail. Head-on
   (or into a tank or a chasing guard, or once Gorge is used up in the room) the guard blocks your way. **Rations** left on the floor are food too: move your
   head onto one and it fills a segment the same way.
-- **Ghost bonus:** clear a level with no guard alerted and none eaten and your tail starts the next
-  level a segment longer.
 - Some doors on the way to the exit are locked and drawn in a colour. Picking up the keycard of
   that colour opens them. A keycard is always reachable before its door.
 - Fire grates switch on and off on a fixed rhythm. Moving your head onto a grate burns off the last
