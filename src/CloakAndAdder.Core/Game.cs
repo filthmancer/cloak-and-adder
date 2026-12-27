@@ -14,6 +14,13 @@ public sealed record TailEffect(int Id, Cell At, int Step, bool Grow);
 /// <summary>Auto Sentry fired on <see cref="Game.StepCount"/> <paramref name="Step"/>, from the segment on <paramref name="From"/>.</summary>
 public sealed record SentryShot(int Id, Cell From, Cell At, int Step);
 
+/// <summary>
+/// What conveyors moved on <see cref="Game.StepCount"/> <paramref name="Step"/>, as it was before they did, so the
+/// view can show the move onto a belt first and the ride after it: each snake segment's cell (0 is the head), the
+/// way the head faced, and the cells of the crates carried, by number.
+/// </summary>
+public sealed record BeltRide(int Step, Cell[] Segments, Dir Heading, IReadOnlyDictionary<int, Cell> Crates);
+
 public sealed class GameConfig
 {
     /// <summary>While a movement input is held: ms taken off the step time each time, the shortest it gets to,
@@ -995,6 +1002,8 @@ public sealed class Game
     /// pressed, or it remains activated and has been triggered once.
     /// </summary>
     public bool IsTriggered(Cell c) => _triggered.Contains(c);
+    /// <summary>The last step on which a conveyor moved the snake or a crate, or null if none has.</summary>
+    public BeltRide? LastRide { get; private set; }
     /// <summary>Whether the conveyor carries what stands on it now.</summary>
     public bool IsRunning(ConveyorDef belt) => belt.On != IsTriggered(belt.At);
     /// <summary>Whether a button-worked door is open now.</summary>
@@ -1119,6 +1128,11 @@ public sealed class Game
         var crates = belts.Where(b => _crates.ContainsKey(b.At)).ToList();
         var guards = belts.Select(b => (Belt: b, Guard: StandingGuard(b.At))).Where(r => r.Guard != null).ToList();
         var under = head ? belts.FirstOrDefault(b => b.At == Head) : null;
+        // As things are before the ride, for the view.
+        var segments = head ? Enumerable.Range(0, Length).Select(CellOf).ToArray() : Array.Empty<Cell>();
+        var heading = Heading;
+        var carried = new Dictionary<int, Cell>();
+        bool rode = false;
         bool moved;
         do
         {
@@ -1126,6 +1140,7 @@ public sealed class Game
             for (int i = crates.Count - 1; i >= 0; i--)
                 if (CanPush(crates[i].At, crates[i].Dir))
                 {
+                    carried[_crates[crates[i].At]] = crates[i].At;
                     MoveCrate(crates[i].At, crates[i].At.Step(crates[i].Dir));
                     crates.RemoveAt(i);
                     moved = true;
@@ -1142,11 +1157,14 @@ public sealed class Game
             {
                 Advance(Head.Step(under.Dir), under.Dir);
                 under = null;
+                rode = true;
                 // Carried onto a grate, the head burns as when it moves there.
                 _landed = true;
                 moved = true;
             }
         } while (moved && ActiveRoom == room);
+        // Not for a look ahead, which carries no head.
+        if (head && (rode || carried.Count > 0)) LastRide = new(StepCount, segments, heading, carried);
     }
 
     /// <summary>Whether a belt in this room would move something on the next world step.</summary>

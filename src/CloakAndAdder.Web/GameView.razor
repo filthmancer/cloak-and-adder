@@ -176,7 +176,7 @@
                 {
                     int slot = SlotShown(game, i);
                     bool briefcase = CarriesBriefcase(game, i);
-                    var at = game.CellOf(i);
+                    var at = DrawnCell(game, i);
                     var sight = _tailSight != TailSight.None && game.Vision.Contains(at) ? _tailSight : TailSight.None;
                     bool full = i >= game.Length - game.Food || game.Digests.Contains(at);
                     string seenClass = sight == TailSight.Tint ? " seg-tint" : sight == TailSight.Fade ? " seg-faded" : "";
@@ -318,7 +318,7 @@
                 }
                 <g @key="0" class="@(SnakeClass(game, 0))" style="@(SegmentStyle(game, 0))">
                     <g class="@StretchClass(game, 0)" style="@StretchStyle(game, 0)">
-                        <g transform="rotate(@(90 * (int)game.Heading) .5 .5)">
+                        <g transform="rotate(@(90 * (int)DrawnHeading(game)) .5 .5)">
                             @if (game.Growing || game.Digests.Contains(game.Head))
                             {
                                 <rect x=".05" y=".05" width=".9" height=".9" rx=".28" class="snake-head" />
@@ -974,30 +974,50 @@
         _seen = new(game.Vision);
         _seenNear = new(game.AlertVision);
     }
+    /// <summary>
+    /// The belt ride the screen has yet to show: the step's own moves are drawn first, and what a conveyor carried
+    /// follows with the rest of the world, after its delay.
+    /// </summary>
+    private BeltRide? Waiting(Game game) => _heldWorld is var (held, step) && held == game && step == game.StepCount
+        && game.LastRide is { } ride && ride.Step == step ? ride : null;
+    /// <summary>Whether this step has a belt ride, which the snake draws as two moves: onto the belt, then along it.</summary>
+    private static bool Riding(Game game) => game.LastRide?.Step == game.StepCount;
+    private Cell DrawnCell(Game game, int i) => Waiting(game) is { } ride && i < ride.Segments.Length ? ride.Segments[i] : game.CellOf(i);
+    private Dir DrawnHeading(Game game) => Waiting(game)?.Heading ?? game.Heading;
+    /// <summary>
+    /// The time a segment has for the move being drawn: the step, less its start delay. On a belt ride the move onto
+    /// the belt has only the world delay, so that it lands before the ride, which has the rest of the step.
+    /// </summary>
+    private int SegmentTimeMs(Game game, int i) => !Riding(game) || WorldDelayMs == 0 ? CurrentStepMs - SegmentStartMs(game, i)
+        : Waiting(game) is null ? CurrentStepMs - WorldDelayMs : WorldDelayMs;
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
-    private string SegmentStyle(Game game, int i) => Translate(game.CellOf(i))
-        + (Snapped(game) ? "; transition: none"
-            : Glide(1, SegmentStartMs(game, i)) + FormattableString.Invariant($"; transition-delay: {SegmentStartMs(game, i)}ms"));
+    private string SegmentStyle(Game game, int i) => Translate(DrawnCell(game, i))
+        + (Snapped(game) ? "; transition: none" : _motionTenths == 0 ? Glide(1)
+            : FormattableString.Invariant($"; transition-duration: {SegmentGlideMs(game, i)}ms; transition-timing-function: ease-out; transition-delay: {SegmentStartMs(game, i)}ms"));
     private bool Snapped(Game game) => game != _cameraGame || (_snapSnake is var (g, step) && g == game && step == game.StepCount);
     /// <summary>
     /// How late segment <paramref name="i"/> starts its move: the segment delay for each one ahead of it, spaced
     /// closer on a long snake so that the last still starts within half a step and can arrive before the next.
     /// </summary>
-    private int SegmentStartMs(Game game, int i) => _motionTenths == 0 ? 0
+    private int SegmentStartMs(Game game, int i) => _motionTenths == 0 || Riding(game) && WorldDelayMs > 0 ? 0
         : (int)(i * Math.Min(_config.SegmentDelayMs, CurrentStepMs / 2.0 / Math.Max(1, game.Length - 1)));
     // Squash and stretch: which way each segment went in the last step, from where it was last drawn.
-    private (Game, int)? _movedStep;
+    private (Game, int, bool)? _movedStep;
+    /// <summary>Moves drawn so far, so that the stretch's two animation names take turns, twice in a step with a belt ride.</summary>
+    private int _moveCount;
     private Cell[] _drawnCells = Array.Empty<Cell>();
     /// <summary>For each segment that moved in the last step, whether it went sideways (else up or down).</summary>
     private bool?[] _movedSideways = Array.Empty<bool?>();
 
     private void UpdateSnakeMoves(Game game)
     {
-        var cells = Enumerable.Range(0, game.Length).Select(game.CellOf).ToArray();
-        if (_movedStep != (game, game.StepCount))
+        var cells = Enumerable.Range(0, game.Length).Select(i => DrawnCell(game, i)).ToArray();
+        var move = (game, game.StepCount, Waiting(game) is not null);
+        if (_movedStep != move)
         {
             bool sameGame = _movedStep?.Item1 == game;
-            _movedStep = (game, game.StepCount);
+            _movedStep = move;
+            _moveCount++;
             _movedSideways = cells.Select((c, i) => !sameGame || i >= _drawnCells.Length || _drawnCells[i] == c
                 ? (bool?)null : Math.Abs(c.X - _drawnCells[i].X) >= Math.Abs(c.Y - _drawnCells[i].Y)).ToArray();
         }
@@ -1005,11 +1025,11 @@
     }
     /// <summary>
     /// Stretches a segment along the way it is moving and squashes it as it lands. Two animation names take turns
-    /// by step, so that one move straight after another plays again.
+    /// by move, so that one move straight after another plays again.
     /// </summary>
     private string? StretchClass(Game game, int i) =>
         _motionTenths == 0 || Snapped(game) || i >= _movedSideways.Length || _movedSideways[i] is not { } sideways ? null
-            : (game.StepCount % 2 == 0 ? "stretch-a" : "stretch-b") + (sideways ? " along-x" : " along-y");
+            : (_moveCount % 2 == 0 ? "stretch-a" : "stretch-b") + (sideways ? " along-x" : " along-y");
     /// <summary>The shape of the stretch, from the settings: the two keyframes, and the scales for each way of moving.</summary>
     private string StretchCss
     {
@@ -1028,9 +1048,7 @@
     /// <summary>The stretch starts and ends with the segment's glide.</summary>
     private string StretchStyle(Game game, int i)
     {
-        int delayMs = SegmentStartMs(game, i);
-        int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - delayMs);
-        return FormattableString.Invariant($"animation-duration: {glideMs}ms; animation-delay: {delayMs}ms");
+        return FormattableString.Invariant($"animation-duration: {SegmentGlideMs(game, i)}ms; animation-delay: {SegmentStartMs(game, i)}ms");
     }
     // Motion blur: a blurred smear of the shape runs a little behind each glide and fades out as it catches up.
     private bool BlurOn => _motionTenths > 0 && _config.BlurOpacityPercent > 0;
@@ -1053,9 +1071,9 @@
     /// <summary>The smear shows from the start of the glide until it has caught up. Two names take turns, to play again.</summary>
     private string SmearTime(int glideMs, int delayMs) =>
         FormattableString.Invariant($"animation-duration: {glideMs + BlurLagMs(glideMs)}ms; animation-delay: {delayMs}ms");
-    private int SegmentGlideMs(Game game, int i) => Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - SegmentStartMs(game, i));
-    private string SegmentSmearStyle(Game game, int i) => Snapped(game) ? Translate(game.CellOf(i)) + "; transition: none"
-        : SmearGlide(game.CellOf(i), SegmentGlideMs(game, i), SegmentStartMs(game, i));
+    private int SegmentGlideMs(Game game, int i) => Math.Min(_motionTenths * CurrentStepMs / 10, SegmentTimeMs(game, i));
+    private string SegmentSmearStyle(Game game, int i) => Snapped(game) ? Translate(DrawnCell(game, i)) + "; transition: none"
+        : SmearGlide(DrawnCell(game, i), SegmentGlideMs(game, i), SegmentStartMs(game, i));
     private string SegmentSmearClass(Game game, int i) => StretchClass(game, i) is { } moving
         ? (moving.StartsWith("stretch-a") ? "smear smear-a" : "smear smear-b") : "smear";
     private string SegmentSmearTime(Game game, int i) => SmearTime(SegmentGlideMs(game, i), SegmentStartMs(game, i));
@@ -1106,21 +1124,30 @@
     {
         if (_crateMovesGame != game) _crateMoves.Clear();
         _crateMovesGame = game;
-        foreach (var (id, at) in game.NumberedCrates)
+        var waiting = Waiting(game);
+        foreach (var (id, cell) in game.NumberedCrates)
         {
+            var at = waiting is not null && waiting.Crates.TryGetValue(id, out var before) ? before : cell;
             if (!_crateMoves.TryGetValue(id, out var was)) _crateMoves[id] = (at, -1, 0, false, false);
             else if (was.Cell != at)
-                _crateMoves[id] = (at, game.StepCount, was.Cell == game.Head ? 0 : WorldDelayMs, at.X != was.Cell.X, !was.Flip);
+                _crateMoves[id] = (at, game.StepCount, // Pushed by the head, it goes with it. A ride is drawn once the delay is over, so it starts at once.
+                    was.Cell == DrawnCell(game, 0) || waiting is null && Riding(game) && game.LastRide!.Crates.ContainsKey(id) ? 0 : WorldDelayMs, at.X != was.Cell.X, !was.Flip);
         }
     }
 
     private (string Style, string Class, string? Time, string? Filter, string SmearStyle) CrateLook(Game game, int id, Cell at)
     {
         var move = _crateMoves[id];
+        // Where it is drawn now, which on a belt ride is behind where it is.
+        at = move.Cell;
         bool moving = move.Step == game.StepCount;
         int delayMs = moving ? move.Delay : 0;
-        int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, CurrentStepMs - delayMs);
-        string style = Translate(at) + Glide(1, delayMs) + FormattableString.Invariant($"; transition-delay: {delayMs}ms");
+        // On a ride a pushed crate lands on the belt before it moves on, and the ride has the rest of the step.
+        int timeMs = !Riding(game) || WorldDelayMs == 0 || !game.LastRide!.Crates.ContainsKey(id) ? CurrentStepMs - delayMs
+            : Waiting(game) is null ? CurrentStepMs - WorldDelayMs : WorldDelayMs;
+        int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, timeMs);
+        string style = Translate(at) + (_motionTenths == 0 ? Glide(1)
+            : FormattableString.Invariant($"; transition-duration: {glideMs}ms; transition-timing-function: ease-out; transition-delay: {delayMs}ms"));
         string smearStyle = SmearGlide(at, glideMs, delayMs);
         return !moving ? (style, "smear", null, null, smearStyle)
             : (style, move.Flip ? "smear smear-a" : "smear smear-b", SmearTime(glideMs, delayMs), BlurFilter(move.Sideways), smearStyle);

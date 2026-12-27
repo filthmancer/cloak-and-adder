@@ -29,6 +29,21 @@ public class ConveyorTests
     }
 
     [Fact]
+    public void ARideRecordsWhereThingsWereBeforeTheBeltMovedThem()
+    {
+        var level = Open();
+        Belt(level, new Cell(3, 5), Dir.S);
+        var game = new Game(level, new GameConfig());
+        game.Step(Dir.E);
+        var ride = game.LastRide!;
+        Assert.Equal(game.StepCount, ride.Step);
+        Assert.Equal(new Cell(3, 5), ride.Segments[0]);
+        Assert.Equal(Dir.E, ride.Heading);
+        game.Step(Dir.S);
+        Assert.NotEqual(game.StepCount, game.LastRide!.Step);
+    }
+
+    [Fact]
     public void ABeltDoesNotPushTheHeadBackIntoItsNeck()
     {
         var level = Open();
