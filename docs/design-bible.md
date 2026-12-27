@@ -52,8 +52,9 @@ Last checked against the code: 2026-12-27.
 - **Draw the same order.** The player's move is drawn at once and the world follows after a short delay
   (100 ms, never more than half a step). This reads as cause, then effect. The delay is visual only.
 - **Carried is two moves.** When the world carries the player along (a conveyor), show the player's own move
-  onto it, landing within that delay, and then the ride. One glide straight to the end looks like a
-  diagonal cheat.
+  onto it and then the ride, each with half the step. One glide straight to the end looks like a
+  diagonal cheat. Only the carried player's step is split: when the world carries other things, the
+  player keeps the whole step, or their glide turns into a snap.
 - **One scale for cells.** A cell is the same size on screen in the game and in the level editor.
 - **Cell occupancy is explicit.** A cell holds at most one flat "ground" thing (button, grate) and one
   "standing" thing with height (actor, crate, wall). Purely decorative or trailing parts count as neither.

@@ -17,9 +17,10 @@ public sealed record SentryShot(int Id, Cell From, Cell At, int Step);
 /// <summary>
 /// What conveyors moved on <see cref="Game.StepCount"/> <paramref name="Step"/>, as it was before they did, so the
 /// view can show the move onto a belt first and the ride after it: each snake segment's cell (0 is the head), the
-/// way the head faced, and the cells of the crates carried, by number.
+/// way the head faced, and the cells of the crates carried, by number. <see cref="TwoMoves"/> says the snake, or a
+/// crate its head pushed this step, rode: it moves and then rides, so the step's time is shared between the two.
 /// </summary>
-public sealed record BeltRide(int Step, Cell[] Segments, Dir Heading, IReadOnlyDictionary<int, Cell> Crates);
+public sealed record BeltRide(int Step, Cell[] Segments, Dir Heading, IReadOnlyDictionary<int, Cell> Crates, bool TwoMoves);
 
 public sealed class GameConfig
 {
@@ -949,6 +950,8 @@ public sealed class Game
     /// <summary>The crates by cell, each with a number that stays with it as it moves.</summary>
     private readonly Dictionary<Cell, int> _crates = new();
     private int _crateIds;
+    /// <summary>The number of the crate the head pushed on this step.</summary>
+    private int? _pushed;
     private readonly HashSet<Cell> _intel = new();
     /// <summary>Intel still lying in the level. The head picks one up by moving onto it.</summary>
     public IReadOnlyCollection<Cell> Intel => _intel;
@@ -1164,7 +1167,7 @@ public sealed class Game
             }
         } while (moved && ActiveRoom == room);
         // Not for a look ahead, which carries no head.
-        if (head && (rode || carried.Count > 0)) LastRide = new(StepCount, segments, heading, carried);
+        if (head && (rode || carried.Count > 0)) LastRide = new(StepCount, segments, heading, carried, rode || _pushed is { } pushed && carried.ContainsKey(pushed));
     }
 
     /// <summary>Whether a belt in this room would move something on the next world step.</summary>
@@ -1292,6 +1295,7 @@ public sealed class Game
         if (Status != GameStatus.Playing) return;
         StepCount++;
         _landed = false;
+        _pushed = null;
         bool moving = false, slid = false;
         if (dir is { } d && CanMove(d))
         {
@@ -1393,6 +1397,7 @@ public sealed class Game
             // Pushing a crate: it moves on a cell, or, if something got in its way since the move began, the head stays put.
             if (!CanPush(target, dir)) return false;
             MoveCrate(target, target.Step(dir));
+            _pushed = _crates[target.Step(dir)];
         }
         var bitten = Guards.FirstOrDefault(g => g.Position == target);
         if (bitten != null)

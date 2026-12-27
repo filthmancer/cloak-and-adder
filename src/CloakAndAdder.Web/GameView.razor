@@ -980,15 +980,18 @@
     /// </summary>
     private BeltRide? Waiting(Game game) => _heldWorld is var (held, step) && held == game && step == game.StepCount
         && game.LastRide is { } ride && ride.Step == step ? ride : null;
-    /// <summary>Whether this step has a belt ride, which the snake draws as two moves: onto the belt, then along it.</summary>
-    private static bool Riding(Game game) => game.LastRide?.Step == game.StepCount;
+    /// <summary>
+    /// Whether this step is drawn as two moves: onto the belt, then along it. A step where belts only move other
+    /// things leaves the snake the whole step for its move.
+    /// </summary>
+    private static bool TwoMoves(Game game) => game.LastRide is { TwoMoves: true } ride && ride.Step == game.StepCount;
     private Cell DrawnCell(Game game, int i) => Waiting(game) is { } ride && i < ride.Segments.Length ? ride.Segments[i] : game.CellOf(i);
     private Dir DrawnHeading(Game game) => Waiting(game)?.Heading ?? game.Heading;
     /// <summary>
-    /// The time a segment has for the move being drawn: the step, less its start delay. On a belt ride the move onto
-    /// the belt has only the world delay, so that it lands before the ride, which has the rest of the step.
+    /// The time a segment has for the move being drawn: the step, less its start delay. In a step of two moves the
+    /// one onto the belt has the time before the world is drawn, and the ride has the rest.
     /// </summary>
-    private int SegmentTimeMs(Game game, int i) => !Riding(game) || WorldDelayMs == 0 ? CurrentStepMs - SegmentStartMs(game, i)
+    private int SegmentTimeMs(Game game, int i) => !TwoMoves(game) ? CurrentStepMs - SegmentStartMs(game, i)
         : Waiting(game) is null ? CurrentStepMs - WorldDelayMs : WorldDelayMs;
     /// <summary>Where snake segment <paramref name="i"/> (0 is the head) is drawn: in its cell, gliding there. A new level jumps there, as the camera does.</summary>
     private string SegmentStyle(Game game, int i) => Translate(DrawnCell(game, i))
@@ -999,7 +1002,7 @@
     /// How late segment <paramref name="i"/> starts its move: the segment delay for each one ahead of it, spaced
     /// closer on a long snake so that the last still starts within half a step and can arrive before the next.
     /// </summary>
-    private int SegmentStartMs(Game game, int i) => _motionTenths == 0 || Riding(game) && WorldDelayMs > 0 ? 0
+    private int SegmentStartMs(Game game, int i) => _motionTenths == 0 || TwoMoves(game) ? 0
         : (int)(i * Math.Min(_config.SegmentDelayMs, CurrentStepMs / 2.0 / Math.Max(1, game.Length - 1)));
     // Squash and stretch: which way each segment went in the last step, from where it was last drawn.
     private (Game, int, bool)? _movedStep;
@@ -1012,7 +1015,7 @@
     private void UpdateSnakeMoves(Game game)
     {
         var cells = Enumerable.Range(0, game.Length).Select(i => DrawnCell(game, i)).ToArray();
-        var move = (game, game.StepCount, Waiting(game) is not null);
+        var move = (game, game.StepCount, TwoMoves(game) && Waiting(game) is not null);
         if (_movedStep != move)
         {
             bool sameGame = _movedStep?.Item1 == game;
@@ -1131,9 +1134,12 @@
             if (!_crateMoves.TryGetValue(id, out var was)) _crateMoves[id] = (at, -1, 0, false, false);
             else if (was.Cell != at)
                 _crateMoves[id] = (at, game.StepCount, // Pushed by the head, it goes with it. A ride is drawn once the delay is over, so it starts at once.
-                    was.Cell == DrawnCell(game, 0) || waiting is null && Riding(game) && game.LastRide!.Crates.ContainsKey(id) ? 0 : WorldDelayMs, at.X != was.Cell.X, !was.Flip);
+                    was.Cell == DrawnCell(game, 0) || waiting is null && Rides(game, id) ? 0 : WorldDelayMs, at.X != was.Cell.X, !was.Flip);
         }
     }
+
+    /// <summary>Whether a conveyor carried this crate on this step.</summary>
+    private static bool Rides(Game game, int id) => game.LastRide is { } ride && ride.Step == game.StepCount && ride.Crates.ContainsKey(id);
 
     private (string Style, string Class, string? Time, string? Filter, string SmearStyle) CrateLook(Game game, int id, Cell at)
     {
@@ -1142,9 +1148,8 @@
         at = move.Cell;
         bool moving = move.Step == game.StepCount;
         int delayMs = moving ? move.Delay : 0;
-        // On a ride a pushed crate lands on the belt before it moves on, and the ride has the rest of the step.
-        int timeMs = !Riding(game) || WorldDelayMs == 0 || !game.LastRide!.Crates.ContainsKey(id) ? CurrentStepMs - delayMs
-            : Waiting(game) is null ? CurrentStepMs - WorldDelayMs : WorldDelayMs;
+        // A ride has what is left of the step after the world's delay; a pushed crate is on the belt by then.
+        int timeMs = !Rides(game, id) ? CurrentStepMs - delayMs : Waiting(game) is null ? CurrentStepMs - WorldDelayMs : WorldDelayMs;
         int glideMs = Math.Min(_motionTenths * CurrentStepMs / 10, timeMs);
         string style = Translate(at) + (_motionTenths == 0 ? Glide(1)
             : FormattableString.Invariant($"; transition-duration: {glideMs}ms; transition-timing-function: ease-out; transition-delay: {delayMs}ms"));
@@ -1620,8 +1625,12 @@
         return true;
     }
 
-    /// <summary>How late the rest of a step is drawn after the snake: the setting, kept inside the step.</summary>
-    private int WorldDelayMs => Math.Clamp(_config.WorldDelayMs, 0, CurrentStepMs / 2);
+    /// <summary>
+    /// How late the rest of a step is drawn after the snake: the setting, kept inside the step. A step of two moves
+    /// gives each half, whatever the setting, so that neither is too quick to see.
+    /// </summary>
+    private int WorldDelayMs => _game is { } game && TwoMoves(game) ? CurrentStepMs / 2
+        : Math.Clamp(_config.WorldDelayMs, 0, CurrentStepMs / 2);
     /// <summary>The step whose world (guards, sight, grates, doors) is not drawn yet: only the snake's move is.</summary>
     private (Game, int)? _heldWorld;
 
